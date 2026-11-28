@@ -23,6 +23,14 @@ target_include_directories(mlib PUBLIC include)
 target_compile_options(mlib PUBLIC -Wall -Wextra -Wshadow -Werror -fsanitize=address,undefined -g)
 target_link_options(mlib PUBLIC -fsanitize=address,undefined)
 
+#[[Contains pcap-related definitions not applicable to unikraft build]]
+add_library(mio_host OBJECT
+        include/mos/io/pcap.h
+        src/io/host/pcap.c
+        src/io/host/pcap_rx.c
+)
+target_link_libraries(mio_host PUBLIC mlib)
+
 add_executable(mos main.c)
 target_link_libraries(mos PRIVATE mlib)
 

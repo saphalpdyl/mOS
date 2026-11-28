@@ -21,14 +21,14 @@ MLIB_FIFO_DEFINE(worker_pending_entries, struct mlib_pending_entry, MLIB_FIFO_MA
 
 struct mlib_worker {
 	struct worker_pending_entries_fifo pending_entries;
-
 	struct mlib_pool *pool;
-
 	struct mlib_rte rtes[MLIB_WORKER_MAX_RTES];
 	uint32_t n_rtes;
+
+	void *config;
 };
 
-int mlib_worker_init(struct mlib_worker *worker, struct mlib_pool *pool);
+int mlib_worker_init(struct mlib_worker *worker, struct mlib_pool *pool, void *config);
 int mlib_worker_node_send(struct mlib_worker *worker, mlib_rte_handle_t rte, uint32_t next_index,
 			  uint32_t buf_idx);
 int mlib_worker_flush_rte_frames(struct mlib_worker *worker, mlib_rte_handle_t rte_handle);

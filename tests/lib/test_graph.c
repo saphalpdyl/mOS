@@ -5,6 +5,7 @@
 
 #include <string.h>
 
+#include "mos/config.h"
 #include "mos/lib/core/pool.h"
 #include "mos/lib/graph/frame.h"
 #include "mos/lib/graph/worker.h"
@@ -19,16 +20,17 @@ TEST(test_graph_run_once_with_send)
 	CHECK(res == 0);
 	CHECK(pool.n_free == MLIB_POOL_N);
 
+	struct mos_config config = {0};
+
 	struct mlib_worker worker;
-	res = mlib_worker_init(&worker, &pool);
+	res = mlib_worker_init(&worker, &pool, &config);
 
 	CHECK(res == 0);
 
 	mlib_worker_run_once(&worker);
 	CHECK(worker.n_rtes > 0);
 
-	uint32_t rte_idx = 0;
-	for (rte_idx = 0; rte_idx < worker.n_rtes; rte_idx++) {
+	for (uint32_t rte_idx = 0; rte_idx < worker.n_rtes; rte_idx++) {
 		struct mlib_rte *rte = &worker.rtes[rte_idx];
 		const struct mlib_node *node = mlib_get_node(rte->this_node_reg);
 

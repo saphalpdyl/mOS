@@ -22,6 +22,8 @@ enum mlib_node_type {
 typedef uint32_t (*mlib_node_fn_t)(struct mlib_worker *worker,
 				   mlib_rte_handle_t this_node_rte_handle,
 				   mlib_frame_handle_t frame_handle);
+typedef int (*mlib_node_init_fn_t)(struct mlib_worker *worker,
+				   mlib_rte_handle_t this_node_rte_handle);
 
 struct __attribute__((aligned(MLIB_CACHE_LINE_SIZE))) mlib_node {
 	const char *name;
@@ -29,6 +31,8 @@ struct __attribute__((aligned(MLIB_CACHE_LINE_SIZE))) mlib_node {
 
 	const char *nexts[MLIB_NODE_MAX_NEXT];
 	mlib_node_fn_t process_frame;
+	mlib_node_init_fn_t init;
+	mlib_node_init_fn_t deinit;
 };
 
 _Static_assert(__alignof(struct mlib_node) == MLIB_CACHE_LINE_SIZE,
@@ -44,6 +48,8 @@ struct mlib_rte {
 	uint32_t n_nexts;
 	mlib_rte_handle_t nexts[MLIB_NODE_MAX_NEXT];
 	mlib_frame_handle_t open_output_frames[MLIB_NODE_MAX_NEXT];
+
+	void *data;
 };
 
 #define MLIB_NODE_REGISTER(name) \

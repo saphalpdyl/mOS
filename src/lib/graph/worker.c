@@ -29,7 +29,7 @@ static mlib_rte_handle_t find_rte_by_name(struct mlib_worker *worker, const char
 	return MLIB_RTE_HANDLE_NONE;
 }
 
-int mlib_worker_init(struct mlib_worker *worker, struct mlib_pool *pool)
+int mlib_worker_init(struct mlib_worker *worker, struct mlib_pool *pool, void *config)
 {
 	if (!worker)
 		return -EINVAL;
@@ -37,6 +37,7 @@ int mlib_worker_init(struct mlib_worker *worker, struct mlib_pool *pool)
 	memset(worker, 0, sizeof(*worker));
 
 	worker->pool = pool;
+	worker->config = config;
 
 	/* Pass 1: one runtime per registered node, built in place in worker->rtes. */
 	for (const struct mlib_node *reg = __start_mlib_nodes; reg < __stop_mlib_nodes; reg++) {
@@ -110,6 +111,18 @@ int mlib_worker_init(struct mlib_worker *worker, struct mlib_pool *pool)
 		return -EINVAL;
 	}
 
+	for (uint32_t i = 0; i < worker->n_rtes; i++) {
+		struct mlib_rte *rte = &worker->rtes[i];
+		const struct mlib_node *reg = mlib_get_node(rte->this_node_reg);
+
+		mlib_rte_handle_t rte_handle = mlib_worker_create_rte_handle(rte);
+		if (reg->init != NULL) {
+			if (reg->init(worker, rte_handle) != 0) {
+				fprintf(stderr, "init of a module failed\n");
+			}
+		}
+	}
+
 	return 0;
 }
 
@@ -131,6 +144,18 @@ void mlib_worker_free(struct mlib_worker *worker)
 
 	while (worker_pending_entries_pop(&worker->pending_entries, &e) == 0)
 		mlib_frame_free(&e.frame);
+
+	for (uint32_t i = 0; i < worker->n_rtes; i++) {
+		struct mlib_rte *rte = &worker->rtes[i];
+		const struct mlib_node *reg = mlib_get_node(rte->this_node_reg);
+
+		mlib_rte_handle_t rte_handle = mlib_worker_create_rte_handle(rte);
+		if (reg->deinit != NULL) {
+			if (reg->deinit(worker, rte_handle) != 0) {
+				fprintf(stderr, "deinit of a module failed");
+			}
+		}
+	}
 
 	memset(worker, 0, sizeof(*worker));
 }
