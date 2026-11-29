@@ -60,7 +60,7 @@ int mlib_pool_free_batch(struct mlib_pool *pool, const uint32_t *idx_buf, size_t
  * Get buffer from the pool using its index
  */
 
-static __always_inline struct mlib_buffer *mlib_pool_get_buffer(struct mlib_pool *pool,
+static __mos_always_inline struct mlib_buffer *mlib_pool_get_buffer(struct mlib_pool *pool,
 								uint32_t buf_idx)
 {
 	return &pool->bufs[buf_idx];

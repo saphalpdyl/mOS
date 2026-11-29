@@ -8,13 +8,15 @@
 
 #include <stdint.h>
 
+#include "mos/net/ethernet/mac.h"
+
 #define MNET_ETHER_TYPE_IP4 0x0800
 #define MNET_ETHER_TYPE_IP6 0x86DD
 #define MNET_ETHER_TYPE_ARP 0x0806
 
 struct __attribute__((packed)) ethernet_header {
-	uint8_t da[6];
-	uint8_t sa[6];
+	mnet_ether_mac_t da;
+	mnet_ether_mac_t sa;
 
 	uint16_t ether_type;
 };

@@ -18,4 +18,6 @@ typedef struct mlib_rte *mlib_rte_handle_t;
 #define MLIB_RTE_HANDLE_NONE   NULL
 #define MLIB_FRAME_HANDLE_NONE NULL
 
+#define __mos_always_inline inline __attribute__((__always_inline__))
+
 #endif // MOS_COMMON_H

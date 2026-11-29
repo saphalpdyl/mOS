@@ -10,6 +10,7 @@
 #include <string.h>
 
 #include "mos/lib/core/log.h"
+#include "mos/lib/core/pool.h"
 #include "mos/lib/graph/frame.h"
 #include "mos/lib/graph/node.h"
 
@@ -117,7 +118,7 @@ int mlib_worker_init(struct mlib_worker *worker, struct mlib_pool *pool, void *c
 		mlib_rte_handle_t rte_handle = mlib_worker_create_rte_handle(rte);
 		if (reg->init != NULL) {
 			if (reg->init(worker, rte_handle) != 0) {
-				MLIB_LOG_ERR("init of a module failed");
+				MLIB_LOG_ERR("%s: init of a module failed", reg->name);
 			}
 		}
 	}
@@ -212,9 +213,10 @@ int mlib_worker_node_send_to_nexts(struct mlib_worker *worker, mlib_rte_handle_t
 {
 	uint32_t packets_sent = 0;
 	for (size_t i = 0; i < n; i++) {
-		if (mlib_worker_node_send(worker, rte_handle, nexts[i], bufs[i]) == 0) {
-			packets_sent++;
+		if (mlib_worker_node_send(worker, rte_handle, nexts[i], bufs[i]) != 0) {
+			mlib_pool_free(worker->pool, bufs[i]);
 		}
+		packets_sent++;
 	}
 
 	return (int)packets_sent;

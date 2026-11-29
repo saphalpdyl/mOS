@@ -157,8 +157,11 @@ int mio_pcap_write_record(FILE *fptr, const struct mlib_buffer *buf)
 	}
 
 	/* Packet Data */
-	if (fwrite(mlib_buffer_get_data(buf), sizeof(uint8_t) * buf->data_len, 1, fptr) != 1) {
-		return -EIO;
+	if (buf->data_len > 0) {
+		if (fwrite(mlib_buffer_get_data(buf), sizeof(uint8_t) * buf->data_len, 1, fptr) !=
+		    1) {
+			return -EIO;
+		}
 	}
 
 	return 0;

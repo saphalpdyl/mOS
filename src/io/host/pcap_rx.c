@@ -38,10 +38,11 @@ static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this
 
 		int res = mio_pcap_read_record((FILE *)rte->data,
 					       mlib_pool_get_buffer(worker->pool, buf_idx), &rec);
+
 		if (res != 0) {
 			mlib_pool_free(worker->pool, buf_idx);
+			/* Just a packet size that the system doesn't support; non-fatal */
 			if (res == -EMSGSIZE) {
-
 				continue;
 			}
 
@@ -50,6 +51,7 @@ static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this
 
 		if (mlib_worker_node_send(worker, this_node_rte_handle, NODE_NEXT_ETHERNET_INPUT,
 					  buf_idx) != 0) {
+			mlib_pool_free(worker->pool, buf_idx);
 			break;
 		}
 
@@ -72,13 +74,13 @@ static int init(struct mlib_worker *worker, mlib_rte_handle_t this_node_rte_hand
 	if (!pcap_rx_config->pcap_file_path)
 		return -EINVAL;
 
+	if (pcap_rx_config->ifindex >= config->n_interfaces) {
+		MLIB_LOG_ERR("ifindex in pcap_rx is greater than the registered interfaces");
+		return -EINVAL;
+	}
+
 	FILE *fptr = fopen(pcap_rx_config->pcap_file_path, "r");
 	if (!fptr) {
-		if (fclose(fptr) != 0) {
-			MLIB_LOG_ERR("failed to close pcap file");
-			rte->data = NULL;
-			return -EIO;
-		}
 		MLIB_LOG_ERR("failed to open pcap file as specified in config");
 		return -EINVAL;
 	}
@@ -87,6 +89,11 @@ static int init(struct mlib_worker *worker, mlib_rte_handle_t this_node_rte_hand
 	if (mio_pcap_parse_header(fptr, &hdr) != 0) {
 		MLIB_LOG_ERR("failed to read the header from file %s",
 			     pcap_rx_config->pcap_file_path);
+		if (fclose(fptr) != 0) {
+			MLIB_LOG_ERR("failed to close pcap file");
+			rte->data = NULL;
+			return -EIO;
+		}
 		return -EINVAL;
 	}
 

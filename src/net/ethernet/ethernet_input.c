@@ -32,6 +32,7 @@ uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this_node_r
 		struct mlib_buffer *buf = mlib_pool_get_buffer(worker->pool, frame->bufs[i]);
 		if (buf->data_len < 14) {
 			MLIB_LOG_DEBUG("err: buffer's data length is less than 14 bytes");
+			nexts[i] = NODE_NEXT_DROP;
 			continue;
 		}
 
@@ -59,26 +60,8 @@ uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this_node_r
 					      frame->count);
 }
 
-int init(struct mlib_worker *worker, mlib_rte_handle_t this_node_rte_handle)
-{
-	(void)worker;
-	(void)this_node_rte_handle;
-
-	return 0;
-}
-
-int deinit(struct mlib_worker *worker, mlib_rte_handle_t this_node_rte_handle)
-{
-	(void)worker;
-	(void)this_node_rte_handle;
-
-	return 0;
-}
-
 MLIB_NODE_REGISTER(ip6_ethernet) = {.name = "ethernet-input",
 				    .type = MLIB_NODE_TYPE_INTERNAL,
-				    .init = init,
-				    .deinit = deinit,
 				    .process_frame = process_frame,
 				    .nexts = {
 					    [NODE_NEXT_DROP] = "drop",

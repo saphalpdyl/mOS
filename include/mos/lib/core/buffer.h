@@ -12,13 +12,17 @@
 
 #include "mos/common.h"
 
-#define MLIB_BUF_SCRATCH_SIZE  56
+#define MLIB_BUF_SCRATCH_SIZE  48
 #define MLIB_BUF_DATA_SIZE     2048
 #define MLIB_BUF_HEADROOM_SIZE 128
+
+#define IFINDEX_UNSET UINT32_MAX
 
 struct __attribute__((aligned(MLIB_CACHE_LINE_SIZE))) mlib_buffer {
 	uint32_t data_off;
 	uint32_t data_len;
+	uint32_t rx_if;
+	uint32_t tx_if;
 	uint8_t scratch[MLIB_BUF_SCRATCH_SIZE];
 
 	/* CACHE_LINE_BOUNDARY */
@@ -41,16 +45,18 @@ _Static_assert(((offsetof(struct mlib_buffer, data) + MLIB_BUF_HEADROOM_SIZE) %
 /*
  * Initializes a buffer with default values
  */
-static inline void mlib_buffer_init(struct mlib_buffer *buf)
+static __mos_always_inline void mlib_buffer_init(struct mlib_buffer *buf)
 {
 	buf->data_off = MLIB_BUF_HEADROOM_SIZE;
 	buf->data_len = 0;
+	buf->rx_if = IFINDEX_UNSET;
+	buf->tx_if = IFINDEX_UNSET;
 }
 
 /*
  * Returns pointer to data at current offset
  */
-static inline void *mlib_buffer_get_data(const struct mlib_buffer *buf)
+static __mos_always_inline void *mlib_buffer_get_data(const struct mlib_buffer *buf)
 {
 	return (void *)&buf->data[buf->data_off];
 }

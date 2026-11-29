@@ -32,6 +32,10 @@ target_link_options(mlib PUBLIC -fsanitize=address,undefined)
 add_library(mnet OBJECT
         include/mos/net/ethernet/ethernet.h
         src/net/ethernet/ethernet_input.c
+        src/net/ethernet/ethernet.c
+        include/mos/net/ip6/ip6.h
+        include/mos/net/ethernet/mac.h
+        include/mos/net/interface.h
 )
 target_link_libraries(mnet PUBLIC mlib)
 
@@ -85,6 +89,8 @@ add_test(NAME io_tests COMMAND io_tests)
 #[[Real mnet nodes fed by pcap]]
 add_executable(net_tests
         tests/net/test_ethernet_input.c
+        tests/net/test_mac.c
+        tests/net/test_ip6.c
 )
 target_link_libraries(net_tests PRIVATE mtest_common mtest_pcap_common mlib mnet mio_host)
 target_compile_definitions(net_tests PRIVATE MOS_TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/tests/data")
