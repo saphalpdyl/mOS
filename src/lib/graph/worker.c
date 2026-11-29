@@ -8,6 +8,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "mos/lib/core/log.h"
 #include "mos/lib/graph/frame.h"
 #include "mos/lib/graph/node.h"
 
@@ -42,18 +43,16 @@ int mlib_worker_init(struct mlib_worker *worker, struct mlib_pool *pool, void *c
 	/* Pass 1: one runtime per registered node, built in place in worker->rtes. */
 	for (const struct mlib_node *reg = __start_mlib_nodes; reg < __stop_mlib_nodes; reg++) {
 		if (!reg->name) {
-			fprintf(stderr, "mlib: a registered node has no name\n");
+			MLIB_LOG_ERR("a registered node has no name");
 			return -EINVAL;
 		}
 		if (worker->n_rtes == MLIB_WORKER_MAX_RTES) {
-			fprintf(stderr, "mlib: more than %d nodes registered\n",
-				MLIB_WORKER_MAX_RTES);
+			MLIB_LOG_ERR("more than %d nodes registered", MLIB_WORKER_MAX_RTES);
 			return -ENOSPC;
 		}
 
 		if (!reg->process_frame) {
-			fprintf(stderr,
-				"mlib: node is missing process_frame; MUST have process_frame");
+			MLIB_LOG_ERR("node is missing process_frame; MUST have process_frame");
 			return -EINVAL;
 		}
 
@@ -65,14 +64,14 @@ int mlib_worker_init(struct mlib_worker *worker, struct mlib_pool *pool, void *c
 
 		for (uint32_t i = n_nexts; i < MLIB_NODE_MAX_NEXT; i++) {
 			if (reg->nexts[i] != NULL) {
-				fprintf(stderr, "INVALID REGISTRATION: nexts has NULL gaps, all "
-						"nexts should be an arr without NULL gaps");
+				MLIB_LOG_ERR("invalid registration: nexts has NULL gaps, all "
+					     "nexts should be an arr without NULL gaps");
 				return -EINVAL;
 			}
 		}
 
 		if (find_rte_by_name(worker, reg->name) != MLIB_RTE_HANDLE_NONE) {
-			fprintf(stderr, "mlib: node '%s' registered twice\n", reg->name);
+			MLIB_LOG_ERR("node '%s' registered twice", reg->name);
 			return -EINVAL;
 		}
 
@@ -97,8 +96,7 @@ int mlib_worker_init(struct mlib_worker *worker, struct mlib_pool *pool, void *c
 			mlib_rte_handle_t next = find_rte_by_name(worker, next_name);
 
 			if (next == MLIB_RTE_HANDLE_NONE) {
-				fprintf(stderr, "mlib: node '%s': unknown next '%s'\n", reg->name,
-					next_name);
+				MLIB_LOG_ERR("node '%s': unknown next '%s'", reg->name, next_name);
 				return -EINVAL;
 			}
 
@@ -107,7 +105,7 @@ int mlib_worker_init(struct mlib_worker *worker, struct mlib_pool *pool, void *c
 	}
 
 	if (find_rte_by_name(worker, "drop") == MLIB_RTE_HANDLE_NONE) {
-		fprintf(stderr, "mlib: no 'drop' node registered\n");
+		MLIB_LOG_ERR("no 'drop' node registered");
 		return -EINVAL;
 	}
 
@@ -118,7 +116,7 @@ int mlib_worker_init(struct mlib_worker *worker, struct mlib_pool *pool, void *c
 		mlib_rte_handle_t rte_handle = mlib_worker_create_rte_handle(rte);
 		if (reg->init != NULL) {
 			if (reg->init(worker, rte_handle) != 0) {
-				fprintf(stderr, "init of a module failed\n");
+				MLIB_LOG_ERR("init of a module failed");
 			}
 		}
 	}
@@ -152,7 +150,7 @@ void mlib_worker_free(struct mlib_worker *worker)
 		mlib_rte_handle_t rte_handle = mlib_worker_create_rte_handle(rte);
 		if (reg->deinit != NULL) {
 			if (reg->deinit(worker, rte_handle) != 0) {
-				fprintf(stderr, "deinit of a module failed");
+				MLIB_LOG_ERR("deinit of a module failed");
 			}
 		}
 	}
@@ -176,7 +174,7 @@ int mlib_worker_node_send(struct mlib_worker *worker, mlib_rte_handle_t rte_hand
 		frame_handle = this_rte->open_output_frames[next_index];
 		frame = mlib_get_frame(frame_handle);
 		if (res != 0) {
-			fprintf(stderr, "failed to allocate frame: err = %d", res);
+			MLIB_LOG_ERR("failed to allocate frame: err = %d", res);
 			return res;
 		}
 	}
@@ -198,7 +196,7 @@ int mlib_worker_node_send(struct mlib_worker *worker, mlib_rte_handle_t rte_hand
 
 		int res = worker_pending_entries_push(&worker->pending_entries, entry);
 		if (res != 0) {
-			fprintf(stderr, "failed to push entries error: err = %d", res);
+			MLIB_LOG_ERR("failed to push entries error: err = %d", res);
 			return res;
 		}
 
@@ -229,7 +227,7 @@ int mlib_worker_flush_rte_frames(struct mlib_worker *worker, mlib_rte_handle_t r
 
 		int res = worker_pending_entries_push(&worker->pending_entries, entry);
 		if (res != 0) {
-			fprintf(stderr, "failed to push entries error: err = %d", res);
+			MLIB_LOG_ERR("failed to push entries error: err = %d", res);
 			return res;
 		}
 
@@ -265,7 +263,7 @@ int mlib_worker_run_once(struct mlib_worker *worker)
 	while (worker_pending_entries_count(&worker->pending_entries) != 0) {
 		struct mlib_pending_entry entry;
 		if (worker_pending_entries_pop(&worker->pending_entries, &entry) != 0) {
-			fprintf(stderr, "failed to pop from pending entries");
+			MLIB_LOG_ERR("failed to pop from pending entries");
 			break;
 		}
 
@@ -279,7 +277,7 @@ int mlib_worker_run_once(struct mlib_worker *worker)
 		rte->counter_calls++;
 
 		if (mlib_worker_flush_rte_frames(worker, entry.node) != 0) {
-			fprintf(stderr, "failed to flush rte frames");
+			MLIB_LOG_ERR("failed to flush rte frames");
 		}
 
 		struct mlib_frame *frame = mlib_get_frame(entry.frame);

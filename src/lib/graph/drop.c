@@ -5,6 +5,7 @@
 
 #include <stdio.h>
 
+#include "mos/lib/core/log.h"
 #include "mos/lib/core/pool.h"
 #include "mos/lib/graph/frame.h"
 #include "mos/lib/graph/node.h"
@@ -28,7 +29,7 @@ static uint32_t drop_process_frame(struct mlib_worker *worker,
 	int failures = mlib_pool_free_batch(worker->pool, frame->bufs, frame->count);
 
 	if (failures > 0)
-		fprintf(stderr, "at least one of pool_free failed: %d failures\n", failures);
+		MLIB_LOG_ERR("at least one of pool_free failed: %d failures", failures);
 
 	return frame->count;
 }

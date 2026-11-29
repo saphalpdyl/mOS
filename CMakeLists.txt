@@ -10,8 +10,10 @@ add_library(mlib OBJECT
         include/mos/lib/core/buffer.h
         include/mos/lib/core/pool.h
         include/mos/lib/core/fifo.h
+        include/mos/lib/core/log.h
         src/lib/core/buffer.c
         src/lib/core/pool.c
+        src/lib/core/log.c
         include/mos/lib/graph/frame.h
         include/mos/lib/graph/node.h
         include/mos/lib/graph/worker.h

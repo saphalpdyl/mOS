@@ -9,6 +9,7 @@
 
 #include "mos/config.h"
 #include "mos/io/pcap.h"
+#include "mos/lib/core/log.h"
 #include "mos/lib/core/pool.h"
 #include "mos/lib/graph/node.h"
 #include "mos/lib/graph/worker.h"
@@ -63,7 +64,7 @@ static int init(struct mlib_worker *worker, mlib_rte_handle_t this_node_rte_hand
 	struct mlib_rte *rte = mlib_get_rte(this_node_rte_handle);
 	struct mos_config *config = worker->config;
 	if (!config) {
-		fprintf(stderr, "pcap_rx: failed to initialize config. no config\n");
+		MLIB_LOG_ERR("failed to initialize config. no config");
 		return -EINVAL;
 	}
 
@@ -74,18 +75,18 @@ static int init(struct mlib_worker *worker, mlib_rte_handle_t this_node_rte_hand
 	FILE *fptr = fopen(pcap_rx_config->pcap_file_path, "r");
 	if (!fptr) {
 		if (fclose(fptr) != 0) {
-			fprintf(stderr, "pcap_rx: failed to close pcap file\n");
+			MLIB_LOG_ERR("failed to close pcap file");
 			rte->data = NULL;
 			return -EIO;
 		}
-		fprintf(stderr, "pcap_rx: failed to open pcap file as specified in config\n");
+		MLIB_LOG_ERR("failed to open pcap file as specified in config");
 		return -EINVAL;
 	}
 
 	struct mio_pcap_header hdr;
 	if (mio_pcap_parse_header(fptr, &hdr) != 0) {
-		fprintf(stderr, "pcap_rx: failed to read the header from file %s",
-			pcap_rx_config->pcap_file_path);
+		MLIB_LOG_ERR("failed to read the header from file %s",
+			     pcap_rx_config->pcap_file_path);
 		return -EINVAL;
 	}
 
@@ -100,14 +101,14 @@ static int deinit(struct mlib_worker *worker, mlib_rte_handle_t this_node_rte_ha
 	struct mlib_rte *rte = mlib_get_rte(this_node_rte_handle);
 
 	if (!rte->data) {
-		fprintf(stdout, "pcap_rx: WARN: no fptr existed during deinit\n");
+		MLIB_LOG_WARN("no fptr existed during deinit");
 		return 0;
 	}
 
 	FILE *fptr = rte->data;
 
 	if (fclose(fptr) != 0) {
-		fprintf(stderr, "pcap_rx: pcap file could not be closed %s\n", strerror(errno));
+		MLIB_LOG_ERR("pcap file could not be closed %s", strerror(errno));
 		return -EINVAL;
 	}
 

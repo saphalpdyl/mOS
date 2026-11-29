@@ -9,6 +9,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "mos/lib/core/log.h"
+
 int mio_pcap_parse_header(FILE *fptr, struct mio_pcap_header *header)
 {
 	// Reset in-case somebody was naughty
@@ -31,7 +33,7 @@ int mio_pcap_parse_header(FILE *fptr, struct mio_pcap_header *header)
 			  sizeof(timestamp_in_ns_magic_number)) == 0) {
 		header->is_timestamp_microsecond = 0;
 	} else {
-		fprintf(stderr, "pcap: unrecognizable magic number. might be the endianness\n");
+		MLIB_LOG_ERR("unrecognizable magic number. might be the endianness");
 		return -EINVAL;
 	}
 

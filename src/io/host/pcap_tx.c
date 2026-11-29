@@ -8,6 +8,7 @@
 
 #include "mos/config.h"
 #include "mos/io/pcap.h"
+#include "mos/lib/core/log.h"
 #include "mos/lib/core/pool.h"
 #include "mos/lib/graph/frame.h"
 #include "mos/lib/graph/node.h"
@@ -39,7 +40,7 @@ static int init(struct mlib_worker *worker, mlib_rte_handle_t this_node_rte_hand
 	struct mlib_rte *rte = mlib_get_rte(this_node_rte_handle);
 	struct mos_config *config = worker->config;
 	if (!config) {
-		fprintf(stderr, "pcap_tx: failed to initialize config. no config\n");
+		MLIB_LOG_ERR("failed to initialize config. no config");
 		return -EINVAL;
 	}
 
@@ -49,7 +50,7 @@ static int init(struct mlib_worker *worker, mlib_rte_handle_t this_node_rte_hand
 
 	FILE *fptr = fopen(pcap_tx_config->pcap_file_path, "wb+");
 	if (!fptr) {
-		fprintf(stderr, "pcap_tx: failed to open pcap file as specified in config\n");
+		MLIB_LOG_ERR("failed to open pcap file as specified in config");
 		return -EIO;
 	}
 
@@ -64,13 +65,11 @@ static int init(struct mlib_worker *worker, mlib_rte_handle_t this_node_rte_hand
 
 	if (mio_pcap_write_header(rte->data, &hdr) != 0) {
 		if (fclose(fptr) != 0) {
-			fprintf(stderr, "pcap_tx: pcap file could not be closed %s\n",
-				strerror(errno));
+			MLIB_LOG_ERR("pcap file could not be closed %s", strerror(errno));
 			rte->data = NULL;
 			return -EINVAL;
 		}
-		fprintf(stderr, "pcap_tx: failed to write header to the .pcap file: %s\n",
-			strerror(errno));
+		MLIB_LOG_ERR("failed to write header to the .pcap file: %s", strerror(errno));
 		return -EIO;
 	}
 
@@ -85,14 +84,14 @@ static int deinit(struct mlib_worker *worker, mlib_rte_handle_t this_node_rte_ha
 	struct mlib_rte *rte = mlib_get_rte(this_node_rte_handle);
 
 	if (!rte->data) {
-		fprintf(stdout, "pcap_tx: WARN: no fptr existed during deinit\n");
+		MLIB_LOG_WARN("no fptr existed during deinit");
 		return 0;
 	}
 
 	FILE *fptr = rte->data;
 
 	if (fclose(fptr) != 0) {
-		fprintf(stderr, "pcap_tx: pcap file could not be closed %s\n", strerror(errno));
+		MLIB_LOG_ERR("pcap file could not be closed %s", strerror(errno));
 		return -EINVAL;
 	}
 
