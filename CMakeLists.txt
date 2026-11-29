@@ -29,6 +29,7 @@ add_library(mio_host OBJECT
         include/mos/io/pcap.h
         src/io/host/pcap.c
         src/io/host/pcap_rx.c
+        src/io/host/pcap_tx.c
 )
 target_link_libraries(mio_host PUBLIC mlib)
 
@@ -42,7 +43,9 @@ add_executable(io_tests
 )
 target_include_directories(io_tests PRIVATE tests)
 target_link_libraries(io_tests PRIVATE mlib mio_host)
+
 target_compile_definitions(io_tests PRIVATE MOS_TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/tests/data")
+
 add_test(NAME io_tests COMMAND io_tests)
 
 #[[Main executable]]

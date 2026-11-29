@@ -92,3 +92,72 @@ int mio_pcap_read_record(FILE *fptr, struct mlib_buffer *buf, struct mio_pcap_pk
 
 	return 0;
 }
+
+int mio_pcap_write_header(FILE *fptr, const struct mio_pcap_header *hdr)
+{
+	fseek(fptr, 0, SEEK_SET);
+
+	if (fwrite(&hdr->magic_number, sizeof(uint32_t), 1, fptr) != 1) {
+		return -EIO;
+	}
+
+	if (fwrite(&hdr->major_version, sizeof(uint16_t), 1, fptr) != 1) {
+		return -EIO;
+	}
+
+	if (fwrite(&hdr->minor_version, sizeof(uint16_t), 1, fptr) != 1) {
+		return -EIO;
+	}
+
+	uint32_t link_type = 1; /* Ethernet */
+	uint32_t snap_len = 65535;
+
+	fseek(fptr, 8, SEEK_CUR);
+
+	if (fwrite(&snap_len, sizeof(uint32_t), 1, fptr) != 1) {
+		return -EIO;
+	}
+
+	if (fwrite(&link_type, sizeof(uint32_t), 1, fptr) != 1) {
+		return -EIO;
+	}
+
+	/* seek to pcap body */
+	fseek(fptr, 24, SEEK_SET);
+
+	return 0;
+}
+
+int mio_pcap_write_record(FILE *fptr, const struct mlib_buffer *buf)
+{
+	uint32_t timestamp_s = 0;
+	uint32_t timestamp_ss = 0;
+	uint32_t pkt_len = buf->data_len;
+
+	/* Timestamp (Seconds) */
+	if (fwrite(&timestamp_s, sizeof(uint32_t), 1, fptr) != 1) {
+		return -EIO;
+	}
+
+	/* Timestamp (Microseconds or Nanoseconds) */
+	if (fwrite(&timestamp_ss, sizeof(uint32_t), 1, fptr) != 1) {
+		return -EIO;
+	}
+
+	/* Captured Packet Length */
+	if (fwrite(&pkt_len, sizeof(uint32_t), 1, fptr) != 1) {
+		return -EIO;
+	}
+
+	/* Observed Packet Length*/
+	if (fwrite(&pkt_len, sizeof(uint32_t), 1, fptr) != 1) {
+		return -EIO;
+	}
+
+	/* Packet Data */
+	if (fwrite(mlib_buffer_get_data(buf), sizeof(uint8_t) * buf->data_len, 1, fptr) != 1) {
+		return -EIO;
+	}
+
+	return 0;
+}

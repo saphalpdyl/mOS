@@ -9,12 +9,11 @@
 
 #include "mos/config.h"
 #include "mos/io/pcap.h"
-#include "mos/lib/core/buffer.h"
 #include "mos/lib/core/pool.h"
 #include "mos/lib/graph/node.h"
 #include "mos/lib/graph/worker.h"
 
-enum { NODE_NEXT_DROP };
+enum { NODE_NEXT_DROP, NODE_NEXT_PCAP_TX };
 
 static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this_node_rte_handle,
 			      mlib_frame_handle_t frame_handle)
@@ -23,6 +22,10 @@ static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this
 	(void)frame_handle;
 
 	struct mlib_rte *rte = mlib_get_rte(this_node_rte_handle);
+
+	if (!rte->data) {
+		return 0;
+	}
 
 	uint32_t n_sent = 0;
 	for (uint32_t pkt_idx = 0; pkt_idx < MLIB_FRAME_MAX_SIZE; pkt_idx++) {
@@ -44,8 +47,8 @@ static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this
 			break;
 		}
 
-		if (mlib_worker_node_send(worker, this_node_rte_handle, NODE_NEXT_DROP, buf_idx) !=
-		    0) {
+		if (mlib_worker_node_send(worker, this_node_rte_handle, NODE_NEXT_PCAP_TX,
+					  buf_idx) != 0) {
 			break;
 		}
 
@@ -70,6 +73,11 @@ static int init(struct mlib_worker *worker, mlib_rte_handle_t this_node_rte_hand
 
 	FILE *fptr = fopen(pcap_rx_config->pcap_file_path, "r");
 	if (!fptr) {
+		if (fclose(fptr) != 0) {
+			fprintf(stderr, "pcap_rx: failed to close pcap file\n");
+			rte->data = NULL;
+			return -EIO;
+		}
 		fprintf(stderr, "pcap_rx: failed to open pcap file as specified in config\n");
 		return -EINVAL;
 	}
@@ -103,12 +111,14 @@ static int deinit(struct mlib_worker *worker, mlib_rte_handle_t this_node_rte_ha
 		return -EINVAL;
 	}
 
+	rte->data = NULL;
+
 	return 0;
 }
 
 MLIB_NODE_REGISTER(pcap_rx) = {
 	.name = "pcap-rx",
-	.nexts = {[NODE_NEXT_DROP] = "drop"},
+	.nexts = {[NODE_NEXT_DROP] = "drop", [NODE_NEXT_PCAP_TX] = "pcap-tx"},
 	.type = MLIB_NODE_TYPE_INPUT,
 	.process_frame = process_frame,
 	.init = init,

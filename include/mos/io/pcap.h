@@ -70,4 +70,8 @@ int mio_pcap_parse_header(FILE *fptr, struct mio_pcap_header *header);
 
 int mio_pcap_read_record(FILE *fptr, struct mlib_buffer *buf, struct mio_pcap_pkt_record *rec);
 
+int mio_pcap_write_header(FILE *fptr, const struct mio_pcap_header *hdr);
+
+int mio_pcap_write_record(FILE *fptr, const struct mlib_buffer *buf);
+
 #endif // MOS_PCAP_H

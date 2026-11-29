@@ -50,9 +50,9 @@ static inline void mlib_buffer_init(struct mlib_buffer *buf)
 /*
  * Returns pointer to data at current offset
  */
-static inline void *mlib_buffer_get_data(struct mlib_buffer *buf)
+static inline void *mlib_buffer_get_data(const struct mlib_buffer *buf)
 {
-	return &buf->data[buf->data_off];
+	return (void *)&buf->data[buf->data_off];
 }
 
 /*
