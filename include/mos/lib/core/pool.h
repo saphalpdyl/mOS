@@ -7,7 +7,6 @@
 #define MOS_POOL_H
 
 #include "mos/common.h"
-
 #include "mos/lib/core/buffer.h"
 
 #define MLIB_POOL_N 16384
@@ -56,5 +55,15 @@ int mlib_pool_alloc_batch(struct mlib_pool *pool, uint32_t *idx_buf, size_t coun
  * 		// HANDLE ERROR
  */
 int mlib_pool_free_batch(struct mlib_pool *pool, const uint32_t *idx_buf, size_t count);
+
+/*
+ * Get buffer from the pool using its index
+ */
+
+static __always_inline struct mlib_buffer *mlib_pool_get_buffer(struct mlib_pool *pool,
+								uint32_t buf_idx)
+{
+	return &pool->bufs[buf_idx];
+}
 
 #endif // MOS_POOL_H

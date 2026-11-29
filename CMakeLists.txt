@@ -5,6 +5,7 @@ set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_EXTENSIONS ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
+#[[Main library that defines the processing logic]]
 add_library(mlib OBJECT
         include/mos/lib/core/buffer.h
         include/mos/lib/core/pool.h
@@ -31,10 +32,24 @@ add_library(mio_host OBJECT
 )
 target_link_libraries(mio_host PUBLIC mlib)
 
+#[[Strictly for pcap-related tests; MUST not be ran in the unikraft build]]
+add_executable(io_tests
+        tests/test_main.c
+        tests/test_common.c
+        tests/lsan_debugger.c
+        tests/io/test_pcap.c
+        tests/io/test_pcap.c
+)
+target_include_directories(io_tests PRIVATE tests)
+target_link_libraries(io_tests PRIVATE mlib mio_host)
+target_compile_definitions(io_tests PRIVATE MOS_TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/tests/data")
+add_test(NAME io_tests COMMAND io_tests)
+
+#[[Main executable]]
 add_executable(mos main.c)
 target_link_libraries(mos PRIVATE mlib)
 
-#Host-side tests
+#[[ Tests ]]
 add_executable(fwd_tests
         tests/test_main.c
         tests/lsan_debugger.c

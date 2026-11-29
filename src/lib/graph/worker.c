@@ -11,10 +11,10 @@
 #include "mos/lib/graph/frame.h"
 #include "mos/lib/graph/node.h"
 
-extern const struct mlib_node __start_mlib_nodes[]
-	__attribute__((weak)); // NOLINT(bugprone-reserved-identifier)
-extern const struct mlib_node __stop_mlib_nodes[]
-	__attribute__((weak)); // NOLINT(bugprone-reserved-identifier)
+extern const struct mlib_node __start_mlib_nodes[] // NOLINT(bugprone-reserved-identifier)
+	__attribute__((weak));
+extern const struct mlib_node __stop_mlib_nodes[] // NOLINT(bugprone-reserved-identifier)
+	__attribute__((weak));
 
 /* Linear search; only used at init, so speed doesn't matter */
 static mlib_rte_handle_t find_rte_by_name(struct mlib_worker *worker, const char *name)
@@ -173,8 +173,8 @@ int mlib_worker_node_send(struct mlib_worker *worker, mlib_rte_handle_t rte_hand
 	struct mlib_frame *frame = mlib_get_frame(frame_handle);
 	if (!frame) {
 		int res = mlib_frame_alloc(&this_rte->open_output_frames[next_index]);
-		frame = this_rte->open_output_frames[next_index];
-		frame_handle = mlib_worker_create_frame_handle(frame);
+		frame_handle = this_rte->open_output_frames[next_index];
+		frame = mlib_get_frame(frame_handle);
 		if (res != 0) {
 			fprintf(stderr, "failed to allocate frame: err = %d", res);
 			return res;

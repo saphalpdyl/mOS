@@ -15,3 +15,7 @@ pa:
 	@out=$$(cmake --build $(BUILD_DIR) --target $(notdir $(BIN)) 2>&1) || { echo "$$out"; exit 1; }
 	@pahole -C $(S_LIST) $(BIN) 2>&1 | grep -v 'tag not supported' | grep . || \
 		echo "nothing found for '$(S)' in $(BIN): is the struct actually used in code linked into it?"
+
+.PHONY: pcaps
+pcaps:
+	uv run --project tools/pcapgen tools/pcapgen/gen.py

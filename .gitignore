@@ -28,8 +28,12 @@ unikraft/build/
 unikraft/.config*
 
 # --- Captures ---
-# Ignore ad-hoc captures, but keep test fixtures in tests/pcaps/
+# Ignore ad-hoc captures, but keep test fixtures in tests/data/
 *.pcap
 *.pcapng
-!tests/pcaps/*.pcap
-!tests/pcaps/*.pcapng
+!tests/data/*.pcap
+!tests/data/*.pcapng
+
+# --- Python ---
+.venv/
+__pycache__/
