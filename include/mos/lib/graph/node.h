@@ -19,6 +19,40 @@ enum mlib_node_type {
 	MLIB_NODE_TYPE_INTERNAL,
 };
 
+/*
+ * Generic node setup: copy this when creating a new node
+ *
+
+static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this_node_rte_handle,
+		       mlib_frame_handle_t frame_handle)
+{
+	(void)worker;
+	(void)this_node_rte_handle;
+	(void)frame_handle;
+
+	return 0;
+}
+
+int init(struct mlib_worker *worker, mlib_rte_handle_t this_node_rte_handle)
+{
+	(void)worker;
+	(void)this_node_rte_handle;
+
+	return 0;
+}
+
+int deinit(struct mlib_worker *worker, mlib_rte_handle_t this_node_rte_handle)
+{
+	(void)worker;
+	(void)this_node_rte_handle;
+
+	return 0;
+}
+
+MLIB_REGISTER_NODE(...) = {...};
+
+*/
+
 typedef uint32_t (*mlib_node_fn_t)(struct mlib_worker *worker,
 				   mlib_rte_handle_t this_node_rte_handle,
 				   mlib_frame_handle_t frame_handle);

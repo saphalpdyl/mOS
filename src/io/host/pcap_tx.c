@@ -101,7 +101,7 @@ static int deinit(struct mlib_worker *worker, mlib_rte_handle_t this_node_rte_ha
 }
 
 MLIB_NODE_REGISTER(pcap_tx) = {
-	.name = "pcap-tx",
+	.name = "interface-tx", // Generic name to register with
 	.init = init,
 	.deinit = deinit,
 	.process_frame = process_frame,

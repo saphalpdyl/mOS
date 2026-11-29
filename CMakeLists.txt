@@ -5,6 +5,8 @@ set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_EXTENSIONS ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
+enable_testing()
+
 #[[Main library that defines the processing logic]]
 add_library(mlib OBJECT
         include/mos/lib/core/buffer.h
@@ -26,6 +28,13 @@ target_include_directories(mlib PUBLIC include)
 target_compile_options(mlib PUBLIC -Wall -Wextra -Wshadow -Werror -fsanitize=address,undefined -g)
 target_link_options(mlib PUBLIC -fsanitize=address,undefined)
 
+#[[Network nodes; MUST stay portable (no host-only code)]]
+add_library(mnet OBJECT
+        include/mos/net/ethernet/ethernet.h
+        src/net/ethernet/ethernet_input.c
+)
+target_link_libraries(mnet PUBLIC mlib)
+
 #[[Contains pcap-related definitions not applicable to unikraft build]]
 add_library(mio_host OBJECT
         include/mos/io/pcap.h
@@ -35,40 +44,48 @@ add_library(mio_host OBJECT
 )
 target_link_libraries(mio_host PUBLIC mlib)
 
-#[[Strictly for pcap-related tests; MUST not be ran in the unikraft build]]
-add_executable(io_tests
-        tests/test_main.c
-        tests/test_common.c
-        tests/lsan_debugger.c
-        tests/io/test_pcap.c
-        tests/io/test_pcap.c
-)
-target_include_directories(io_tests PRIVATE tests)
-target_link_libraries(io_tests PRIVATE mlib mio_host)
-
-target_compile_definitions(io_tests PRIVATE MOS_TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/tests/data")
-
-add_test(NAME io_tests COMMAND io_tests)
-
 #[[Main executable]]
 add_executable(mos main.c)
-target_link_libraries(mos PRIVATE mlib)
+target_link_libraries(mos PRIVATE mlib mnet)
 
-#[[ Tests ]]
-add_executable(fwd_tests
+#[[Tests]]
+add_library(mtest_common OBJECT
         tests/test_main.c
+        tests/test_common.c
         tests/lsan_debugger.c
+)
+target_include_directories(mtest_common PUBLIC tests)
+target_link_libraries(mtest_common PUBLIC mlib)
+
+add_library(mtest_pcap_common OBJECT
+        tests/test_pcap_common.c
+)
+target_include_directories(mtest_pcap_common PUBLIC tests)
+target_link_libraries(mtest_pcap_common PUBLIC mlib mio_host)
+
+#[[Graph engine only]]
+add_executable(fwd_tests
+        tests/nodes/send.c
         tests/lib/test_pool.c
         tests/lib/test_buffer.c
-        tests/test_common.c
-        tests/nodes/send.c
         tests/lib/test_graph.c
 )
-
-target_include_directories(fwd_tests PUBLIC tests)
-target_link_libraries(fwd_tests PRIVATE mlib)
-target_compile_options(fwd_tests PRIVATE -g)
-target_link_options(fwd_tests PRIVATE)
-
-enable_testing()
+target_link_libraries(fwd_tests PRIVATE mtest_common mlib)
 add_test(NAME fwd_tests COMMAND fwd_tests)
+
+#[[pcap io only; ethernet-input is faked]]
+add_executable(io_tests
+        tests/nodes/fake_ethernet_input.c
+        tests/io/test_pcap.c
+)
+target_link_libraries(io_tests PRIVATE mtest_common mtest_pcap_common mlib mio_host)
+target_compile_definitions(io_tests PRIVATE MOS_TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/tests/data")
+add_test(NAME io_tests COMMAND io_tests)
+
+#[[Real mnet nodes fed by pcap]]
+add_executable(net_tests
+        tests/net/test_ethernet_input.c
+)
+target_link_libraries(net_tests PRIVATE mtest_common mtest_pcap_common mlib mnet mio_host)
+target_compile_definitions(net_tests PRIVATE MOS_TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/tests/data")
+add_test(NAME net_tests COMMAND net_tests)

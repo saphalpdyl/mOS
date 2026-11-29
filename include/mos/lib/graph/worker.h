@@ -31,6 +31,8 @@ struct mlib_worker {
 int mlib_worker_init(struct mlib_worker *worker, struct mlib_pool *pool, void *config);
 int mlib_worker_node_send(struct mlib_worker *worker, mlib_rte_handle_t rte, uint32_t next_index,
 			  uint32_t buf_idx);
+int mlib_worker_node_send_to_nexts(struct mlib_worker *worker, mlib_rte_handle_t rte_handle,
+				   const uint32_t *bufs, const uint16_t *nexts, uint32_t n);
 int mlib_worker_flush_rte_frames(struct mlib_worker *worker, mlib_rte_handle_t rte_handle);
 int mlib_worker_run_once(struct mlib_worker *worker);
 

@@ -6,6 +6,7 @@
 
 #include <errno.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "mos/lib/core/log.h"
@@ -204,6 +205,19 @@ int mlib_worker_node_send(struct mlib_worker *worker, mlib_rte_handle_t rte_hand
 	}
 
 	return 0;
+}
+
+int mlib_worker_node_send_to_nexts(struct mlib_worker *worker, mlib_rte_handle_t rte_handle,
+				   const uint32_t *bufs, const uint16_t *nexts, uint32_t n)
+{
+	uint32_t packets_sent = 0;
+	for (size_t i = 0; i < n; i++) {
+		if (mlib_worker_node_send(worker, rte_handle, nexts[i], bufs[i]) == 0) {
+			packets_sent++;
+		}
+	}
+
+	return (int)packets_sent;
 }
 
 int mlib_worker_flush_rte_frames(struct mlib_worker *worker, mlib_rte_handle_t rte_handle)

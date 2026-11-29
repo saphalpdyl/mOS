@@ -14,7 +14,7 @@
 #include "mos/lib/graph/node.h"
 #include "mos/lib/graph/worker.h"
 
-enum { NODE_NEXT_DROP, NODE_NEXT_PCAP_TX };
+enum { NODE_NEXT_DROP, NODE_NEXT_ETHERNET_INPUT };
 
 static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this_node_rte_handle,
 			      mlib_frame_handle_t frame_handle)
@@ -48,7 +48,7 @@ static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this
 			break;
 		}
 
-		if (mlib_worker_node_send(worker, this_node_rte_handle, NODE_NEXT_PCAP_TX,
+		if (mlib_worker_node_send(worker, this_node_rte_handle, NODE_NEXT_ETHERNET_INPUT,
 					  buf_idx) != 0) {
 			break;
 		}
@@ -119,7 +119,7 @@ static int deinit(struct mlib_worker *worker, mlib_rte_handle_t this_node_rte_ha
 
 MLIB_NODE_REGISTER(pcap_rx) = {
 	.name = "pcap-rx",
-	.nexts = {[NODE_NEXT_DROP] = "drop", [NODE_NEXT_PCAP_TX] = "pcap-tx"},
+	.nexts = {[NODE_NEXT_DROP] = "drop", [NODE_NEXT_ETHERNET_INPUT] = "ethernet-input"},
 	.type = MLIB_NODE_TYPE_INPUT,
 	.process_frame = process_frame,
 	.init = init,
