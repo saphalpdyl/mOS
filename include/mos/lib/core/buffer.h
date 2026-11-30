@@ -9,6 +9,7 @@
 #include <stdalign.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <string.h>
 
 #include "mos/common.h"
 
@@ -51,6 +52,7 @@ static __mos_always_inline void mlib_buffer_init(struct mlib_buffer *buf)
 	buf->data_len = 0;
 	buf->rx_if = IFINDEX_UNSET;
 	buf->tx_if = IFINDEX_UNSET;
+	memset(buf->scratch, 0, MLIB_BUF_SCRATCH_SIZE);
 }
 
 /*
@@ -59,6 +61,14 @@ static __mos_always_inline void mlib_buffer_init(struct mlib_buffer *buf)
 static __mos_always_inline void *mlib_buffer_get_data(const struct mlib_buffer *buf)
 {
 	return (void *)&buf->data[buf->data_off];
+}
+
+/*
+ * Returns pointer to scratch; casted to scratch struct by mnet
+ */
+static __mos_always_inline void *mlib_buffer_get_scratch(const struct mlib_buffer *buf)
+{
+	return (void *)&buf->scratch;
 }
 
 /*

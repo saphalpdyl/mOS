@@ -32,6 +32,7 @@ unikraft/.config*
 *.pcap
 *.pcapng
 !tests/data/*.pcap
+!tests/data/control/*.pcap
 !tests/data/*.pcapng
 
 # --- Python ---

@@ -1,8 +1,7 @@
 from pathlib import Path
-
-from scapy.layers.l2 import Ether, ARP
 from scapy.layers.inet import IP, UDP
 from scapy.layers.inet6 import IPv6
+from scapy.layers.l2 import Ether, ARP
 from scapy.packet import Raw
 from scapy.utils import wrpcap
 
@@ -10,6 +9,10 @@ DATA_DIR = Path(__file__).resolve().parents[2] / "tests" / "data"
 
 SRC_MAC = "02:00:00:00:00:01"
 DST_MAC = "02:00:00:00:00:02"
+DST_MAC_2 = "02:ff:ff:ff:ff:ff"
+ALL_NODES_MAC = "33:33:00:00:00:01"
+SOLICITED_NODE_MAC = "33:33:ff:00:00:02"
+BROADCAST_MAC = "ff:ff:ff:ff:ff:ff"
 SRC_IP = "2001:db8::1"
 DST_IP = "2001:db8::2"
 SRC_IP4 = "10.0.0.3"
@@ -22,15 +25,24 @@ def ipv6_udp(payload):
     pkt.time = FIXED_TIME
     return pkt
 
+
+def ipv6_udp_with_dst_mac(payload, DST_MAC):
+    pkt = Ether(src=SRC_MAC, dst=DST_MAC) / IPv6(src=SRC_IP, dst=DST_IP) / UDP(sport=1234, dport=5678) / Raw(payload)
+    pkt.time = FIXED_TIME
+    return pkt
+
+
 def ipv4_udp(payload):
     pkt = Ether(src=SRC_MAC, dst=DST_MAC) / IP(src=SRC_IP4, dst=DST_IP4) / UDP(sport=1234, dport=5678) / Raw(payload)
     pkt.time = FIXED_TIME
     return pkt
 
+
 def arp():
     pkt = Ether(src=SRC_MAC, dst=DST_MAC) / ARP(op=1, hwsrc=SRC_MAC, hwdst=DST_MAC, psrc=SRC_IP4, pdst=DST_IP4)
     pkt.time = FIXED_TIME
     return pkt
+
 
 def write(name, packets):
     path = DATA_DIR / name
@@ -68,17 +80,41 @@ def gen_ip4_ip6_mix():
     packets = []
     for i in range(4):
         packets.append(ipv4_udp("\xcc" * 16))
-    for i in range (4):
+    for i in range(4):
         packets.append(arp())
     for i in range(4):
         packets.append(ipv6_udp("\xdd" * 16))
     write("ip4_ip6_mix.pcap", packets)
+
 
 def control_gen_ip4_ip6_mix():
     packets = []
     for i in range(4):
         packets.append(ipv6_udp("\xdd" * 16))
     write("control/ip4_ip6_mix.pcap", packets)
+
+
+def gen_ip4_mac_mix():
+    packets = []
+    for i in range(4):
+        packets.append(ipv6_udp_with_dst_mac("\xdd" * 20, DST_MAC_2))
+    for i in range(4):
+        packets.append(ipv6_udp_with_dst_mac("\xaa" * 20, DST_MAC))
+
+    write("ip6_with_diff_da_mac.pcap", packets)
+    write("control/ip6_with_diff_da_mac.pcap", packets[4:])
+    return packets
+
+
+def gen_ip6_l2_cast_mix():
+    dsts = [DST_MAC, ALL_NODES_MAC, BROADCAST_MAC, DST_MAC_2, SOLICITED_NODE_MAC, DST_MAC_2]
+    packets = []
+    for i in range(12):
+        packets.append(ipv6_udp_with_dst_mac(bytes([i]) * 20, dsts[i % len(dsts)]))
+
+    write("ip6_l2_cast_mix.pcap", packets)
+    write("control/ip6_l2_cast_mix.pcap", [p for p in packets if p.dst != DST_MAC_2])
+
 
 def main():
     DATA_DIR.mkdir(parents=True, exist_ok=True)
@@ -88,6 +124,8 @@ def main():
     gen_oversize()
     gen_ip4_ip6_mix()
     control_gen_ip4_ip6_mix()
+    gen_ip4_mac_mix()
+    gen_ip6_l2_cast_mix()
 
 
 if __name__ == "__main__":
