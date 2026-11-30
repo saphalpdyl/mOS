@@ -1,0 +1,20 @@
+mOS Logo — Color Reference
+
+BANNER (light backgrounds)
+Leaf 1 (blue):        #2563EB
+Leaf 2 / "m" accent:  #16A34A
+Wordmark "OS":        #141A24
+
+BANNER (dark backgrounds)
+Leaf 1 (blue):        #2563EB
+Leaf 2 / "m" accent:  #22C55E
+Wordmark "OS":        #FFFFFF
+
+ICON (square + rounded)
+Tile:                 #141A24
+Leaf 1:               #FFFFFF
+Leaf 2:               #22C55E
+Corner radius:        6 (square) / 14 (rounded) on a 64 grid
+
+Font: IBM Plex Sans, weight 700, letter-spacing -0.02em
+All SVGs have transparent backgrounds.
