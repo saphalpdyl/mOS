@@ -46,7 +46,7 @@ static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this
 		int res = mio_pcap_read_record(data->fptr,
 					       mlib_pool_get_buffer(worker->pool, buf_idx), &rec);
 
-		if (res != 0) {
+		if (__mos_unlikely(res != 0)) {
 			mlib_pool_free(worker->pool, buf_idx);
 			/* Just a packet size that the system doesn't support; non-fatal */
 			if (res == -EMSGSIZE) {
@@ -60,8 +60,8 @@ static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this
 			mlib_pool_get_buffer(worker->pool, buf_idx)->rx_if = data->ifindex;
 		}
 
-		if (mlib_worker_node_send(worker, this_node_rte_handle, NODE_NEXT_ETHERNET_INPUT,
-					  buf_idx) != 0) {
+		if (__mos_unlikely(mlib_worker_node_send(worker, this_node_rte_handle,
+							 NODE_NEXT_ETHERNET_INPUT, buf_idx) != 0)) {
 			mlib_pool_free(worker->pool, buf_idx);
 			break;
 		}

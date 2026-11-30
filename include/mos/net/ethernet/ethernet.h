@@ -14,6 +14,8 @@
 #define MNET_ETHER_TYPE_IP6 0x86DD
 #define MNET_ETHER_TYPE_ARP 0x0806
 
+#define MNET_ETHER_HDR_SIZE 14
+
 struct __attribute__((packed)) ethernet_header {
 	mnet_ether_mac_t da;
 	mnet_ether_mac_t sa;
@@ -21,7 +23,7 @@ struct __attribute__((packed)) ethernet_header {
 	uint16_t ether_type;
 };
 
-_Static_assert(sizeof(struct ethernet_header) == 14,
+_Static_assert(sizeof(struct ethernet_header) == MNET_ETHER_HDR_SIZE,
 	       "ethernet header must be 14 bytes as per DIX Ethernet version 2");
 
 #endif // MOS_ETHERNET_H

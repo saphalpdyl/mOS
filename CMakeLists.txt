@@ -36,7 +36,11 @@ add_library(mnet OBJECT
         include/mos/net/ip6/ip6.h
         include/mos/net/ethernet/mac.h
         include/mos/net/interface.h
-        include/mos/net/scratch.h
+        include/mos/net/scratch/scratch.h
+        include/mos/net/ip6/ip6_hdr.h
+        src/net/ip6/ip6_input.c
+        include/mos/net/endian.h
+        include/mos/net/scratch/ip6_scratch.h
 )
 target_link_libraries(mnet PUBLIC mlib)
 

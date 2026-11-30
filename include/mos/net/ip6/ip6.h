@@ -10,9 +10,9 @@
 
 #include "mos/common.h"
 
-#define IP6_ADDR_SIZE 16
+#define MNET_IP6_ADDR_SIZE 16
 
-typedef uint8_t mnet_ip6_t[IP6_ADDR_SIZE];
+typedef uint8_t mnet_ip6_t[MNET_IP6_ADDR_SIZE];
 
 static __mos_always_inline int mnet_ip6_is_link_local(const mnet_ip6_t ip6)
 {

@@ -1,0 +1,74 @@
+/* SPDX-License-Identifier: BSD-3-Clause */
+/*
+ * Copyright (c) 2026 saphalpdyl.
+ */
+
+#include "mos/lib/core/buffer.h"
+#include "mos/lib/core/log.h"
+#include "mos/lib/core/pool.h"
+#include "mos/lib/graph/frame.h"
+#include "mos/lib/graph/node.h"
+#include "mos/lib/graph/worker.h"
+#include "mos/net/ethernet/ethernet.h"
+#include "mos/net/ip6/ip6.h"
+#include "mos/net/ip6/ip6_hdr.h"
+#include "mos/net/scratch/scratch.h"
+
+enum {
+	NODE_NEXT_DROP,
+	NODE_NEXT_INTERFACE_TX,
+	NODE_NEXT_IP6_LOOKUP,
+	NODE_NEXT_ICMP_WRITE,
+};
+
+static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this_node_rte_handle,
+			      mlib_frame_handle_t frame_handle)
+{
+	(void)worker;
+	(void)this_node_rte_handle;
+
+	struct mlib_frame *frame = mlib_get_frame(frame_handle);
+	uint16_t nexts[MLIB_FRAME_MAX_SIZE];
+
+	for (size_t i = 0; i < frame->count; i++) {
+		struct mlib_buffer *buf = mlib_pool_get_buffer(worker->pool, frame->bufs[i]);
+		struct mnet_ip6_header *ip6_hdr = mlib_buffer_get_data(buf);
+		struct mnet_scratch *scratch = mlib_buffer_get_scratch(buf);
+
+		if (__mos_unlikely(mnet_ip6_hdr_get_version(ip6_hdr) != 6)) {
+			MLIB_LOG_ERR("ip6 header should have the version as 6");
+			nexts[i] = NODE_NEXT_DROP;
+			continue;
+		}
+
+		if (mnet_ip6_is_multicast(ip6_hdr->da)) {
+			scratch->l3_flag = MNET_L3_TYPE_MULTICAST;
+		} else {
+			scratch->l3_flag = MNET_L3_TYPE_UNICAST;
+
+			if (mnet_ip6_is_link_local(ip6_hdr->da))
+				scratch->l3_flag |= MNET_L3_TYPE_LINK_LOCAL;
+		}
+
+		// TODO: Change to ip6-lookup
+		nexts[i] = NODE_NEXT_INTERFACE_TX;
+
+		// WARN: temporary; removed after ip6-rewrite is implemented
+		buf->data_off -= MNET_ETHER_HDR_SIZE;
+		buf->data_len += MNET_ETHER_HDR_SIZE;
+	}
+
+	return mlib_worker_node_send_to_nexts(worker, this_node_rte_handle, frame->bufs, nexts,
+					      frame->count);
+}
+
+MLIB_NODE_REGISTER(ip6_input) = {
+	.name = "ip6-input",
+	.type = MLIB_NODE_TYPE_INTERNAL,
+	.process_frame = process_frame,
+	.nexts =
+		{
+			[NODE_NEXT_DROP] = "drop",
+			[NODE_NEXT_INTERFACE_TX] = "interface-tx",
+		},
+};

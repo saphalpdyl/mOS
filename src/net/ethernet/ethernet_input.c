@@ -3,7 +3,6 @@
  * Copyright (c) 2026 saphalpdyl.
  */
 
-#include <arpa/inet.h>
 #include <stdint.h>
 
 #include "mos/config.h"
@@ -12,12 +11,13 @@
 #include "mos/lib/core/pool.h"
 #include "mos/lib/graph/frame.h"
 #include "mos/lib/graph/worker.h"
+#include "mos/net/endian.h"
 #include "mos/net/ethernet/ethernet.h"
-#include "mos/net/scratch.h"
+#include "mos/net/scratch/scratch.h"
 
 enum {
 	NODE_NEXT_DROP,
-	NODE_NEXT_INTERFACE_TX,
+	NODE_NEXT_IP6_INPUT,
 };
 
 uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this_node_rte_handle,
@@ -31,7 +31,7 @@ uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this_node_r
 
 	for (size_t i = 0; i < frame->count; i++) {
 		struct mlib_buffer *buf = mlib_pool_get_buffer(worker->pool, frame->bufs[i]);
-		if (buf->data_len < 14) {
+		if (__mos_unlikely(buf->data_len < 14)) {
 			MLIB_LOG_DEBUG("err: buffer's data length is less than 14 bytes");
 			nexts[i] = NODE_NEXT_DROP;
 			continue;
@@ -40,15 +40,16 @@ uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this_node_r
 		struct ethernet_header *ether_hdr = mlib_buffer_get_data(buf);
 		struct mnet_scratch *scratch = mlib_buffer_get_scratch(buf);
 
-		if (buf->rx_if == IFINDEX_UNSET) {
+		if (__mos_unlikely(buf->rx_if == IFINDEX_UNSET)) {
 			nexts[i] = NODE_NEXT_DROP;
 			continue;
 		}
+
 		if (!!worker->config) {
 			/* Try get interface */
 			struct mos_config *config = worker->config;
 #ifndef NDEBUG
-			if (buf->rx_if >= config->n_interfaces) {
+			if (__mos_unlikely(buf->rx_if >= config->n_interfaces)) {
 				MLIB_LOG_ERR("rx_if should not be more than n_interfaces; rx node "
 					     "is inserting the wrong if indexes");
 				nexts[i] = NODE_NEXT_DROP;
@@ -74,7 +75,7 @@ uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this_node_r
 			}
 		}
 
-		switch (ntohs(ether_hdr->ether_type)) {
+		switch (mos_ntohs(ether_hdr->ether_type)) {
 		case MNET_ETHER_TYPE_IP4:
 			MLIB_LOG_DEBUG("err: IPv4 is not supported");
 			nexts[i] = NODE_NEXT_DROP;
@@ -84,10 +85,14 @@ uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this_node_r
 			nexts[i] = NODE_NEXT_DROP;
 			break;
 		case MNET_ETHER_TYPE_IP6:
-			nexts[i] = NODE_NEXT_INTERFACE_TX;
+			nexts[i] = NODE_NEXT_IP6_INPUT;
 			break;
 		default:
 			MLIB_LOG_DEBUG("err: unknown or unsupported ether type. dropping....");
+			nexts[i] = NODE_NEXT_DROP;
+		}
+
+		if (mlib_buffer_strip_bytes(buf, MNET_ETHER_HDR_SIZE) != 0) {
 			nexts[i] = NODE_NEXT_DROP;
 		}
 	}
@@ -101,5 +106,5 @@ MLIB_NODE_REGISTER(ip6_ethernet) = {.name = "ethernet-input",
 				    .process_frame = process_frame,
 				    .nexts = {
 					    [NODE_NEXT_DROP] = "drop",
-					    [NODE_NEXT_INTERFACE_TX] = "interface-tx",
+					    [NODE_NEXT_IP6_INPUT] = "ip6-input",
 				    }};

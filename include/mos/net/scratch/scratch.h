@@ -7,6 +7,7 @@
 #define MOS_SCRATCH_H
 
 #include "mos/lib/core/buffer.h"
+#include "mos/net/scratch/ip6_scratch.h"
 
 #define MNET_L2_TYPE_BROADCAST 0x1
 #define MNET_L2_TYPE_UNICAST   0x2
@@ -30,6 +31,7 @@ _Static_assert(((MNET_L3_TYPE_LINK_LOCAL | MNET_L3_TYPE_UNICAST) & MNET_L3_TYPE_
 struct __attribute__((packed)) mnet_scratch {
 	uint8_t l2_flag; /* MNET_L2_TYPE_* */
 	uint8_t l3_flag; /* MNET_L3_TYPE_* */
+	struct mnet_ip6_ext_hdr_scratch ip6_ext_hdrs;
 };
 
 _Static_assert(sizeof(struct mnet_scratch) < MLIB_BUF_SCRATCH_SIZE,

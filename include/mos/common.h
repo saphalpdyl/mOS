@@ -20,4 +20,7 @@ typedef struct mlib_rte *mlib_rte_handle_t;
 
 #define __mos_always_inline inline __attribute__((__always_inline__))
 
+#define __mos_likely(x)	  __builtin_expect(!!(x), 1)
+#define __mos_unlikely(x) __builtin_expect(!!(x), 0)
+
 #endif // MOS_COMMON_H

@@ -11,21 +11,21 @@
 
 #include "mos/common.h"
 
-#define MAC_ADDR_SIZE 6
+#define MNET_MAC_ADDR_SIZE 6
 
-typedef uint8_t mnet_ether_mac_t[MAC_ADDR_SIZE];
+typedef uint8_t mnet_ether_mac_t[MNET_MAC_ADDR_SIZE];
 
-#define MAC_BROADCAST (mnet_ether_mac_t){0xff, 0xff, 0xff, 0xff, 0xff, 0xff}
+#define MNET_MAC_BROADCAST (mnet_ether_mac_t){0xff, 0xff, 0xff, 0xff, 0xff, 0xff}
 
 static __mos_always_inline int mnet_ether_is_mac_equal(const mnet_ether_mac_t dst_mac,
 						       const mnet_ether_mac_t dev_mac)
 {
-	return (memcmp(dst_mac, dev_mac, MAC_ADDR_SIZE) == 0) ? 1 : 0;
+	return (memcmp(dst_mac, dev_mac, MNET_MAC_ADDR_SIZE) == 0) ? 1 : 0;
 }
 
 static __mos_always_inline int mnet_ether_is_mac_broadcast(const mnet_ether_mac_t mac)
 {
-	return (memcmp(mac, MAC_BROADCAST, MAC_ADDR_SIZE) == 0) ? 1 : 0;
+	return (memcmp(mac, MNET_MAC_BROADCAST, MNET_MAC_ADDR_SIZE) == 0) ? 1 : 0;
 }
 
 static __mos_always_inline int mnet_ether_is_mac_multicast(const mnet_ether_mac_t mac)
