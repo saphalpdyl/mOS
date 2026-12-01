@@ -10,11 +10,11 @@ enable_testing()
 #[[Main library that defines the processing logic]]
 add_library(mlib OBJECT
         include/mos/lib/core/buffer.h
-        include/mos/lib/core/pool.h
+        include/mos/lib/core/buffer_pool.h
         include/mos/lib/core/fifo.h
         include/mos/lib/core/log.h
         src/lib/core/buffer.c
-        src/lib/core/pool.c
+        src/lib/core/buffer_pool.c
         src/lib/core/log.c
         include/mos/lib/graph/frame.h
         include/mos/lib/graph/node.h
@@ -23,9 +23,10 @@ add_library(mlib OBJECT
         src/lib/graph/node.c
         src/lib/graph/worker.c
         src/lib/graph/drop.c
+        include/mos/lib/core/pool.h
 )
 target_include_directories(mlib PUBLIC include)
-target_compile_options(mlib PUBLIC -Wall -Wextra -Wshadow -Werror -fsanitize=address,undefined -g)
+target_compile_options(mlib PUBLIC -Wall -Wextra -Wshadow -Werror -msse4.2 -fsanitize=address,undefined -g)
 target_link_options(mlib PUBLIC -fsanitize=address,undefined)
 
 #[[Network nodes; MUST stay portable (no host-only code)]]
@@ -41,6 +42,12 @@ add_library(mnet OBJECT
         src/net/ip6/ip6_input.c
         include/mos/net/endian.h
         include/mos/net/scratch/ip6_scratch.h
+        src/net/ip6/ip6_lookup.c
+        include/mos/net/fib/lpm.h
+        include/mos/net/fib/hash.h
+        src/net/fib/lpm.c
+        include/mos/net/fib/lko.h
+        src/net/fib/lko.c
 )
 target_link_libraries(mnet PUBLIC mlib)
 
@@ -76,6 +83,7 @@ target_link_libraries(mtest_pcap_common PUBLIC mlib mio_host)
 add_executable(fwd_tests
         tests/nodes/send.c
         tests/lib/test_pool.c
+        tests/lib/test_generic_pool.c
         tests/lib/test_buffer.c
         tests/lib/test_graph.c
 )
@@ -96,6 +104,7 @@ add_executable(net_tests
         tests/net/test_ethernet_input.c
         tests/net/test_mac.c
         tests/net/test_ip6.c
+        tests/net/test_lpm.c
 )
 target_link_libraries(net_tests PRIVATE mtest_common mtest_pcap_common mlib mnet mio_host)
 target_compile_definitions(net_tests PRIVATE MOS_TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/tests/data")

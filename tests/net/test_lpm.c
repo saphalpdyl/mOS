@@ -1,0 +1,169 @@
+/* SPDX-License-Identifier: BSD-3-Clause */
+/*
+ * Copyright (c) 2026 saphalpdyl.
+ */
+
+#include "mos/net/fib/hash.h"
+#include "mos/net/fib/lko.h"
+#include "mos/net/fib/lpm.h"
+#include "mos/net/ip6/ip6.h"
+
+#include "test_common.h"
+
+TEST(test_hash_table_init_and_hash_output)
+{
+	struct mnet_fib_lpm_hash_table table;
+	mnet_fib_lpm_hash_table_init(&table);
+
+	/* Represents 2001:db8::1/32 */
+	mnet_ip6_t ip_addr = {0x20, 0x01, 0x0D, 0xB8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01};
+	uint8_t prefix_length = 32;
+	uint32_t fib_idx = 0;
+
+	uint64_t meta = mnet_fib_lpm_gen_meta(fib_idx, prefix_length);
+	CHECK(meta == 0x8000000000000020);
+
+	uint64_t hi, lo;
+	mnet_ip6_mask(&hi, &lo, ip_addr, prefix_length);
+	uint32_t key = mnet_fib_hash_gen(0xFFF, meta, hi, lo);
+
+	CHECK(key == 2711498982);
+
+	mnet_fib_lpm_insert_into_bucket(&table, key, meta, hi, lo, 1);
+}
+
+TEST(test_is_occupied_hi_bit_in_meta)
+{
+	uint64_t val = 0x8000000000000FDD;
+	CHECK(mnet_fib_lpm_hash_value_is_occupied(val) == 1);
+}
+
+TEST(test_lookup_single_value)
+{
+	/* Represents 2001:db8::/32 */
+	mnet_ip6_t ip_addr = {0x20, 0x01, 0x0D, 0xB8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x00};
+	uint8_t prefix_length = 32;
+	uint32_t fib_idx = 0;
+
+	uint64_t meta = mnet_fib_lpm_gen_meta(fib_idx, prefix_length);
+	CHECK(meta == 0x8000000000000020);
+
+	struct mnet_fib_lpm_hash_table table = {0};
+	mnet_fib_lpm_hash_table_init(&table);
+
+	uint64_t hi, lo;
+	mnet_ip6_mask(&hi, &lo, ip_addr, prefix_length);
+
+	uint32_t key = mnet_fib_hash_gen(0xFFF, meta, hi, lo);
+	CHECK(mnet_fib_lpm_insert_into_bucket(&table, key, meta, hi, lo, 291) == 0);
+
+	// ----
+
+	/* Represents 2001:db8::ffed */
+	mnet_ip6_t ip_addr_2 = {0x20, 0x01, 0x0D, 0xB8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xFF, 0xED};
+
+	uint64_t hi2, lo2;
+	mnet_ip6_mask(&hi2, &lo2, ip_addr_2, 128);
+
+	uint64_t meta2 = mnet_fib_lpm_gen_meta(0, 128);
+	uint32_t key_for_128 = mnet_fib_hash_gen(0xFFF, meta2, hi2, lo2);
+
+	uint32_t lko_idx;
+	CHECK(mnet_fib_lpm_search_in_bucket(&table, &lko_idx, key_for_128, meta2, hi2, lo2) < 0);
+
+	// --- second try with the correct prefix = 32
+
+	uint64_t hi3, lo3;
+	mnet_ip6_mask(&hi3, &lo3, ip_addr_2, 32);
+
+	uint64_t meta3 = mnet_fib_lpm_gen_meta(0, 32);
+	uint32_t key_for_32 = mnet_fib_hash_gen(0xFFF, meta3, hi3, lo3);
+
+	CHECK(mnet_fib_lpm_search_in_bucket(&table, &lko_idx, key_for_32, meta3, hi3, lo3) == 0);
+	CHECK(lko_idx == 291);
+}
+TEST(test_lookup_different_fib_misses)
+{
+	struct mnet_fib_lpm_hash_table table;
+	mnet_fib_lpm_hash_table_init(&table);
+
+	mnet_ip6_t addr = {0x20, 0x01, 0x0D, 0xB8};
+	uint64_t hi, lo;
+	mnet_ip6_mask(&hi, &lo, addr, 32);
+
+	uint64_t meta0 = mnet_fib_lpm_gen_meta(0, 32);
+	uint64_t meta1 = mnet_fib_lpm_gen_meta(1, 32);
+	uint32_t key0 = mnet_fib_hash_gen(0xFFF, meta0, hi, lo);
+	uint32_t key1 = mnet_fib_hash_gen(0xFFF, meta1, hi, lo);
+
+	CHECK(mnet_fib_lpm_insert_into_bucket(&table, key0, meta0, hi, lo, 5) == 0);
+
+	uint32_t lko_idx = 0;
+	CHECK(mnet_fib_lpm_search_in_bucket(&table, &lko_idx, key1, meta1, hi, lo) < 0);
+	/* Same bucket, different FIB in meta: must still miss */
+	CHECK(mnet_fib_lpm_search_in_bucket(&table, &lko_idx, key0, meta1, hi, lo) < 0);
+	CHECK(mnet_fib_lpm_search_in_bucket(&table, &lko_idx, key0, meta0, hi, lo) >= 0);
+	CHECK(lko_idx == 5);
+}
+
+TEST(test_bucket_full)
+{
+	struct mnet_fib_lpm_hash_table table;
+	mnet_fib_lpm_hash_table_init(&table);
+
+	mnet_ip6_t addr = {0x20, 0x01, 0x0D, 0xB8};
+	uint64_t hi, lo;
+	mnet_ip6_load(&hi, &lo, addr);
+
+	/* Same key forces the same bucket */
+	uint32_t key = 42;
+	for (uint32_t i = 0; i < MNET_LPM_HASH_BUCKET_SIZE; i++)
+		CHECK(mnet_fib_lpm_insert_into_bucket(&table, key, mnet_fib_lpm_gen_meta(i, 128),
+						      hi, lo, i + 1) == 0);
+
+	CHECK(mnet_fib_lpm_insert_into_bucket(&table, key,
+					      mnet_fib_lpm_gen_meta(MNET_LPM_HASH_BUCKET_SIZE, 128),
+					      hi, lo, 99) == -ENOBUFS);
+
+	for (uint32_t i = 0; i < MNET_LPM_HASH_BUCKET_SIZE; i++) {
+		uint32_t lko_idx = 0;
+		CHECK(mnet_fib_lpm_search_in_bucket(&table, &lko_idx, key,
+						    mnet_fib_lpm_gen_meta(i, 128), hi, lo) >= 0);
+		CHECK(lko_idx == i + 1);
+	}
+
+	/* Neighbouring bucket untouched */
+	uint32_t lko_idx = 0;
+	CHECK(mnet_fib_lpm_search_in_bucket(&table, &lko_idx, key + 1,
+					    mnet_fib_lpm_gen_meta(0, 128), hi, lo) < 0);
+}
+
+TEST(test_remove_and_reinsert)
+{
+	struct mnet_fib_lpm_hash_table table;
+	mnet_fib_lpm_hash_table_init(&table);
+
+	mnet_ip6_t addr = {0x20, 0x01, 0x0D, 0xB8, 0x00, 0x01};
+	uint64_t hi, lo;
+	mnet_ip6_mask(&hi, &lo, addr, 48);
+	uint64_t meta = mnet_fib_lpm_gen_meta(0, 48);
+	uint32_t key = mnet_fib_hash_gen(0xFFF, meta, hi, lo);
+	uint32_t lko_idx = 0;
+
+	CHECK(mnet_fib_lpm_remove_from_bucket(&table, key, meta, hi, lo) < 0);
+
+	CHECK(mnet_fib_lpm_insert_into_bucket(&table, key, meta, hi, lo, 7) == 0);
+	CHECK(mnet_fib_lpm_remove_from_bucket(&table, key, meta, hi, lo) == 0);
+	CHECK(mnet_fib_lpm_search_in_bucket(&table, &lko_idx, key, meta, hi, lo) < 0);
+	CHECK(mnet_fib_lpm_remove_from_bucket(&table, key, meta, hi, lo) < 0);
+
+	/* Freed slot is reused */
+	for (uint32_t i = 0; i < MNET_LPM_HASH_BUCKET_SIZE; i++)
+		CHECK(mnet_fib_lpm_insert_into_bucket(&table, key, mnet_fib_lpm_gen_meta(i + 1, 48),
+						      hi, lo, i + 1) == 0);
+	CHECK(mnet_fib_lpm_remove_from_bucket(&table, key, mnet_fib_lpm_gen_meta(3, 48), hi, lo) ==
+	      0);
+	CHECK(mnet_fib_lpm_insert_into_bucket(&table, key, meta, hi, lo, 8) == 0);
+	CHECK(mnet_fib_lpm_search_in_bucket(&table, &lko_idx, key, meta, hi, lo) >= 0);
+	CHECK(lko_idx == 8);
+}

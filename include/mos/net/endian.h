@@ -39,6 +39,16 @@ static __mos_always_inline uint32_t mos_htonl(uint32_t h)
 	return __builtin_bswap32(h);
 }
 
+static __mos_always_inline uint64_t mos_ntohll(uint64_t n)
+{
+	return __builtin_bswap64(n);
+}
+
+static __mos_always_inline uint64_t mos_htonll(uint64_t h)
+{
+	return __builtin_bswap64(h);
+}
+
 #elif __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
 
 static __mos_always_inline uint16_t mos_ntohs(uint16_t n)
@@ -57,6 +67,16 @@ static __mos_always_inline uint16_t mos_htons(uint16_t h)
 }
 
 static __mos_always_inline uint32_t mos_htonl(uint32_t h)
+{
+	return h;
+}
+
+static __mos_always_inline uint64_t mos_ntohll(uint64_t n)
+{
+	return n;
+}
+
+static __mos_always_inline uint64_t mos_htonll(uint64_t h)
 {
 	return h;
 }

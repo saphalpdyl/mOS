@@ -1,0 +1,23 @@
+/* SPDX-License-Identifier: BSD-3-Clause */
+/*
+ * Copyright (c) 2026 saphalpdyl.
+ */
+
+#ifndef MOS_HASH_H
+#define MOS_HASH_H
+#include <nmmintrin.h>
+#include <stdint.h>
+#include <string.h>
+
+#include "mos/common.h"
+#include "mos/net/ip6/ip6.h"
+
+static __mos_always_inline __attribute__((target("sse4.2"))) uint32_t
+mnet_fib_hash_gen(uint32_t crc, uint64_t meta, uint64_t hi, uint64_t lo)
+{
+	uint32_t next_seed = _mm_crc32_u64(crc, meta);
+	next_seed = _mm_crc32_u64(next_seed, hi);
+	return _mm_crc32_u64(next_seed, lo);
+}
+
+#endif // MOS_HASH_H

@@ -9,7 +9,7 @@
 
 #include "mos/config.h"
 #include "mos/io/pcap.h"
-#include "mos/lib/core/pool.h"
+#include "mos/lib/core/buffer_pool.h"
 #include "mos/lib/graph/worker.h"
 
 #include "test_common.h"

@@ -9,8 +9,8 @@
 
 #include "mos/config.h"
 #include "mos/io/pcap.h"
+#include "mos/lib/core/buffer_pool.h"
 #include "mos/lib/core/log.h"
-#include "mos/lib/core/pool.h"
 #include "mos/lib/graph/node.h"
 #include "mos/lib/graph/worker.h"
 

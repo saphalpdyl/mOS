@@ -5,7 +5,7 @@
 
 #include <stdio.h>
 
-#include "mos/lib/core/pool.h"
+#include "mos/lib/core/buffer_pool.h"
 #include "mos/lib/graph/frame.h"
 #include "mos/lib/graph/node.h"
 #include "mos/lib/graph/worker.h"

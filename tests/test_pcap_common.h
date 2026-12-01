@@ -10,7 +10,7 @@
 #include <string.h>
 
 #include "mos/config.h"
-#include "mos/lib/core/pool.h"
+#include "mos/lib/core/buffer_pool.h"
 #include "mos/lib/graph/worker.h"
 
 #define SETUP_WORKER(pcap_data)                                                  \

@@ -3,67 +3,154 @@
  * Copyright (c) 2026 saphalpdyl.
  */
 
-#ifndef MOS_POOL_H
-#define MOS_POOL_H
+#ifndef MOS_LIB_POOL_H
+#define MOS_LIB_POOL_H
+
+#include <errno.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
 
 #include "mos/common.h"
-#include "mos/lib/core/buffer.h"
-
-#define MLIB_POOL_N 16384
-
-struct __attribute__((aligned(MLIB_CACHE_LINE_SIZE))) mlib_pool {
-	struct mlib_buffer *bufs;
-	uint32_t *free_idxs;
-	uint32_t n_total;
-	uint32_t n_free;
-};
 
 /*
- * Allocate n_total buffers and an all-free index stack into a caller-owned
- * pool. Returns 0, -EINVAL (bad args) or -ENOMEM. On failure the pool is left
- * zeroed, so destroying it is safe.
- */
-int mlib_pool_init(struct mlib_pool *pool, uint32_t n_total);
-
-/*
- * Free all buffers in the pool and clean up
- */
-int mlib_pool_destroy(struct mlib_pool *pool);
-
-/*
- * Allocate a mlib_buffer; returns an idx >= 0 if success, otherwise failure
- */
-int mlib_pool_alloc(struct mlib_pool *pool);
-
-/*
- * Free a mlib_buffer; returns 0 if success, otherwise failure
- */
-int mlib_pool_free(struct mlib_pool *pool, uint32_t idx);
-
-/*
- * Allocates a batch of {count} mlib_buffers in mlib_pool;
- * Returns the number of buffers allocated
- */
-int mlib_pool_alloc_batch(struct mlib_pool *pool, uint32_t *idx_buf, size_t count);
-
-/*
- * Frees a batch of {count} mlib_buffers in mlib_pool;
- * Returns the number of failures;
+ * Generic fixed-capacity pool of `type`, referenced by index.
+ * Index 0 is reserved as invalid, so a zeroed index never points at a live element.
+ *
  * Usage:
- *	int failures = mlib_pool_free_batch(pool, (uint32_t*)to_free_idxs, count);
- * 	if (failures != 0)
- * 		// HANDLE ERROR
- */
-int mlib_pool_free_batch(struct mlib_pool *pool, const uint32_t *idx_buf, size_t count);
-
-/*
- * Get buffer from the pool using its index
+ *	.h:	MLIB_POOL_DECLARE(mnet_adj_pool, struct mnet_adj)
+ *	.c:	MLIB_POOL_DEFINE(mnet_adj_pool, struct mnet_adj)
  */
 
-static __mos_always_inline struct mlib_buffer *mlib_pool_get_buffer(struct mlib_pool *pool,
-								uint32_t buf_idx)
-{
-	return &pool->bufs[buf_idx];
-}
+#define MLIB_POOL_IDX_INVALID 0
 
-#endif // MOS_POOL_H
+#define MLIB_POOL_DECLARE(name, type)                                                        \
+	struct name {                                                                        \
+		type *elts;                                                                  \
+		uint32_t *free_idxs;                                                         \
+		uint32_t n_total;                                                            \
+		uint32_t n_free;                                                             \
+	};                                                                                   \
+                                                                                             \
+	int name##_init(struct name *pool, uint32_t n_total);                                \
+	int name##_destroy(struct name *pool);                                               \
+	int name##_alloc(struct name *pool);                                                 \
+	int name##_free(struct name *pool, uint32_t idx);                                    \
+	int name##_alloc_batch(struct name *pool, uint32_t *idx_buf, size_t count);          \
+	int name##_free_batch(struct name *pool, const uint32_t *idx_buf, size_t count);     \
+                                                                                             \
+	static __mos_always_inline __attribute__((used)) type *name##_get(struct name *pool, \
+									  uint32_t idx)      \
+	{                                                                                    \
+		return &pool->elts[idx];                                                     \
+	}
+
+#define MLIB_POOL_DEFINE(name, type)                                                              \
+	int name##_init(struct name *pool, uint32_t n_total)                                      \
+	{                                                                                         \
+		if (!pool)                                                                        \
+			return -EINVAL;                                                           \
+                                                                                                  \
+		memset(pool, 0, sizeof(*pool));                                                   \
+                                                                                                  \
+		/* +1 for the reserved index 0; must fit the int returned by alloc */             \
+		if (n_total == 0 || n_total >= INT32_MAX)                                         \
+			return -EINVAL;                                                           \
+		n_total += 1;                                                                     \
+                                                                                                  \
+		pool->free_idxs = malloc((size_t)n_total * sizeof(*pool->free_idxs));             \
+		if (!pool->free_idxs)                                                             \
+			return -ENOMEM;                                                           \
+                                                                                                  \
+		/* aligned_alloc needs the size rounded up to the alignment */                    \
+		size_t bytes = (size_t)n_total * sizeof(type);                                    \
+		bytes = (bytes + MLIB_CACHE_LINE_SIZE - 1) & ~((size_t)MLIB_CACHE_LINE_SIZE - 1); \
+		pool->elts = aligned_alloc(MLIB_CACHE_LINE_SIZE, bytes);                          \
+		if (!pool->elts) {                                                                \
+			free(pool->free_idxs);                                                    \
+			pool->free_idxs = NULL;                                                   \
+			return -ENOMEM;                                                           \
+		}                                                                                 \
+                                                                                                  \
+		/* Reverse order, so the first alloc returns 1 */                                 \
+		for (uint32_t i = 0; i < n_total - 1; i++)                                        \
+			pool->free_idxs[i] = n_total - 1 - i;                                     \
+                                                                                                  \
+		/* Pre-fault */                                                                   \
+		memset(pool->elts, 0, bytes);                                                     \
+                                                                                                  \
+		pool->n_total = n_total;                                                          \
+		pool->n_free = n_total - 1;                                                       \
+                                                                                                  \
+		return 0;                                                                         \
+	}                                                                                         \
+                                                                                                  \
+	int name##_destroy(struct name *pool)                                                     \
+	{                                                                                         \
+		if (!pool)                                                                        \
+			return -EINVAL;                                                           \
+                                                                                                  \
+		free(pool->free_idxs);                                                            \
+		free(pool->elts);                                                                 \
+		memset(pool, 0, sizeof(*pool));                                                   \
+                                                                                                  \
+		return 0;                                                                         \
+	}                                                                                         \
+                                                                                                  \
+	int name##_alloc(struct name *pool)                                                       \
+	{                                                                                         \
+		if (!pool)                                                                        \
+			return -EINVAL;                                                           \
+                                                                                                  \
+		if (pool->n_free == 0)                                                            \
+			return -ENOMEM;                                                           \
+                                                                                                  \
+		uint32_t idx = pool->free_idxs[--pool->n_free];                                   \
+		memset(&pool->elts[idx], 0, sizeof(type));                                        \
+                                                                                                  \
+		return (int)idx;                                                                  \
+	}                                                                                         \
+                                                                                                  \
+	int name##_free(struct name *pool, uint32_t idx)                                          \
+	{                                                                                         \
+		if (!pool)                                                                        \
+			return -EINVAL;                                                           \
+                                                                                                  \
+		if (idx == MLIB_POOL_IDX_INVALID || idx >= pool->n_total)                         \
+			return -EINVAL;                                                           \
+                                                                                                  \
+		if (pool->n_free == pool->n_total - 1)                                            \
+			return -EINVAL;                                                           \
+                                                                                                  \
+		pool->free_idxs[pool->n_free++] = idx;                                            \
+                                                                                                  \
+		return 0;                                                                         \
+	}                                                                                         \
+                                                                                                  \
+	int name##_alloc_batch(struct name *pool, uint32_t *idx_buf, size_t count)                \
+	{                                                                                         \
+		int allocated_n = 0;                                                              \
+		for (size_t i = 0; i < count; i++) {                                              \
+			int idx = name##_alloc(pool);                                             \
+			if (idx < 0)                                                              \
+				return allocated_n;                                               \
+                                                                                                  \
+			idx_buf[allocated_n++] = (uint32_t)idx;                                   \
+		}                                                                                 \
+                                                                                                  \
+		return allocated_n;                                                               \
+	}                                                                                         \
+                                                                                                  \
+	int name##_free_batch(struct name *pool, const uint32_t *idx_buf, size_t count)           \
+	{                                                                                         \
+		int n_failed = 0;                                                                 \
+		for (size_t i = 0; i < count; i++) {                                              \
+			if (name##_free(pool, idx_buf[i]) != 0)                                   \
+				n_failed++;                                                       \
+		}                                                                                 \
+                                                                                                  \
+		return n_failed;                                                                  \
+	}
+
+#endif // MOS_LIB_POOL_H

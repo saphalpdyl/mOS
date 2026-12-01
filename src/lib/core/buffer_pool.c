@@ -3,11 +3,11 @@
  * Copyright (c) 2026 saphalpdyl.
  */
 
-#include "mos/lib/core/pool.h"
-
 #include <errno.h>
 #include <stdlib.h>
 #include <string.h>
+
+#include "mos/lib/core/buffer_pool.h"
 
 int mlib_pool_init(struct mlib_pool *pool, uint32_t n_total)
 {
