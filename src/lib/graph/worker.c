@@ -19,6 +19,13 @@ extern const struct mlib_node __start_mlib_nodes[] // NOLINT(bugprone-reserved-i
 extern const struct mlib_node __stop_mlib_nodes[] // NOLINT(bugprone-reserved-identifier)
 	__attribute__((weak));
 
+extern const struct mlib_worker_init_function
+	__start_mlib_worker_init_functions[] // NOLINT(bugprone-reserved-identifier)
+	__attribute__((weak));
+extern const struct mlib_worker_init_function
+	__stop_mlib_worker_init_functions[] // NOLINT(bugprone-reserved-identifier)
+	__attribute__((weak));
+
 /* Linear search; only used at init, so speed doesn't matter */
 static mlib_rte_handle_t find_rte_by_name(struct mlib_worker *worker, const char *name)
 {
@@ -42,6 +49,8 @@ int mlib_worker_init(struct mlib_worker *worker, struct mlib_pool *pool, void *c
 	worker->pool = pool;
 	worker->config = config;
 
+	MLIB_WORKER_INIT_HOOK_HANDLE(MLIB_WORKER_INIT_HOOK_PRE_PASS)
+
 	/* Pass 1: one runtime per registered node, built in place in worker->rtes. */
 	for (const struct mlib_node *reg = __start_mlib_nodes; reg < __stop_mlib_nodes; reg++) {
 		if (!reg->name) {
@@ -58,6 +67,7 @@ int mlib_worker_init(struct mlib_worker *worker, struct mlib_pool *pool, void *c
 			return -EINVAL;
 		}
 
+		/* Count how many nexts we have */
 		uint32_t n_nexts;
 		for (n_nexts = 0; n_nexts < MLIB_NODE_MAX_NEXT; n_nexts++) {
 			if (reg->nexts[n_nexts] == NULL)
@@ -84,6 +94,8 @@ int mlib_worker_init(struct mlib_worker *worker, struct mlib_pool *pool, void *c
 		worker->n_rtes++;
 	}
 
+	MLIB_WORKER_INIT_HOOK_HANDLE(MLIB_WORKER_INIT_HOOK_POST_PASS)
+
 	/*
 	 * Link pass
 	 */
@@ -106,6 +118,8 @@ int mlib_worker_init(struct mlib_worker *worker, struct mlib_pool *pool, void *c
 		}
 	}
 
+	MLIB_WORKER_INIT_HOOK_HANDLE(MLIB_WORKER_INIT_HOOK_POST_LINK_PASS)
+
 	if (find_rte_by_name(worker, "drop") == MLIB_RTE_HANDLE_NONE) {
 		MLIB_LOG_ERR("no 'drop' node registered");
 		return -EINVAL;
@@ -122,6 +136,8 @@ int mlib_worker_init(struct mlib_worker *worker, struct mlib_pool *pool, void *c
 			}
 		}
 	}
+
+	MLIB_WORKER_INIT_HOOK_HANDLE(MLIB_WORKER_INIT_HOOK_POST_INIT)
 
 	return 0;
 }

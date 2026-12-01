@@ -12,6 +12,11 @@
 
 #define MLIB_WORKER_MAX_RTES 256
 
+#define MLIB_WORKER_INIT_HOOK_PRE_PASS	     0x0
+#define MLIB_WORKER_INIT_HOOK_POST_PASS	     0x1 /* After pass 1, before pass 2*/
+#define MLIB_WORKER_INIT_HOOK_POST_LINK_PASS 0x2
+#define MLIB_WORKER_INIT_HOOK_POST_INIT	     0x3 /* After all nodes have ran init */
+
 struct mlib_pending_entry {
 	mlib_frame_handle_t frame;
 	mlib_rte_handle_t node;
@@ -24,9 +29,31 @@ struct mlib_worker {
 	struct mlib_pool *pool;
 	struct mlib_rte rtes[MLIB_WORKER_MAX_RTES];
 	uint32_t n_rtes;
-
 	void *config;
 };
+
+struct mlib_worker_init_function {
+	int (*init)(struct mlib_worker *);
+	const char *name;
+	uint8_t hook;
+};
+
+#define MLIB_WORKER_INIT_FUNCTION(name)                       \
+	__attribute__((section("mlib_worker_init_functions"), \
+		       __used__)) static const struct mlib_worker_init_function name##_init
+
+#define MLIB_WORKER_INIT_HOOK_HANDLE(hook_value)                                                \
+	for (const struct mlib_worker_init_function *func = __start_mlib_worker_init_functions; \
+	     func < __stop_mlib_worker_init_functions; func++) {                                \
+		if (func->hook == hook_value) {                                                 \
+			int res = func->init(worker);                                           \
+			if (res != 0) {                                                         \
+				MLIB_LOG_ERR("%s failed at hook point: %d", func->name,         \
+					     hook_value);                                       \
+				break;                                                          \
+			}                                                                       \
+		}                                                                               \
+	}
 
 int mlib_worker_init(struct mlib_worker *worker, struct mlib_pool *pool, void *config);
 int mlib_worker_node_send(struct mlib_worker *worker, mlib_rte_handle_t rte, uint32_t next_index,

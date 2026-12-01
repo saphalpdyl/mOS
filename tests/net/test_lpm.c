@@ -30,6 +30,8 @@ TEST(test_hash_table_init_and_hash_output)
 	CHECK(key == 2711498982);
 
 	mnet_fib_lpm_insert_into_bucket(&table, key, meta, hi, lo, 1);
+
+	mnet_fib_lpm_hash_table_free(&table);
 }
 
 TEST(test_is_occupied_hi_bit_in_meta)
@@ -81,6 +83,7 @@ TEST(test_lookup_single_value)
 
 	CHECK(mnet_fib_lpm_search_in_bucket(&table, &lko_idx, key_for_32, meta3, hi3, lo3) == 0);
 	CHECK(lko_idx == 291);
+	mnet_fib_lpm_hash_table_free(&table);
 }
 TEST(test_lookup_different_fib_misses)
 {
@@ -104,6 +107,7 @@ TEST(test_lookup_different_fib_misses)
 	CHECK(mnet_fib_lpm_search_in_bucket(&table, &lko_idx, key0, meta1, hi, lo) < 0);
 	CHECK(mnet_fib_lpm_search_in_bucket(&table, &lko_idx, key0, meta0, hi, lo) >= 0);
 	CHECK(lko_idx == 5);
+	mnet_fib_lpm_hash_table_free(&table);
 }
 
 TEST(test_bucket_full)
@@ -136,6 +140,7 @@ TEST(test_bucket_full)
 	uint32_t lko_idx = 0;
 	CHECK(mnet_fib_lpm_search_in_bucket(&table, &lko_idx, key + 1,
 					    mnet_fib_lpm_gen_meta(0, 128), hi, lo) < 0);
+	mnet_fib_lpm_hash_table_free(&table);
 }
 
 TEST(test_remove_and_reinsert)
@@ -166,4 +171,78 @@ TEST(test_remove_and_reinsert)
 	CHECK(mnet_fib_lpm_insert_into_bucket(&table, key, meta, hi, lo, 8) == 0);
 	CHECK(mnet_fib_lpm_search_in_bucket(&table, &lko_idx, key, meta, hi, lo) >= 0);
 	CHECK(lko_idx == 8);
+	mnet_fib_lpm_hash_table_free(&table);
+}
+
+static void route(struct mnet_fib_lpm_hash_table *table, int add, uint8_t len, uint32_t lko)
+{
+	mnet_ip6_t addr = {0x20, 0x01, 0x0D, 0xB8, 0xAB, 0xCD};
+	uint64_t hi, lo;
+	mnet_ip6_mask(&hi, &lo, addr, len);
+	uint64_t meta = mnet_fib_lpm_gen_meta(0, len);
+	uint32_t key = mnet_fib_hash_gen(0xFFF, meta, hi, lo);
+
+	if (add)
+		CHECK(mnet_fib_lpm_insert_into_bucket(table, key, meta, hi, lo, lko) == 0);
+	else
+		CHECK(mnet_fib_lpm_remove_from_bucket(table, key, meta, hi, lo) == 0);
+}
+
+TEST(test_active_prefixes_longest_first)
+{
+	struct mnet_fib_lpm_hash_table table;
+	CHECK(mnet_fib_lpm_hash_table_init(&table) == 0);
+	CHECK(table.active_prefix->n_active_prefixes == 0);
+
+	route(&table, 1, 32, 1);
+	route(&table, 1, 0, 2);
+	route(&table, 1, 128, 3);
+	route(&table, 1, 48, 4);
+
+	struct mnet_fib_lpm_hash_table_active_prefix *ap = table.active_prefix;
+	CHECK(ap->n_active_prefixes == 4);
+	CHECK(ap->active_prefixes[0] == 128);
+	CHECK(ap->active_prefixes[1] == 48);
+	CHECK(ap->active_prefixes[2] == 32);
+	CHECK(ap->active_prefixes[3] == 0);
+
+	route(&table, 0, 48, 0);
+	ap = table.active_prefix;
+	CHECK(ap->n_active_prefixes == 3);
+	CHECK(ap->active_prefixes[1] == 32);
+
+	mnet_fib_lpm_hash_table_free(&table);
+}
+
+TEST(test_duplicate_insert_updates)
+{
+	struct mnet_fib_lpm_hash_table table;
+	CHECK(mnet_fib_lpm_hash_table_init(&table) == 0);
+
+	mnet_ip6_t addr = {0x20, 0x01, 0x0D, 0xB8};
+	uint64_t hi, lo;
+	mnet_ip6_mask(&hi, &lo, addr, 32);
+	uint64_t meta = mnet_fib_lpm_gen_meta(0, 32);
+	uint32_t key = mnet_fib_hash_gen(0xFFF, meta, hi, lo);
+	uint64_t other = mnet_fib_lpm_gen_meta(1, 32);
+
+	/* [other, hole, route]: re-inserting route must not land in the hole */
+	CHECK(mnet_fib_lpm_insert_into_bucket(&table, key, other, hi, lo, 9) == 0);
+	CHECK(mnet_fib_lpm_insert_into_bucket(&table, key, mnet_fib_lpm_gen_meta(2, 32), hi, lo,
+					      9) == 0);
+	CHECK(mnet_fib_lpm_insert_into_bucket(&table, key, meta, hi, lo, 1) == 0);
+	CHECK(mnet_fib_lpm_remove_from_bucket(&table, key, mnet_fib_lpm_gen_meta(2, 32), hi, lo) ==
+	      0);
+
+	CHECK(mnet_fib_lpm_insert_into_bucket(&table, key, meta, hi, lo, 2) == 0);
+	CHECK(table.prefix_counters[32] == 2);
+
+	uint32_t lko_idx = 0;
+	CHECK(mnet_fib_lpm_search_in_bucket(&table, &lko_idx, key, meta, hi, lo) >= 0);
+	CHECK(lko_idx == 2);
+
+	CHECK(mnet_fib_lpm_remove_from_bucket(&table, key, meta, hi, lo) == 0);
+	CHECK(mnet_fib_lpm_search_in_bucket(&table, &lko_idx, key, meta, hi, lo) < 0);
+
+	mnet_fib_lpm_hash_table_free(&table);
 }
