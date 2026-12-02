@@ -1,5 +1,4 @@
 # --- Build output ---
-/out/
 cmake-build-*/
 build/
 /compile_commands.json
