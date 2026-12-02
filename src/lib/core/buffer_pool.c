@@ -3,11 +3,11 @@
  * Copyright (c) 2026 saphalpdyl.
  */
 
+#include "mos/lib/core/buffer_pool.h"
+
 #include <errno.h>
 #include <stdlib.h>
 #include <string.h>
-
-#include "mos/lib/core/buffer_pool.h"
 
 int mlib_pool_init(struct mlib_pool *pool, uint32_t n_total)
 {
@@ -55,6 +55,7 @@ int mlib_pool_destroy(struct mlib_pool *pool)
 
 	free(pool->free_idxs);
 	free(pool->bufs);
+	free(pool->scratch_tmpl);
 
 	memset(pool, 0, sizeof(*pool));
 
@@ -71,7 +72,7 @@ int mlib_pool_alloc(struct mlib_pool *pool)
 
 	int idx = (int)pool->free_idxs[pool->n_free - 1];
 
-	mlib_buffer_init(&pool->bufs[idx]);
+	mlib_buffer_init(&pool->bufs[idx], pool->scratch_tmpl);
 
 	pool->n_free--;
 

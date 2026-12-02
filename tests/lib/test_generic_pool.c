@@ -16,8 +16,12 @@ struct item {
 	uint32_t b;
 };
 
-MLIB_POOL_DECLARE(item_pool, struct item)
+MLIB_POOL_DECLARE(item_pool, struct item, MLIB_POOL_IDX_INVALID)
 MLIB_POOL_DEFINE(item_pool, struct item)
+
+/* Zero-based variant */
+MLIB_POOL_DECLARE(zitem_pool, struct item, UINT32_MAX)
+MLIB_POOL_DEFINE(zitem_pool, struct item)
 
 #define N 4
 
@@ -108,4 +112,23 @@ TEST(test_generic_pool_batch)
 	CHECK(pool.n_free == N);
 
 	CHECK(item_pool_destroy(&pool) == 0);
+}
+
+TEST(test_generic_pool_zero_based)
+{
+	struct zitem_pool pool;
+	CHECK(zitem_pool_init(&pool, N) == 0);
+	CHECK(pool.n_free == N);
+
+	/* Hands out 0..N-1 in order */
+	for (int i = 0; i < N; i++)
+		CHECK(zitem_pool_alloc(&pool) == i);
+	CHECK(zitem_pool_alloc(&pool) == -ENOMEM);
+
+	CHECK(zitem_pool_free(&pool, 0) == 0);
+	CHECK(zitem_pool_free(&pool, N) == -EINVAL);
+	CHECK(zitem_pool_free(&pool, zitem_pool_IDX_INVALID) == -EINVAL);
+	CHECK(zitem_pool_alloc(&pool) == 0);
+
+	CHECK(zitem_pool_destroy(&pool) == 0);
 }

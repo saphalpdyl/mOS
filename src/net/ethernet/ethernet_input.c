@@ -37,7 +37,7 @@ uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this_node_r
 			continue;
 		}
 
-		struct ethernet_header *ether_hdr = mlib_buffer_get_data(buf);
+		struct mnet_ethernet_header *ether_hdr = mlib_buffer_get_data(buf);
 		struct mnet_scratch *scratch = mlib_buffer_get_scratch(buf);
 
 		if (__mos_unlikely(buf->rx_if == IFINDEX_UNSET)) {
@@ -90,6 +90,7 @@ uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this_node_r
 		default:
 			MLIB_LOG_DEBUG("err: unknown or unsupported ether type. dropping....");
 			nexts[i] = NODE_NEXT_DROP;
+			break;
 		}
 
 		if (mlib_buffer_strip_bytes(buf, MNET_ETHER_HDR_SIZE) != 0) {

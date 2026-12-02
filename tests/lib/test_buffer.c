@@ -15,7 +15,7 @@
 
 static void test_buffer_setup(struct mlib_buffer *buf)
 {
-	mlib_buffer_init(buf);
+	mlib_buffer_init(buf, NULL);
 }
 
 static void test_buffer_setup_with_pkt(struct mlib_buffer *buf)

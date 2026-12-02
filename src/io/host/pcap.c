@@ -83,7 +83,9 @@ int mio_pcap_read_record(FILE *fptr, struct mlib_buffer *buf, struct mio_pcap_pk
 		return -EMSGSIZE;
 	}
 
-	mlib_buffer_init(buf);
+	/* Data only; scratch was set by whoever initialized the buffer */
+	buf->data_off = MLIB_BUF_HEADROOM_SIZE;
+	buf->data_len = 0;
 	uint8_t *data = mlib_buffer_get_data(buf);
 
 	if (fread(data, 1, rec->cap_len, fptr) != rec->cap_len)

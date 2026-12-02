@@ -12,6 +12,8 @@
 #include "mos/common.h"
 #include "mos/net/ip6/ip6.h"
 
+#define MNET_FIB_HASH_SEED 0xFFF
+
 static __mos_always_inline __attribute__((target("sse4.2"))) uint32_t
 mnet_fib_hash_gen(uint32_t crc, uint64_t meta, uint64_t hi, uint64_t lo)
 {

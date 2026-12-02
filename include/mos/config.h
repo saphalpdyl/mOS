@@ -11,6 +11,7 @@
 
 #include "mos/lib/core/buffer.h"
 #include "mos/net/ethernet/mac.h"
+#include "mos/net/fib/lko.h"
 #include "mos/net/interface.h"
 #include "mos/net/ip6/ip6.h"
 
@@ -31,7 +32,34 @@ struct mlib_interface_config {
 	mnet_ether_mac_t mac;
 
 	mnet_ip6_t *ip6_addrs;
+	uint8_t *prefixes;
 	uint32_t n_ip6_addrs;
+};
+
+struct mnet_fib_lko_config_static {
+	uint32_t index;
+	const char *next_node;
+	uint32_t next_type;
+};
+
+struct mnet_fib_adj_config_static {
+	uint32_t lko_index;
+	uint16_t ether_type;
+
+	uint32_t ref_count;
+	uint32_t tx_if;
+	const char *next;
+
+	uint8_t is_static_da;
+	mnet_ether_mac_t far_da;
+};
+
+struct mnet_fib_route_config_static {
+	mnet_ip6_t ip6;
+	uint8_t prefix_length;
+	uint32_t fib_index;
+
+	uint32_t lko_index;
 };
 
 struct mos_config {
@@ -40,8 +68,31 @@ struct mos_config {
 	struct mio_pcap_tx_config pcap_tx;
 
 	/* System config */
+
+	/* Static config */
 	struct mlib_interface_config interfaces[MNET_MAX_INTERFACES];
 	uint32_t n_interfaces;
+
+	struct mnet_fib_lko_config_static *static_lkos;
+	uint32_t n_static_lkos;
+
+	struct mnet_fib_adj_config_static *static_adjs;
+	uint32_t n_static_adjs;
+
+	struct mnet_fib_route_config_static *static_routes;
+	uint32_t n_static_routes;
+
+	/* Internal; usually resolved configuration, do not configure manually */
+	struct {
+		struct mnet_fib_lko *lkos;
+		uint32_t n_lkos;
+
+		struct mnet_fib_adj *adjs;
+		uint32_t n_adjs;
+
+		struct mnet_fib_lpm_hash_value *ip6_routes;
+		uint32_t n_ip6_routes;
+	} _mpriv__resolved;
 };
 
 static __mos_always_inline int mos_config_init(struct mos_config *cfg)

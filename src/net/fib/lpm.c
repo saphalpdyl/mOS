@@ -11,6 +11,7 @@
 
 #include "mos/lib/core/log.h"
 #include "mos/net/fib/hash.h"
+#include "mos/net/fib/lko.h"
 
 static struct mnet_fib_lpm_hash_table_active_prefix *alloc_active_prefix(void)
 {
@@ -127,6 +128,7 @@ int mnet_fib_lpm_search_in_bucket(struct mnet_fib_lpm_hash_table *table, uint32_
 		}
 	}
 
+	*lko_idx = mnet_fib_lko_pool_IDX_INVALID;
 	return -1;
 }
 

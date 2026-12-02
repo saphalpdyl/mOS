@@ -133,6 +133,7 @@ int mlib_worker_init(struct mlib_worker *worker, struct mlib_pool *pool, void *c
 		if (reg->init != NULL) {
 			if (reg->init(worker, rte_handle) != 0) {
 				MLIB_LOG_ERR("%s: init of a module failed", reg->name);
+				return -EINVAL;
 			}
 		}
 	}

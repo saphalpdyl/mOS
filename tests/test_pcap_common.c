@@ -17,6 +17,8 @@ static int read_next_packet(FILE *fptr, struct mlib_buffer *buf)
 {
 	struct mio_pcap_pkt_record rec;
 
+	mlib_buffer_init(buf, NULL);
+
 	int res = mio_pcap_read_record(fptr, buf, &rec);
 	while (res == -EMSGSIZE) {
 		res = mio_pcap_read_record(fptr, buf, &rec);
@@ -71,4 +73,36 @@ uint32_t compare_pcaps(const char *in_path, const char *out_path)
 	fclose(out);
 
 	return n_same;
+}
+
+int read_pcap_frame(const char *path, uint32_t n, struct mlib_buffer *buf)
+{
+	FILE *f = fopen(path, "rb");
+	if (!f)
+		return -ENOENT;
+
+	struct mio_pcap_header hdr;
+	int res = mio_pcap_parse_header(f, &hdr);
+	for (uint32_t i = 0; res == 0 && i <= n; i++)
+		res = read_next_packet(f, buf);
+
+	fclose(f);
+	return res;
+}
+
+int count_pcap_frames(const char *path)
+{
+	FILE *f = fopen(path, "rb");
+	if (!f)
+		return -ENOENT;
+
+	struct mio_pcap_header hdr;
+	struct mlib_buffer buf;
+	int n = 0;
+	int res = mio_pcap_parse_header(f, &hdr);
+	while (res == 0 && (res = read_next_packet(f, &buf)) == 0)
+		n++;
+
+	fclose(f);
+	return res == -ENODATA ? n : res;
 }

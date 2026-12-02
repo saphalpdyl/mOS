@@ -16,6 +16,7 @@
 #define MNET_IP_PROTO_ESP     50
 #define MNET_IP_PROTO_ICMP6   58
 #define MNET_IP_PROTO_ETHER   143
+#define MNET_IP_PROTO_NO_NEXT 59
 
 #define MNET_IP6_ROUTING_TYPE_SRH 4
 
@@ -27,8 +28,8 @@ struct __attribute__((packed)) mnet_ip6_ext_hdr_scratch {
 	uint16_t ext_srh;  /* 43 */
 	uint16_t ext_frag; /* 44 */
 
-	uint8_t upper_proto; /* MNET_IP_PROTO_* */
-	uint16_t ext_upper_proto;
+	uint8_t upper_proto;	  /* MNET_IP_PROTO_* */
+	uint16_t ext_upper_proto; /* Byte offset of MNET_IP_PROTO_* */
 };
 
 #define MNET_IP6_DEFINE_EXT_SCRATCH_GET_SET(ext)                                \

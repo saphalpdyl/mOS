@@ -48,6 +48,13 @@ add_library(mnet OBJECT
         src/net/fib/lpm.c
         include/mos/net/fib/lko.h
         src/net/fib/lko.c
+        include/mos/net/fib/adj.h
+        src/net/fib/adj.c
+        src/net/mnet.c
+        include/mos/net/mnet.h
+        src/net/interface.c
+        src/net/ip6/ip6_rewrite.c
+        src/net/ip6/ip6_hdr.c
 )
 target_link_libraries(mnet PUBLIC mlib)
 
@@ -105,6 +112,8 @@ add_executable(net_tests
         tests/net/test_mac.c
         tests/net/test_ip6.c
         tests/net/test_lpm.c
+        tests/net/test_ip6_lookup.c
+        tests/net/test_ip6_rewrite.c
 )
 target_link_libraries(net_tests PRIVATE mtest_common mtest_pcap_common mlib mnet mio_host)
 target_compile_definitions(net_tests PRIVATE MOS_TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/tests/data")

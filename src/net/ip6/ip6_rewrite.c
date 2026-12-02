@@ -1,0 +1,137 @@
+/* SPDX-License-Identifier: BSD-3-Clause */
+/*
+ * Copyright (c) 2026 saphalpdyl.
+ */
+
+#include <stdint.h>
+#include <stdlib.h>
+
+#include "mos/common.h"
+#include "mos/lib/core/buffer_pool.h"
+#include "mos/lib/core/log.h"
+#include "mos/lib/graph/frame.h"
+#include "mos/lib/graph/node.h"
+#include "mos/lib/graph/worker.h"
+#include "mos/net/fib/adj.h"
+#include "mos/net/interface.h"
+#include "mos/net/ip6/ip6_hdr.h"
+#include "mos/net/mnet.h"
+#include "mos/net/scratch/scratch.h"
+
+enum {
+	NODE_NEXT_DROP,
+	NODE_NEXT_INTERFACE_TX,
+	NODE_NEXT_ICMP,
+};
+
+struct ip6_rewrite_node_data {
+	struct mnet_fib_adj_pool *adj_pool;
+	struct mnet_interface_pool *interface_pool;
+};
+
+static __mos_always_inline struct ip6_rewrite_node_data *get_node_data(void *data)
+{
+	return data;
+}
+
+static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this_node_rte_handle,
+			      mlib_frame_handle_t frame_handle)
+{
+	struct mlib_frame *frame = mlib_get_frame(frame_handle);
+	struct mlib_rte *rte = mlib_get_rte(this_node_rte_handle);
+
+	uint16_t nexts[MLIB_FRAME_MAX_SIZE];
+	for (size_t i = 0; i < frame->count; i++) {
+		struct mlib_buffer *buf = mlib_pool_get_buffer(worker->pool, frame->bufs[i]);
+		struct mnet_ip6_header *ip6_hdr_ptr = mlib_buffer_get_data(buf);
+		ip6_hdr_ptr->hop_limit--;
+
+		struct mnet_scratch *scratch = mlib_buffer_get_scratch(buf);
+
+		if (scratch->adj_idx == mnet_fib_adj_pool_IDX_INVALID) {
+			MLIB_LOG_WARN("buffer has no adj_idx, dropping...");
+			nexts[i] = NODE_NEXT_DROP;
+			continue;
+		}
+
+		struct mnet_fib_adj *adj =
+			mnet_fib_adj_pool_get(get_node_data(rte->data)->adj_pool, scratch->adj_idx);
+
+		if (__mos_unlikely(!adj)) {
+			MLIB_LOG_DEBUG("err: adj_idx specified but no corresponding adj found");
+			nexts[i] = NODE_NEXT_DROP;
+			continue;
+		}
+
+		struct mnet_interface *iface = mnet_interface_pool_get(
+			get_node_data(rte->data)->interface_pool, adj->tx_if);
+
+		if (__mos_unlikely(!iface)) {
+			MLIB_LOG_DEBUG("err: tx_if specified but no corresponding interface found");
+			nexts[i] = NODE_NEXT_DROP;
+			continue;
+		}
+
+#ifndef NDEBUG
+		if (memcmp(adj->dst_mac, (mnet_ether_mac_t){0}, sizeof(mnet_ether_mac_t)) == 0) {
+			MLIB_LOG_ERR("adj with dst_mac == 0 should never reach ip6-rewrite; it "
+				     "should be gleaned");
+			nexts[i] = NODE_NEXT_DROP;
+			continue;
+		}
+#endif
+
+		struct mnet_ethernet_header *hdr_ptr =
+			mlib_buffer_prepend_bytes(buf, MNET_ETHER_HDR_SIZE);
+		memcpy(hdr_ptr, &adj->rewrite, MNET_ETHER_HDR_SIZE);
+		nexts[i] = NODE_NEXT_INTERFACE_TX;
+	}
+
+	return mlib_worker_node_send_to_nexts(worker, this_node_rte_handle, frame->bufs, nexts,
+					      frame->count);
+}
+
+int init(struct mlib_worker *worker, mlib_rte_handle_t this_node_rte_handle)
+{
+	struct ip6_rewrite_node_data *data = malloc(sizeof(struct ip6_rewrite_node_data));
+	data->adj_pool = worker->modules[MNET_WM_ADJ_TABLE];
+	data->interface_pool = worker->modules[MNET_WM_IFACE_TABLE];
+
+	if (!data->adj_pool) {
+		MLIB_LOG_ERR("adj_pool is null during init");
+		return -EINVAL;
+	}
+
+	if (!data->interface_pool) {
+
+		MLIB_LOG_ERR("interface_pool is null during init");
+		return -EINVAL;
+	}
+
+	struct mlib_rte *rte = mlib_get_rte(this_node_rte_handle);
+	rte->data = data;
+
+	return 0;
+}
+
+int deinit(struct mlib_worker *worker, mlib_rte_handle_t this_node_rte_handle)
+{
+	(void)worker;
+	struct mlib_rte *rte = mlib_get_rte(this_node_rte_handle);
+	free(rte->data);
+
+	return 0;
+}
+
+MLIB_NODE_REGISTER(ip6_rewrite) = {
+	.name = "ip6-rewrite",
+	.init = init,
+	.deinit = deinit,
+	.process_frame = process_frame,
+	.nexts =
+		{
+			[NODE_NEXT_DROP] = "drop",
+			[NODE_NEXT_INTERFACE_TX] = "interface-tx",
+		},
+	.type = MLIB_NODE_TYPE_INTERNAL,
+};

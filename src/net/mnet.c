@@ -1,0 +1,264 @@
+/* SPDX-License-Identifier: BSD-3-Clause */
+/*
+ * Copyright (c) 2026 saphalpdyl.
+ */
+
+#include "mos/net/mnet.h"
+
+#include <errno.h>
+#include <stdlib.h>
+
+#include "mos/common.h"
+#include "mos/config.h"
+#include "mos/lib/core/buffer_pool.h"
+#include "mos/lib/core/log.h"
+#include "mos/lib/graph/worker.h"
+#include "mos/net/fib/adj.h"
+#include "mos/net/fib/hash.h"
+#include "mos/net/fib/lko.h"
+#include "mos/net/fib/lpm.h"
+#include "mos/net/interface.h"
+#include "mos/net/scratch/scratch.h"
+
+/*
+ * Static config indexes are pool indexes: the pools are fresh, so the i-th alloc
+ * returns _IDX_FIRST + i. lko/adj indexes start at 1 (0 is invalid); interface
+ * indexes start at 0 and must equal their ifindex.
+ */
+
+static __mos_always_inline int idx_in_range(uint32_t idx, uint32_t first, uint32_t n)
+{
+	return idx >= first && idx - first < n;
+}
+
+static int copy_interfaces(struct mnet_interface_pool *pool, const struct mos_config *config)
+{
+	for (uint32_t i = 0; i < config->n_interfaces; i++) {
+		const struct mlib_interface_config *c = &config->interfaces[i];
+
+		int idx = mnet_interface_pool_alloc(pool);
+		if (idx < 0)
+			return idx;
+		if ((uint32_t)idx != c->ifindex) {
+			MLIB_LOG_ERR("interface %u: ifindex %u must equal its position", i,
+				     c->ifindex);
+			return -EINVAL;
+		}
+
+		struct mnet_interface *iface = mnet_interface_pool_get(pool, (uint32_t)idx);
+
+		iface->ifindex = c->ifindex;
+		iface->mtu = c->mtu;
+		memcpy(iface->mac, c->mac, sizeof(iface->mac));
+		/* Shallow; addresses stay owned by config */
+		iface->ip6_addrs = c->ip6_addrs;
+		iface->prefixes = c->prefixes;
+		iface->n_ip6_addrs = c->n_ip6_addrs;
+	}
+
+	return 0;
+}
+
+static int copy_lkos(struct mnet_fib_lko_pool *pool, const struct mos_config *config)
+{
+	for (uint32_t i = 0; i < config->n_static_lkos; i++) {
+		const struct mnet_fib_lko_config_static *c = &config->static_lkos[i];
+		if (c->next_type == MNET_FIB_LKO_ADJ &&
+		    !idx_in_range(c->index, mnet_fib_adj_pool_IDX_FIRST, config->n_static_adjs)) {
+			MLIB_LOG_ERR("static lko %u: adj index %u out of range", i, c->index);
+			return -EINVAL;
+		}
+
+		int idx = mnet_fib_lko_pool_alloc(pool);
+		if (idx < 0)
+			return idx;
+
+		struct mnet_fib_lko *lko = mnet_fib_lko_pool_get(pool, (uint32_t)idx);
+
+		lko->index = c->index;
+		lko->next_type = c->next_type;
+	}
+
+	return 0;
+}
+
+/* After copy_lkos: parent_lko is a copy, so the lko must be final */
+static int copy_adjs(struct mnet_fib_adj_pool *pool, struct mnet_fib_lko_pool *lko_pool,
+		     struct mnet_interface_pool *iface_pool, const struct mos_config *config)
+{
+	for (uint32_t i = 0; i < config->n_static_adjs; i++) {
+		const struct mnet_fib_adj_config_static *c = &config->static_adjs[i];
+		if (!idx_in_range(c->lko_index, mnet_fib_lko_pool_IDX_FIRST,
+				  config->n_static_lkos)) {
+			MLIB_LOG_ERR("static adj %u: lko_index %u out of range", i, c->lko_index);
+			return -EINVAL;
+		}
+		if (!idx_in_range(c->tx_if, mnet_interface_pool_IDX_FIRST, config->n_interfaces)) {
+			MLIB_LOG_ERR("static adj %u: tx_if %u out of range", i, c->tx_if);
+			return -EINVAL;
+		}
+
+		int idx = mnet_fib_adj_pool_alloc(pool);
+		if (idx < 0)
+			return idx;
+
+		struct mnet_fib_adj *adj = mnet_fib_adj_pool_get(pool, (uint32_t)idx);
+		adj->tx_if = c->tx_if;
+		struct mnet_interface *iface = mnet_interface_pool_get(iface_pool, adj->tx_if);
+		if (!iface) {
+			MLIB_LOG_ERR("tx_if does not have a corresponding interface");
+			return -EINVAL;
+		}
+
+		struct mnet_fib_lko *lko = mnet_fib_lko_pool_get(lko_pool, c->lko_index);
+		if (!lko) {
+			MLIB_LOG_ERR("lko_index does not have a corresponding LKO");
+			return -EINVAL;
+		}
+
+		struct mnet_ethernet_header hdr = {.ether_type = c->ether_type};
+		memcpy(&hdr.sa, iface->mac, sizeof(mnet_ether_mac_t));
+		if (c->is_static_da) {
+			lko->next_type = MNET_FIB_LKO_ADJ;
+			memcpy(&hdr.da, c->far_da, sizeof(mnet_ether_mac_t));
+			memcpy(adj->dst_mac, c->far_da, sizeof(mnet_ether_mac_t));
+		} else {
+			lko->next_type = MNET_FIB_LKO_GLEAN;
+		}
+
+		adj->parent_lko = c->lko_index;
+		adj->ref_count = c->ref_count;
+		adj->rewrite = hdr;
+	}
+
+	return 0;
+}
+
+static int copy_routes(struct mnet_fib_lpm_hash_table *table, const struct mos_config *config)
+{
+	for (uint32_t i = 0; i < config->n_static_routes; i++) {
+		const struct mnet_fib_route_config_static *c = &config->static_routes[i];
+		if (!idx_in_range(c->lko_index, mnet_fib_lko_pool_IDX_FIRST,
+				  config->n_static_lkos)) {
+			MLIB_LOG_ERR("static route %u: lko_index %u out of range", i, c->lko_index);
+			return -EINVAL;
+		}
+		if (c->prefix_length > 128) {
+			MLIB_LOG_ERR("static route %u: prefix length %u > 128", i,
+				     c->prefix_length);
+			return -EINVAL;
+		}
+
+		uint64_t hi, lo;
+		mnet_ip6_mask(&hi, &lo, c->ip6, c->prefix_length);
+		uint64_t meta = mnet_fib_lpm_gen_meta(c->fib_index, c->prefix_length);
+		uint32_t key = mnet_fib_hash_gen(MNET_FIB_HASH_SEED, meta, hi, lo);
+
+		int res = mnet_fib_lpm_insert_into_bucket(table, key, meta, hi, lo, c->lko_index);
+		if (res != 0) {
+			MLIB_LOG_ERR("static route %u: insert failed: %d", i, res);
+			return res;
+		}
+	}
+
+	return 0;
+}
+
+static void free_tables(struct mnet_fib_lko_pool *lko_pool, struct mnet_fib_adj_pool *adj_pool,
+			struct mnet_interface_pool *iface_pool,
+			struct mnet_fib_lpm_hash_table *hash_table)
+{
+	if (lko_pool) {
+		mnet_fib_lko_pool_destroy(lko_pool);
+		free(lko_pool);
+	}
+	if (adj_pool) {
+		mnet_fib_adj_pool_destroy(adj_pool);
+		free(adj_pool);
+	}
+	if (iface_pool) {
+		mnet_interface_pool_destroy(iface_pool);
+		free(iface_pool);
+	}
+	if (hash_table) {
+		mnet_fib_lpm_hash_table_free(hash_table);
+		free(hash_table);
+	}
+}
+
+static int init(struct mlib_worker *worker)
+{
+	struct mos_config *config = worker->config;
+	if (!config) {
+		MLIB_LOG_ERR("config is NULL ");
+		return -EINVAL;
+	}
+
+	struct mnet_fib_lko_pool *lko_pool = calloc(1, sizeof(*lko_pool));
+	struct mnet_fib_adj_pool *adj_pool = calloc(1, sizeof(*adj_pool));
+	struct mnet_interface_pool *iface_pool = calloc(1, sizeof(*iface_pool));
+	/* 64B-aligned struct; sizeof is already a multiple of 64 */
+	struct mnet_fib_lpm_hash_table *hash_table =
+		aligned_alloc(MLIB_CACHE_LINE_SIZE, sizeof(*hash_table));
+
+	int res = -ENOMEM;
+	if (!lko_pool || !adj_pool || !iface_pool || !hash_table) {
+		/* destroy() on a zeroed pool is a no-op; the table needs zeroing first */
+		if (hash_table)
+			memset(hash_table, 0, sizeof(*hash_table));
+		goto fail;
+	}
+
+	if ((res = mnet_fib_lpm_hash_table_init(hash_table)) != 0 ||
+	    (res = mnet_fib_lko_pool_init(lko_pool, MNET_FIB_LKO_MAX_N)) != 0 ||
+	    (res = mnet_fib_adj_pool_init(adj_pool, MNET_FIB_ADJ_MAX_N)) != 0 ||
+	    (res = mnet_interface_pool_init(iface_pool, MNET_MAX_INTERFACES)) != 0)
+		goto fail;
+
+	if ((res = copy_interfaces(iface_pool, config)) != 0 ||
+	    (res = copy_lkos(lko_pool, config)) != 0 ||
+	    (res = copy_adjs(adj_pool, lko_pool, iface_pool, config)) != 0 ||
+	    (res = copy_routes(hash_table, config)) != 0)
+		goto fail;
+
+	worker->modules[MNET_WM_LKO_TABLE] = lko_pool;
+	worker->modules[MNET_WM_ADJ_TABLE] = adj_pool;
+	worker->modules[MNET_WM_ROUTE_TABLE] = hash_table;
+	worker->modules[MNET_WM_IFACE_TABLE] = iface_pool;
+
+	return 0;
+
+fail:
+	MLIB_LOG_ERR("failed to init mnet");
+	free_tables(lko_pool, adj_pool, iface_pool, hash_table);
+	return res;
+}
+
+static int set_pool_scratch(struct mlib_worker *worker)
+{
+	if (!worker->pool) {
+		MLIB_LOG_ERR("worker pool is not allocated");
+		return -EINVAL;
+	}
+
+	/* adj_idx and lko_idx consider 0 as a value, pool stores this template and copy's it when
+	 * initing a buffer*/
+	struct mnet_scratch *scr = malloc(MLIB_BUF_SCRATCH_SIZE);
+	scr->adj_idx = mnet_fib_adj_pool_IDX_INVALID;
+	scr->lko_idx = mnet_fib_lko_pool_IDX_INVALID;
+	worker->pool->scratch_tmpl = scr;
+
+	return 0;
+}
+
+MLIB_WORKER_INIT_FUNCTION(mnet_scratch_template_set) = {
+	.name = "mnet_scratch_template_set",
+	.init = set_pool_scratch,
+	.hook = MLIB_WORKER_INIT_HOOK_PRE_PASS,
+};
+
+MLIB_WORKER_INIT_FUNCTION(mnet) = {
+	.init = init,
+	.name = "mnet_init",
+	.hook = MLIB_WORKER_INIT_HOOK_POST_LINK_PASS,
+};

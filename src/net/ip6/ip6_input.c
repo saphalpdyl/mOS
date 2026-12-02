@@ -10,6 +10,8 @@
 #include "mos/lib/graph/node.h"
 #include "mos/lib/graph/worker.h"
 #include "mos/net/ethernet/ethernet.h"
+#include "mos/net/fib/adj.h"
+#include "mos/net/fib/lko.h"
 #include "mos/net/ip6/ip6.h"
 #include "mos/net/ip6/ip6_hdr.h"
 #include "mos/net/scratch/scratch.h"
@@ -50,12 +52,13 @@ static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this
 				scratch->l3_flag |= MNET_L3_TYPE_LINK_LOCAL;
 		}
 
-		// TODO: Change to ip6-lookup
-		nexts[i] = NODE_NEXT_INTERFACE_TX;
+		if (mnet_ip6_walk_hdr((const uint8_t *)ip6_hdr, ip6_hdr->payload_len,
+				      &scratch->ip6_ext_hdrs) != 0) {
+			nexts[i] = NODE_NEXT_DROP;
+			continue;
+		}
 
-		// WARN: temporary; removed after ip6-rewrite is implemented
-		buf->data_off -= MNET_ETHER_HDR_SIZE;
-		buf->data_len += MNET_ETHER_HDR_SIZE;
+		nexts[i] = NODE_NEXT_IP6_LOOKUP;
 	}
 
 	return mlib_worker_node_send_to_nexts(worker, this_node_rte_handle, frame->bufs, nexts,
@@ -70,5 +73,6 @@ MLIB_NODE_REGISTER(ip6_input) = {
 		{
 			[NODE_NEXT_DROP] = "drop",
 			[NODE_NEXT_INTERFACE_TX] = "interface-tx",
+			[NODE_NEXT_IP6_LOOKUP] = "ip6-lookup",
 		},
 };

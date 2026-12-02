@@ -19,6 +19,10 @@ SRC_IP4 = "10.0.0.3"
 DST_IP4 = "10.1.0.3"
 FIXED_TIME = 1700000000
 
+# Forwarded frames: mOS (if0 = DST_MAC) sends back to the neighbor (SRC_MAC) via
+# the static adj in tests/test_pcap_common.h; ip6-rewrite decrements the hop limit.
+HOP_LIMIT_DECREMENT = 1
+
 
 def ipv6_udp(payload):
     pkt = Ether(src=SRC_MAC, dst=DST_MAC) / IPv6(src=SRC_IP, dst=DST_IP) / UDP(sport=1234, dport=5678) / Raw(payload)
@@ -42,6 +46,16 @@ def arp():
     pkt = Ether(src=SRC_MAC, dst=DST_MAC) / ARP(op=1, hwsrc=SRC_MAC, hwdst=DST_MAC, psrc=SRC_IP4, pdst=DST_IP4)
     pkt.time = FIXED_TIME
     return pkt
+
+
+def rewritten(pkt):
+    """Expected frame after ip6-lookup -> ip6-rewrite."""
+    out = pkt.copy()
+    out[Ether].dst = SRC_MAC
+    out[Ether].src = DST_MAC
+    out[IPv6].hlim -= HOP_LIMIT_DECREMENT
+    out.time = FIXED_TIME
+    return out
 
 
 def write(name, packets):
@@ -90,7 +104,7 @@ def gen_ip4_ip6_mix():
 def control_gen_ip4_ip6_mix():
     packets = []
     for i in range(4):
-        packets.append(ipv6_udp("\xdd" * 16))
+        packets.append(rewritten(ipv6_udp("\xdd" * 16)))
     write("control/ip4_ip6_mix.pcap", packets)
 
 
@@ -102,7 +116,7 @@ def gen_ip4_mac_mix():
         packets.append(ipv6_udp_with_dst_mac("\xaa" * 20, DST_MAC))
 
     write("ip6_with_diff_da_mac.pcap", packets)
-    write("control/ip6_with_diff_da_mac.pcap", packets[4:])
+    write("control/ip6_with_diff_da_mac.pcap", [rewritten(p) for p in packets[4:]])
     return packets
 
 
@@ -113,7 +127,16 @@ def gen_ip6_l2_cast_mix():
         packets.append(ipv6_udp_with_dst_mac(bytes([i]) * 20, dsts[i % len(dsts)]))
 
     write("ip6_l2_cast_mix.pcap", packets)
-    write("control/ip6_l2_cast_mix.pcap", [p for p in packets if p.dst != DST_MAC_2])
+    write("control/ip6_l2_cast_mix.pcap", [rewritten(p) for p in packets if p.dst != DST_MAC_2])
+
+
+def gen_ipv6_hlim_mix():
+    packets = []
+    for hlim in (0, 1, 2, 64):
+        pkt = ipv6_udp(bytes([hlim]) * 16)
+        pkt[IPv6].hlim = hlim
+        packets.append(pkt)
+    write("ipv6_hlim_mix.pcap", packets)
 
 
 def main():
@@ -126,6 +149,7 @@ def main():
     control_gen_ip4_ip6_mix()
     gen_ip4_mac_mix()
     gen_ip6_l2_cast_mix()
+    gen_ipv6_hlim_mix()
 
 
 if __name__ == "__main__":

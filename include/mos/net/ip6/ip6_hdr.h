@@ -13,7 +13,8 @@
 
 #include "../scratch/scratch.h"
 
-#define MNET_IP6_HDR_SIZE 40
+#define MNET_IP6_HDR_SIZE	40
+#define MNET_IP6_MAX_WALK_DEPTH 5
 
 /*
  *	RFC 8200 sec. 3
@@ -53,10 +54,19 @@ struct __attribute__((packed)) mnet_ip6_header {
 _Static_assert(sizeof(struct mnet_ip6_header) == MNET_IP6_HDR_SIZE,
 	       "ip6 header must be exactly 40 bytes long");
 
+/* _ovr_ means overlay i.e we will only use this to access data without ever storing it */
+struct __attribute__((packed)) mnet_ip6_ovr_ext_hdr_common {
+	uint8_t next_hdr;
+	uint8_t hdr_ext_len;
+};
+
+_Static_assert(sizeof(struct mnet_ip6_ovr_ext_hdr_common) == 2, "");
+
 /*
- *
+ * Walks through the header until MAX_HEADER_DEPTH
  */
-int mnet_ip6_walk_hdr(const struct mnet_ip6_header *starting_hdr);
+int mnet_ip6_walk_hdr(const uint8_t *buffer, uint32_t buffer_max_offset,
+		      struct mnet_ip6_ext_hdr_scratch *scratch);
 
 static __mos_always_inline uint8_t mnet_ip6_hdr_get_version(const struct mnet_ip6_header *hdr)
 {
@@ -72,5 +82,21 @@ static __mos_always_inline uint32_t mnet_ip6_hdr_get_flow_label(const struct mne
 {
 	return mos_ntohl(hdr->labels) & 0xFFFFF;
 }
+
+struct mnet_ip6_hdr_ext_routing {
+	uint8_t next_hdr;
+	uint8_t hdr_ext_len;
+	uint8_t routing_type;
+	uint8_t segments_left;
+};
+
+/* Extension headers */
+struct __attribute__((packed)) mnet_ip6_hdr_ext_srh {
+	struct mnet_ip6_hdr_ext_routing routing_hdr;
+	uint8_t last_entry;
+	uint8_t flags;
+	uint16_t tag;
+	mnet_ip6_t *sids; /* variable length */
+};
 
 #endif // MOS_IP6_HDR_H

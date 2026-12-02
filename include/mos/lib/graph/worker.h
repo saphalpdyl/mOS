@@ -10,7 +10,8 @@
 #include "mos/lib/core/fifo.h"
 #include "mos/lib/graph/node.h"
 
-#define MLIB_WORKER_MAX_RTES 256
+#define MLIB_WORKER_MAX_RTES	256
+#define MLIB_WORKER_MAX_MODULES 128
 
 #define MLIB_WORKER_INIT_HOOK_PRE_PASS	     0x0
 #define MLIB_WORKER_INIT_HOOK_POST_PASS	     0x1 /* After pass 1, before pass 2*/
@@ -30,9 +31,13 @@ struct mlib_worker {
 	struct mlib_rte rtes[MLIB_WORKER_MAX_RTES];
 	uint32_t n_rtes;
 	void *config;
+
+	/* Modules are references to global graph-wide shared tables like lko-tables, route-tables,
+	 * nh-tables, adj-tables etc. */
+	void *modules[MLIB_WORKER_MAX_MODULES];
 };
 
-struct mlib_worker_init_function {
+struct __attribute__((aligned(32))) mlib_worker_init_function {
 	int (*init)(struct mlib_worker *);
 	const char *name;
 	uint8_t hook;

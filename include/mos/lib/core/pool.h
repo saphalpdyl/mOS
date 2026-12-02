@@ -16,20 +16,26 @@
 
 /*
  * Generic fixed-capacity pool of `type`, referenced by index.
- * Index 0 is reserved as invalid, so a zeroed index never points at a live element.
+ * idx_invalid == 0: slot 0 is reserved, indexes start at 1.
+ * idx_invalid != 0: indexes start at 0; idx_invalid must be >= capacity (e.g. UINT32_MAX).
+ * Check against name##_IDX_INVALID, never a bare 0.
  *
  * Usage:
- *	.h:	MLIB_POOL_DECLARE(mnet_adj_pool, struct mnet_adj)
+ *	.h:	MLIB_POOL_DECLARE(mnet_adj_pool, struct mnet_adj, MLIB_POOL_IDX_INVALID)
  *	.c:	MLIB_POOL_DEFINE(mnet_adj_pool, struct mnet_adj)
  */
 
 #define MLIB_POOL_IDX_INVALID 0
 
-#define MLIB_POOL_DECLARE(name, type)                                                        \
+#define MLIB_POOL_DECLARE(name, type, idx_invalid)                                           \
+	static const uint32_t name##_IDX_INVALID __attribute__((unused)) = (idx_invalid);    \
+	/* First handed-out index */                                                          \
+	static const uint32_t name##_IDX_FIRST __attribute__((unused)) = (idx_invalid) == 0; \
+                                                                                             \
 	struct name {                                                                        \
 		type *elts;                                                                  \
 		uint32_t *free_idxs;                                                         \
-		uint32_t n_total;                                                            \
+		uint32_t n_total; /* slots, including a reserved slot 0 */                  \
 		uint32_t n_free;                                                             \
 	};                                                                                   \
                                                                                              \
@@ -54,10 +60,12 @@
                                                                                                   \
 		memset(pool, 0, sizeof(*pool));                                                   \
                                                                                                   \
-		/* +1 for the reserved index 0; must fit the int returned by alloc */             \
+		/* Must fit the int returned by alloc, and stay below a non-zero invalid idx */  \
 		if (n_total == 0 || n_total >= INT32_MAX)                                         \
 			return -EINVAL;                                                           \
-		n_total += 1;                                                                     \
+		if (name##_IDX_INVALID != 0 && n_total > name##_IDX_INVALID)                      \
+			return -EINVAL;                                                           \
+		n_total += name##_IDX_FIRST;                                                      \
                                                                                                   \
 		pool->free_idxs = malloc((size_t)n_total * sizeof(*pool->free_idxs));             \
 		if (!pool->free_idxs)                                                             \
@@ -73,15 +81,16 @@
 			return -ENOMEM;                                                           \
 		}                                                                                 \
                                                                                                   \
-		/* Reverse order, so the first alloc returns 1 */                                 \
-		for (uint32_t i = 0; i < n_total - 1; i++)                                        \
+		/* Reverse order, so the first alloc returns _IDX_FIRST */                        \
+		uint32_t n_usable = n_total - name##_IDX_FIRST;                                   \
+		for (uint32_t i = 0; i < n_usable; i++)                                           \
 			pool->free_idxs[i] = n_total - 1 - i;                                     \
                                                                                                   \
 		/* Pre-fault */                                                                   \
 		memset(pool->elts, 0, bytes);                                                     \
                                                                                                   \
 		pool->n_total = n_total;                                                          \
-		pool->n_free = n_total - 1;                                                       \
+		pool->n_free = n_usable;                                                          \
                                                                                                   \
 		return 0;                                                                         \
 	}                                                                                         \
@@ -117,10 +126,10 @@
 		if (!pool)                                                                        \
 			return -EINVAL;                                                           \
                                                                                                   \
-		if (idx == MLIB_POOL_IDX_INVALID || idx >= pool->n_total)                         \
+		if (idx < name##_IDX_FIRST || idx >= pool->n_total)                               \
 			return -EINVAL;                                                           \
                                                                                                   \
-		if (pool->n_free == pool->n_total - 1)                                            \
+		if (pool->n_free == pool->n_total - name##_IDX_FIRST)                             \
 			return -EINVAL;                                                           \
                                                                                                   \
 		pool->free_idxs[pool->n_free++] = idx;                                            \

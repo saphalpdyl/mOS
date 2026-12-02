@@ -16,6 +16,8 @@ struct __attribute__((aligned(MLIB_CACHE_LINE_SIZE))) mlib_pool {
 	uint32_t *free_idxs;
 	uint32_t n_total;
 	uint32_t n_free;
+
+	void *scratch_tmpl;
 };
 
 /*
@@ -61,7 +63,7 @@ int mlib_pool_free_batch(struct mlib_pool *pool, const uint32_t *idx_buf, size_t
  */
 
 static __mos_always_inline struct mlib_buffer *mlib_pool_get_buffer(struct mlib_pool *pool,
-								uint32_t buf_idx)
+								    uint32_t buf_idx)
 {
 	return &pool->bufs[buf_idx];
 }
