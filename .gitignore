@@ -1,4 +1,5 @@
 # --- Build output ---
+/out/
 cmake-build-*/
 build/
 /compile_commands.json
@@ -34,6 +35,7 @@ unikraft/.config*
 !tests/data/*.pcap
 !tests/data/control/*.pcap
 !tests/data/*.pcapng
+tests/data/out/*.dot
 
 # --- Python ---
 .venv/

@@ -22,12 +22,15 @@ add_library(mlib OBJECT
         src/lib/graph/frame.c
         src/lib/graph/node.c
         src/lib/graph/worker.c
+        src/lib/graph/graph_dot.c
         src/lib/graph/drop.c
         include/mos/lib/core/pool.h
 )
 target_include_directories(mlib PUBLIC include)
 target_compile_options(mlib PUBLIC -Wall -Wextra -Wshadow -Werror -msse4.2 -fsanitize=address,undefined -g)
 target_link_options(mlib PUBLIC -fsanitize=address,undefined)
+# Debug-only graph dump (src/lib/graph/graph_dot.c)
+target_compile_definitions(mlib PRIVATE MLIB_GRAPH_DOT_PATH="${CMAKE_SOURCE_DIR}/tests/data/out/mos_graph.dot")
 
 #[[Network nodes; MUST stay portable (no host-only code)]]
 add_library(mnet OBJECT

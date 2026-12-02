@@ -19,3 +19,12 @@ pa:
 .PHONY: pcaps
 pcaps:
 	uv run --project tools/pcapgen tools/pcapgen/gen.py
+
+GRAPH_DOT ?= tests/data/out/mos_graph.dot
+
+.PHONY: graph
+graph:
+	@command -v dot >/dev/null || { echo "dot not found: sudo apt install graphviz"; exit 1; }
+	@test -f $(GRAPH_DOT) || { echo "$(GRAPH_DOT) missing: run a debug build's tests first"; exit 1; }
+	@mkdir -p out
+	dot -Tsvg $(GRAPH_DOT) -o out/mos_graph.svg
