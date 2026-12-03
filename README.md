@@ -41,22 +41,22 @@ Benchmark runs will be updated here. Currently, the Mpps per core (both 64B and 
 because of the lack of cache miss. I'll build a more robust test harness capable of sending complicated packets with
 numerous FIB routes, enough to make cache miss an issue. *Benchmarking code is AI-assissted and extensively verified.*
 
-**AMD Ryzen 9 7950X 16-Core Processor**, pinned to CPU 2, 3 s per run, commit `71bc5a4`, 2026-12-03
+**AMD Ryzen 9 7950X 16-Core Processor**, pinned to CPU 2, 3 s per run, commit `decdb46`, 2026-12-03
 
-| Traffic | Frame (B) | Mpps | ns/pkt | Gbit/s | p50 (µs) | p99 (µs) | p99.99 (µs) | max (µs) | Drops |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| IPv6 forward | 64 | 30.58 | 32.7 | 15.7 | 8.2 | 11.1 | 22.3 | 44.1 | 0 |
-| IPv6 forward | 1200 | 23.70 | 42.2 | 227.5 | 10.7 | 13.9 | 26.1 | 49.2 | 0 |
-| IPv6 forward | 1500 | 22.18 | 45.1 | 266.2 | 11.5 | 14.4 | 26.5 | 67.8 | 0 |
-| SRv6 End.X | 160 | 39.10 | 25.6 | 50.0 | 6.5 | 8.5 | 21.1 | 49.4 | 0 |
-| SRv6 End.X | 1200 | 28.64 | 34.9 | 274.9 | 8.8 | 12.2 | 24.0 | 44.8 | 0 |
-| SRv6 End.X | 1500 | 26.16 | 38.2 | 313.9 | 9.7 | 12.3 | 25.4 | 42.9 | 0 |
-| SRv6 End | 160 | 24.46 | 40.9 | 31.3 | 10.4 | 13.2 | 25.4 | 48.2 | 0 |
-| SRv6 End | 1200 | 19.41 | 51.5 | 186.3 | 13.1 | 16.6 | 33.3 | 63.2 | 0 |
-| SRv6 End | 1500 | 18.41 | 54.3 | 220.9 | 13.8 | 17.0 | 29.2 | 52.1 | 0 |
-| SRv6 End.DT6 | 160 | 27.88 | 35.9 | 35.7 | 9.1 | 11.6 | 23.4 | 48.1 | 0 |
-| SRv6 End.DT6 | 1200 | 21.38 | 46.8 | 205.2 | 11.8 | 18.3 | 39.4 | 65.4 | 0 |
-| SRv6 End.DT6 | 1500 | 20.57 | 48.6 | 246.8 | 12.3 | 16.1 | 33.6 | 51.4 | 0 |
+| Traffic      | Frame (B) |  Mpps | ns/pkt | Gbit/s | p50 (µs) | p99 (µs) | p99.99 (µs) | max (µs) | Drops |
+|--------------|----------:|------:|-------:|-------:|---------:|---------:|------------:|---------:|------:|
+| IPv6 forward |        64 | 34.39 |   29.1 |   17.6 |      7.2 |      9.5 |        20.9 |     35.6 |     0 |
+| IPv6 forward |      1200 | 25.54 |   39.1 |  245.2 |      9.9 |     13.0 |        25.7 |     59.4 |     0 |
+| IPv6 forward |      1500 | 23.62 |   42.3 |  283.4 |     10.7 |     13.9 |        25.9 |     48.1 |     0 |
+| SRv6 End.X   |       160 | 37.36 |   26.8 |   47.8 |      6.8 |      8.8 |        19.3 |     49.3 |     0 |
+| SRv6 End.X   |      1200 | 26.39 |   37.9 |  253.3 |      9.6 |     12.5 |        26.7 |     51.5 |     0 |
+| SRv6 End.X   |      1500 | 26.04 |   38.4 |  312.5 |      9.7 |     13.8 |        25.5 |     66.5 |     0 |
+| SRv6 End     |       160 | 23.66 |   42.3 |   30.3 |     10.1 |     15.3 |        30.5 |     59.0 |     0 |
+| SRv6 End     |      1200 | 20.59 |   48.6 |  197.7 |     12.2 |     17.3 |        34.5 |     55.7 |     0 |
+| SRv6 End     |      1500 | 18.78 |   53.3 |  225.4 |     13.5 |     19.1 |        33.1 |     80.4 |     0 |
+| SRv6 End.DT6 |       160 | 28.73 |   34.8 |   36.8 |      8.8 |     11.6 |        24.9 |     61.1 |     0 |
+| SRv6 End.DT6 |      1200 | 19.45 |   51.4 |  186.7 |     13.0 |     15.9 |        32.9 |     63.7 |     0 |
+| SRv6 End.DT6 |      1500 | 21.24 |   47.1 |  254.9 |     12.0 |     14.7 |        27.8 |     60.2 |     0 |
 
 Null backend, no NIC: Gbit/s is Mpps × frame size, not wire rate. Latency is per 256-packet frame (one `run_once`).
 

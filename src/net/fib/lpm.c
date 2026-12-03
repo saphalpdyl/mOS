@@ -33,6 +33,11 @@ int mnet_fib_lpm_hash_table_init(struct mnet_fib_lpm_hash_table *table)
 	return 0;
 }
 
+static __mos_always_inline uint32_t create_tag_from_key(uint32_t key)
+{
+	return key | 0x80000000;
+}
+
 void mnet_fib_lpm_hash_table_free(struct mnet_fib_lpm_hash_table *table)
 {
 	free(table->active_prefix);
@@ -66,41 +71,51 @@ static int recalculate_active_prefixes_arr(struct mnet_fib_lpm_hash_table *table
 int mnet_fib_lpm_insert_into_bucket(struct mnet_fib_lpm_hash_table *table, uint32_t key,
 				    uint64_t meta, uint64_t hi, uint64_t lo, uint32_t lko_idx)
 {
-	struct mnet_fib_lpm_hash_value *bucket = table->buckets[key % MNET_LPM_HASH_BUCKET_N];
-	struct mnet_fib_lpm_hash_value *empty = NULL;
+	/* Only fetching the tags */
+	mnet_fib_lpm_hash_bucket_t *bucket = &table->buckets[key & (MNET_LPM_HASH_BUCKET_N - 1)];
+	int empty = -1;
 
 	/* Scan the whole bucket: an existing copy can sit after a hole left by a remove */
+	uint32_t want = create_tag_from_key(key);
 	for (int i = 0; i < MNET_LPM_HASH_BUCKET_SIZE; i++) {
-		struct mnet_fib_lpm_hash_value *e = &bucket[i];
-		/* If found a match, return */
-		if (((e->addr_hi ^ hi) | (e->addr_lo ^ lo) | (e->meta ^ meta)) == 0) {
-			e->lko_idx = lko_idx;
-			return 0;
+		uint32_t *tag = &bucket->tags[i];
+
+		if (empty < 0 && bucket->tags[i] == 0) {
+			empty = i;
 		}
 
-		if (!empty && !mnet_fib_lpm_hash_value_is_occupied(e->meta))
-			empty = e;
+		if (*tag == want) {
+			struct mnet_fib_lpm_hash_value *e = &bucket->entries[i];
+			/* If found a match, return */
+			if (((e->addr_hi ^ hi) | (e->addr_lo ^ lo) | (e->meta ^ meta)) == 0) {
+				e->lko_idx = lko_idx;
+				return 0;
+			}
+		}
 	}
 
-	if (!empty)
+	if (empty < 0)
 		return -ENOBUFS;
 
 	/* If not found a match, and a slot is empty, add*/
-	*empty = (struct mnet_fib_lpm_hash_value){
+	bucket->entries[empty] = (struct mnet_fib_lpm_hash_value){
 		.addr_hi = hi,
 		.addr_lo = lo,
 		.meta = meta,
 		.lko_idx = lko_idx,
 	};
+	bucket->tags[empty] = create_tag_from_key(key);
 
-	/* Update prefix counters and regenerate active list */
 	uint8_t prefix_len = mnet_fib_lpm_get_prefix_from_meta(&meta);
+
 	/* Update only on actual change i.e. when counter goes from 0(inactive) to 1(active) */
 	if (table->prefix_counters[prefix_len]++ == 0 &&
 	    recalculate_active_prefixes_arr(table) != 0) {
 		/* Roll back: a route missing from the active list would never be found */
 		table->prefix_counters[prefix_len]--;
-		memset(empty, 0, sizeof(*empty));
+		bucket->tags[empty] = 0x0;
+		memset(&bucket->entries[empty], 0, sizeof(struct mnet_fib_lpm_hash_value));
+
 		return -ENOMEM;
 	}
 
@@ -110,21 +125,31 @@ int mnet_fib_lpm_insert_into_bucket(struct mnet_fib_lpm_hash_table *table, uint3
 int mnet_fib_lpm_search_in_bucket(struct mnet_fib_lpm_hash_table *table, uint32_t *lko_idx,
 				  uint32_t key, uint64_t meta, uint64_t hi, uint64_t lo)
 {
-	struct mnet_fib_lpm_hash_value *bucket = table->buckets[key % MNET_LPM_HASH_BUCKET_N];
+	mnet_fib_lpm_hash_bucket_t *bucket = &table->buckets[key & (MNET_LPM_HASH_BUCKET_N - 1)];
+	uint32_t want = create_tag_from_key(key);
+	int empty = -1;
 	for (int i = 0; i < MNET_LPM_HASH_BUCKET_SIZE; i++) {
-		struct mnet_fib_lpm_hash_value *e = &bucket[i];
-		/* No short-circuiting chained AND that can cause branch mispredictions */
-		if (((e->addr_hi ^ hi) | (e->addr_lo ^ lo) | (e->meta ^ meta)) == 0) {
-			// found match
+		uint32_t *tag = &bucket->tags[i]; // Fetches one cache containing all tags
+
+		if (empty < -1 && bucket->tags[i] == 0) {
+			empty = i;
+		}
+
+		if (*tag == want) {
+			struct mnet_fib_lpm_hash_value *e = &bucket->entries[i];
+			/* No short-circuiting chained AND that can cause branch mispredictions */
+			if (((e->addr_hi ^ hi) | (e->addr_lo ^ lo) | (e->meta ^ meta)) == 0) {
 #ifndef NDEBUG
-			if (!lko_idx) {
-				MLIB_LOG_ERR("lko_idx is null; its supposed to be passed as a "
-					     "reference");
-				return -1;
-			}
+				if (!lko_idx) {
+					MLIB_LOG_ERR(
+						"lko_idx is null; its supposed to be passed as a "
+						"reference");
+					return -1;
+				}
 #endif
-			*lko_idx = e->lko_idx;
-			return i;
+				*lko_idx = e->lko_idx;
+				return i;
+			}
 		}
 	}
 
@@ -141,9 +166,11 @@ int mnet_fib_lpm_remove_from_bucket(struct mnet_fib_lpm_hash_table *table, uint3
 	if (found_idx < 0)
 		return -1;
 
-	struct mnet_fib_lpm_hash_value *bucket = table->buckets[key % MNET_LPM_HASH_BUCKET_N];
-	void *ele = &bucket[found_idx];
+	mnet_fib_lpm_hash_bucket_t *bucket = &table->buckets[key & (MNET_LPM_HASH_BUCKET_N - 1)];
+	void *ele = &bucket->entries[found_idx];
 	memset(ele, 0, sizeof(struct mnet_fib_lpm_hash_value));
+
+	bucket->tags[found_idx] = 0x0;
 
 	/* If the rebuild fails the stale length only costs an extra probe */
 	uint8_t prefix_len = mnet_fib_lpm_get_prefix_from_meta(&meta);

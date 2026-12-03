@@ -6,9 +6,13 @@
 #ifndef MOS_LPM_H
 #define MOS_LPM_H
 
+/* Needs to be a power-of-two */
 #define MNET_LPM_HASH_BUCKET_N	  128
-#define MNET_LPM_HASH_BUCKET_SIZE 8 /* Max values per bucket */
+#define MNET_LPM_HASH_BUCKET_SIZE 8   /* Max values per bucket */
 #define MNET_LPM_N_PREFIX_LENS	  129 /* /0 to /128 */
+
+_Static_assert((MNET_LPM_HASH_BUCKET_N & (MNET_LPM_HASH_BUCKET_N - 1)) == 0,
+	       "LPM bucket count must be a power-of-two.");
 
 #include <stdint.h>
 
@@ -40,7 +44,12 @@ static __mos_always_inline uint64_t mnet_fib_lpm_hash_value_is_occupied(uint64_t
 }
 
 // Fixed size (the loop always runs 8 times; easy to unroll and do SIMD on)
-typedef struct mnet_fib_lpm_hash_value mnet_fib_lpm_hash_bucket_t[MNET_LPM_HASH_BUCKET_SIZE];
+typedef struct __attribute__((aligned(MLIB_CACHE_LINE_SIZE))) {
+	/* tags have to fit inside cache line*/
+	uint32_t tags[MNET_LPM_HASH_BUCKET_SIZE];
+
+	struct mnet_fib_lpm_hash_value entries[MNET_LPM_HASH_BUCKET_SIZE];
+} mnet_fib_lpm_hash_bucket_t;
 
 struct __attribute__((aligned(MLIB_CACHE_LINE_SIZE))) mnet_fib_lpm_hash_table_active_prefix {
 	uint8_t active_prefixes[MNET_LPM_N_PREFIX_LENS]; /* longest first */
