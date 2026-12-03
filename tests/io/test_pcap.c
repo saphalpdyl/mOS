@@ -3,103 +3,82 @@
  * Copyright (c) 2026 saphalpdyl.
  */
 
-#include <errno.h>
-#include <stdio.h>
 #include <string.h>
 
-#include "mos/config.h"
-#include "mos/io/pcap.h"
 #include "mos/lib/core/buffer_pool.h"
-#include "mos/lib/graph/worker.h"
+#include "mos/net/interface.h"
 
 #include "test_common.h"
 #include "test_pcap_common.h"
 
-TEST(test_empty)
+extern const struct mnet_interface_backend __start_mnet_interface_backends[];
+extern const struct mnet_interface_backend __stop_mnet_interface_backends[];
+
+#define IN(f)  MOS_TEST_DATA_DIR "/" f
+#define OUT(f) MOS_TEST_DATA_DIR "/out/" f
+
+static const struct mnet_interface_backend *pcap_backend(void)
 {
-	SETUP_WORKER("/empty.pcap");
-
-	mlib_worker_run_once(&worker);
-	CHECK(pool.n_free == MLIB_POOL_N);
-
-	CLEANUP_WORKER();
-
-	CHECK(compare_pcaps(MOS_TEST_DATA_DIR "/empty.pcap", MOS_TEST_DATA_DIR "/out/empty.pcap") ==
-	      0);
+	for (const struct mnet_interface_backend *b = __start_mnet_interface_backends;
+	     b < __stop_mnet_interface_backends; b++) {
+		if (strcmp(b->name, "pcap") == 0)
+			return b;
+	}
+	return NULL;
 }
 
-TEST(test_pcap_ip6_basic)
+/* rx everything, tx it back out; returns the packet count */
+static uint32_t copy_pcap(const char *args, struct mlib_pool *pool)
 {
-	SETUP_WORKER("/ipv6_basic.pcap");
+	const struct mnet_interface_backend *b = pcap_backend();
+	void *port;
+	if (!b || b->port_open(NULL, args, &port) != 0)
+		return UINT32_MAX;
 
-	struct mlib_rte *rte = find_rte_by_name(&worker, "pcap-rx");
-	CHECK(rte != NULL);
+	uint32_t bufs[MLIB_FRAME_MAX_SIZE], total = 0, n;
+	while ((n = b->rx(port, pool, bufs, MLIB_FRAME_MAX_SIZE)) > 0) {
+		CHECK(b->tx(port, pool, bufs, n) == n);
+		total += n;
+	}
 
-	mlib_worker_run_once(&worker);
-
-	CHECK(rte->counter_calls > 0);
-	CHECK(rte->counter_packets == 4);
-
-	struct mlib_rte *tx_rte = find_rte_by_name(&worker, "interface-tx");
-	CHECK(tx_rte != NULL);
-	CHECK(tx_rte->counter_packets == 4);
-	CHECK(tx_rte->counter_calls == 1);
-	CHECK(pool.n_free == MLIB_POOL_N);
-
-	CLEANUP_WORKER();
-
-	CHECK(compare_pcaps(MOS_TEST_DATA_DIR "/ipv6_basic.pcap",
-			    MOS_TEST_DATA_DIR "/out/ipv6_basic.pcap") == 4);
+	b->port_close(port);
+	return total;
 }
 
-TEST(test_pcap_ip6_300_packets)
+#define COPY_TEST(name, file, n_expected)                                                 \
+	TEST(name)                                                                        \
+	{                                                                                 \
+		struct mlib_pool pool;                                                    \
+		mlib_pool_init(&pool, MLIB_POOL_N);                                       \
+		CHECK(copy_pcap("rx=" IN(file) ",tx=" OUT(file), &pool) == (n_expected)); \
+		CHECK(pool.n_free == MLIB_POOL_N);                                        \
+		mlib_pool_destroy(&pool);                                                 \
+		CHECK(compare_pcaps(IN(file), OUT(file)) == (n_expected));                \
+	}
+
+COPY_TEST(test_empty, "empty.pcap", 0)
+COPY_TEST(test_pcap_ip6_basic, "ipv6_basic.pcap", 4)
+COPY_TEST(test_pcap_ip6_300_packets, "ipv6_300.pcap", 300)
+/* The 3000-byte packet doesn't fit a buffer and is skipped */
+COPY_TEST(test_pcap_oversize, "oversize.pcap", 2)
+
+TEST(test_pcap_rx_bursts)
 {
-	SETUP_WORKER("/ipv6_300.pcap");
+	struct mlib_pool pool;
+	mlib_pool_init(&pool, MLIB_POOL_N);
 
-	struct mlib_rte *rte = find_rte_by_name(&worker, "pcap-rx");
-	CHECK(rte != NULL);
+	const struct mnet_interface_backend *b = pcap_backend();
+	void *port;
+	CHECK(b && b->port_open(NULL, "rx=" IN("ipv6_300.pcap"), &port) == 0);
 
-	struct mlib_rte *tx_rte = find_rte_by_name(&worker, "interface-tx");
-	CHECK(tx_rte != NULL);
+	uint32_t bufs[MLIB_FRAME_MAX_SIZE];
+	CHECK(b->rx(port, &pool, bufs, MLIB_FRAME_MAX_SIZE) == MLIB_FRAME_MAX_SIZE);
+	mlib_pool_free_batch(&pool, bufs, MLIB_FRAME_MAX_SIZE);
+	CHECK(b->rx(port, &pool, bufs, MLIB_FRAME_MAX_SIZE) == 300 - MLIB_FRAME_MAX_SIZE);
+	mlib_pool_free_batch(&pool, bufs, 300 - MLIB_FRAME_MAX_SIZE);
+	CHECK(b->rx(port, &pool, bufs, MLIB_FRAME_MAX_SIZE) == 0);
 
-	mlib_worker_run_once(&worker);
-	CHECK(rte->counter_packets == MLIB_FRAME_MAX_SIZE);
-	CHECK(tx_rte->counter_packets == MLIB_FRAME_MAX_SIZE);
-
-	mlib_worker_run_once(&worker);
-	CHECK(rte->counter_packets == 300);
-	CHECK(tx_rte->counter_packets == 300);
-
-	/* No more packets to process */
-	mlib_worker_run_once(&worker);
-	CHECK(rte->counter_packets == 300);
-	CHECK(tx_rte->counter_packets == 300);
+	b->port_close(port);
 	CHECK(pool.n_free == MLIB_POOL_N);
-
-	CLEANUP_WORKER();
-
-	CHECK(compare_pcaps(MOS_TEST_DATA_DIR "/ipv6_300.pcap",
-			    MOS_TEST_DATA_DIR "/out/ipv6_300.pcap") == 300);
-}
-
-TEST(test_pcap_oversize)
-{
-	SETUP_WORKER("/oversize.pcap");
-
-	struct mlib_rte *rte = find_rte_by_name(&worker, "pcap-rx");
-	CHECK(rte != NULL);
-
-	mlib_worker_run_once(&worker);
-	CHECK(rte->counter_packets == 2);
-	CHECK(rte->counter_calls == 1);
-
-	struct mlib_rte *tx_rte = find_rte_by_name(&worker, "interface-tx");
-	CHECK(tx_rte != NULL);
-	CHECK(tx_rte->counter_packets == 2);
-	CHECK(pool.n_free == MLIB_POOL_N);
-
-	CLEANUP_WORKER();
-
-	CHECK(compare_pcaps(MOS_TEST_DATA_DIR "/oversize.pcap",
-			    MOS_TEST_DATA_DIR "/out/oversize.pcap") == 2);
+	mlib_pool_destroy(&pool);
 }

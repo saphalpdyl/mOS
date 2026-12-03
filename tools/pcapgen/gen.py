@@ -139,6 +139,15 @@ def gen_ipv6_hlim_mix():
     write("ipv6_hlim_mix.pcap", packets)
 
 
+# Second test port (pcap1); frames must be addressed to its MAC or ethernet-input drops them
+PORT1_MAC = "02:00:00:00:00:03"
+
+
+def gen_ipv6_port1():
+    packets = [ipv6_udp_with_dst_mac(bytes([0x10 + i]) * 16, PORT1_MAC) for i in range(8)]
+    write("ipv6_port1.pcap", packets)
+
+
 # Ethernet + IPv6 + UDP headers, no FCS
 IPV6_UDP_HDRS = 14 + 40 + 8
 BENCH_FRAME_SIZES = (64, 1200, 1500)
@@ -164,6 +173,7 @@ def main():
     gen_ip4_mac_mix()
     gen_ip6_l2_cast_mix()
     gen_ipv6_hlim_mix()
+    gen_ipv6_port1()
     gen_bench()
 
 

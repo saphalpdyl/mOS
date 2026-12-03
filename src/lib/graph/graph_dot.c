@@ -56,7 +56,7 @@ static void emit_node(FILE *f, const struct mlib_rte *rte, bool reached, const c
 	const char *style = "solid";
 	const char *fill = "";
 
-	if (node->type == MLIB_NODE_TYPE_INPUT) {
+	if (mlib_node_is_input(node)) {
 		shape = "ellipse";
 		style = "filled";
 		fill = ", fillcolor=\"#dbeafe\"";
@@ -64,11 +64,12 @@ static void emit_node(FILE *f, const struct mlib_rte *rte, bool reached, const c
 		shape = "octagon";
 		style = "filled";
 		fill = ", fillcolor=\"#fecaca\", color=\"#b91c1c\"";
-	} else if (node->type == MLIB_NODE_TYPE_DYNAMIC_INTERNAL) {
-		style = "dashed";
 	}
+	/* Dynamic instance; keep the input fill */
+	if (mlib_node_is_template(node))
+		style = mlib_node_is_input(node) ? "\"filled,dashed\"" : "dashed";
 
-	bool unreachable = !reached && node->type != MLIB_NODE_TYPE_INPUT;
+	bool unreachable = !reached && !mlib_node_is_input(node);
 
 	fprintf(f, "%s\"%s\" [shape=%s, style=%s%s", indent, rte->name, shape, style, fill);
 	if (unreachable)
@@ -97,14 +98,14 @@ static int dump_graph_dot(struct mlib_worker *worker)
 	/* Static nodes */
 	for (uint32_t i = 0; i < worker->n_rtes; i++) {
 		const struct mlib_rte *rte = &worker->rtes[i];
-		if (mlib_get_node(rte->this_node_reg)->type != MLIB_NODE_TYPE_DYNAMIC_INTERNAL)
+		if (!mlib_node_is_template(mlib_get_node(rte->this_node_reg)))
 			emit_node(f, rte, reached[i], "\t");
 	}
 
 	/* One box per template, holding all of its instances */
 	for (uint32_t i = 0; i < worker->n_rtes; i++) {
 		const struct mlib_node *tmpl = mlib_get_node(worker->rtes[i].this_node_reg);
-		if (tmpl->type != MLIB_NODE_TYPE_DYNAMIC_INTERNAL)
+		if (!mlib_node_is_template(tmpl))
 			continue;
 
 		/* First instance of this template only */
@@ -115,7 +116,8 @@ static int dump_graph_dot(struct mlib_worker *worker)
 			continue;
 
 		fprintf(f,
-			"\tsubgraph cluster_%u {\n\t\tlabel=\"%s*\";\n\t\tstyle=\"rounded,dashed\";\n"
+			"\tsubgraph cluster_%u "
+			"{\n\t\tlabel=\"%s*\";\n\t\tstyle=\"rounded,dashed\";\n"
 			"\t\tcolor=\"#6b7280\";\n",
 			i, tmpl->name);
 		for (uint32_t j = i; j < worker->n_rtes; j++) {
@@ -132,8 +134,8 @@ static int dump_graph_dot(struct mlib_worker *worker)
 
 		for (uint32_t k = 0; k < rte->n_nexts; k++) {
 			const struct mlib_rte *next = mlib_get_rte(rte->nexts[k]);
-			fprintf(f, "\t\"%s\" -> \"%s\" [label=\"%u\"%s];\n", rte->name,
-				next->name, k, k < n_static ? "" : ", style=dashed");
+			fprintf(f, "\t\"%s\" -> \"%s\" [label=\"%u\"%s];\n", rte->name, next->name,
+				k, k < n_static ? "" : ", style=dashed");
 		}
 	}
 

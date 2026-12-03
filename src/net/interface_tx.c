@@ -86,7 +86,7 @@ static int interface_registration_instances(struct mlib_worker *worker,
 	/* TODO: change this to a more concrete impl */
 	for (uint32_t idx = 0; idx < iface_pool->n_total - iface_pool->n_free; idx++) {
 		struct mnet_interface *iface = &iface_pool->elts[idx];
-		if (iface->type != MNET_INTERFACE_TYPE_PORT) {
+		if (iface->type != MNET_INTERFACE_TYPE_PORT || !(iface->caps & MNET_IF_CAP_TX)) {
 			continue;
 		}
 
@@ -142,7 +142,7 @@ int mnet_if_tx_edges_init(struct mlib_worker *worker, mlib_rte_handle_t self,
 	/* Same in-use range the instances callback walks */
 	for (uint32_t idx = 0; idx < iface_pool->n_total - iface_pool->n_free; idx++) {
 		const struct mnet_interface *iface = mnet_interface_pool_get(iface_pool, idx);
-		if (iface->type != MNET_INTERFACE_TYPE_PORT)
+		if (iface->type != MNET_INTERFACE_TYPE_PORT || !(iface->caps & MNET_IF_CAP_TX))
 			continue;
 
 		if (iface->ifindex >= MNET_MAX_INTERFACES) {

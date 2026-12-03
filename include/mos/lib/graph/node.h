@@ -20,6 +20,7 @@ enum mlib_node_type {
 	MLIB_NODE_TYPE_INPUT,
 	MLIB_NODE_TYPE_INTERNAL,
 	MLIB_NODE_TYPE_DYNAMIC_INTERNAL,
+	MLIB_NODE_TYPE_DYNAMIC_INPUT,
 };
 
 /*
@@ -77,6 +78,19 @@ struct __attribute__((aligned(MLIB_CACHE_LINE_SIZE))) mlib_node {
 
 	mlib_node_instances_fn_t instances;
 };
+
+/* Polled by the worker loop (static input nodes and their dynamic instances) */
+static inline int mlib_node_is_input(const struct mlib_node *node)
+{
+	return node->type == MLIB_NODE_TYPE_INPUT || node->type == MLIB_NODE_TYPE_DYNAMIC_INPUT;
+}
+
+/* Has no rte of its own; .instances creates them */
+static inline int mlib_node_is_template(const struct mlib_node *node)
+{
+	return node->type == MLIB_NODE_TYPE_DYNAMIC_INTERNAL ||
+	       node->type == MLIB_NODE_TYPE_DYNAMIC_INPUT;
+}
 
 _Static_assert(__alignof(struct mlib_node) == MLIB_CACHE_LINE_SIZE,
 	       "mlib_node is required to be aligned to cache line");

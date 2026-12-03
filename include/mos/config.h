@@ -20,11 +20,6 @@ struct mio_pcap_rx_config {
 	uint32_t ifindex;
 };
 
-struct mio_pcap_tx_config {
-	const char *pcap_file_path;
-	uint32_t ifindex;
-};
-
 struct mlib_interface_config {
 	const char *name;
 	uint8_t type; /* MNET_INTERFACE_TYPE_* */
@@ -71,7 +66,6 @@ struct mnet_fib_route_config_static {
 struct mos_config {
 	/* Node config */
 	struct mio_pcap_rx_config pcap_rx;
-	struct mio_pcap_tx_config pcap_tx;
 
 	/* System config */
 
@@ -106,7 +100,6 @@ static __mos_always_inline int mos_config_init(struct mos_config *cfg)
 	memset(cfg, 0, sizeof(struct mos_config));
 
 	cfg->pcap_rx.ifindex = IFINDEX_UNSET;
-	cfg->pcap_tx.ifindex = IFINDEX_UNSET;
 
 	return 0;
 }

@@ -74,6 +74,7 @@ add_library(mnet OBJECT
         src/net/ip6/ip6_rewrite.c
         src/net/ip6/ip6_hdr.c
         src/net/interface_tx.c
+        src/net/interface_rx.c
 )
 target_link_libraries(mnet PUBLIC mlib)
 
@@ -81,8 +82,7 @@ target_link_libraries(mnet PUBLIC mlib)
 add_library(mio_host OBJECT
         include/mos/io/pcap.h
         src/io/host/pcap.c
-        src/io/host/pcap_rx.c
-        src/io/host/pcap_tx.c
+        src/io/host/pcap_driver.c
 )
 target_link_libraries(mio_host PUBLIC mlib)
 
@@ -116,10 +116,8 @@ add_executable(fwd_tests
 target_link_libraries(fwd_tests PRIVATE mtest_common mlib)
 add_test(NAME fwd_tests COMMAND fwd_tests)
 
-#[[pcap io only; ethernet-input is faked]]
+#[[pcap backend only]]
 add_executable(io_tests
-        tests/nodes/fake_ethernet_input.c
-        tests/nodes/fake_interface_tx.c
         tests/io/test_pcap.c
 )
 target_link_libraries(io_tests PRIVATE mtest_common mtest_pcap_common mlib mio_host)

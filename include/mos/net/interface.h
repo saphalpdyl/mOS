@@ -13,6 +13,10 @@
 #define MNET_INTERFACE_TYPE_TUN	 0x3
 #define MNET_INTERFACE_TYPE_LO	 0x4
 
+/* Port capabilties for. eg. null driver is purely tx*/
+#define MNET_IF_CAP_RX (1u << 0)
+#define MNET_IF_CAP_TX (1u << 1)
+
 #include "mos/lib/core/buffer.h"
 #include "mos/lib/core/buffer_pool.h"
 #include "mos/lib/core/pool.h"
@@ -26,7 +30,8 @@ struct __attribute__((aligned(16))) mnet_interface_backend {
 	char name[16];
 	/* Returns how many of bufs it took; it owns (and frees) those */
 	uint32_t (*tx)(void *port, struct mlib_pool *pool, const uint32_t *bufs, uint32_t n);
-	void (*rx)(struct mnet_interface *);
+	/* Fills up to max fresh buffers into bufs; returns how many. Caller sets rx_if */
+	uint32_t (*rx)(void *port, struct mlib_pool *pool, uint32_t *bufs, uint32_t max);
 	/* args: backend-specific "key=value,..." string; iface may be written back (e.g. MAC) */
 	int (*port_open)(struct mnet_interface *iface, const char *args, void **port);
 	int (*port_close)(void *port);
@@ -46,7 +51,8 @@ struct __attribute__((aligned(MLIB_CACHE_LINE_SIZE))) mnet_interface {
 	uint8_t type;
 	/* Only present for TYPE_PORT interfaces */
 	const struct mnet_interface_backend *backend;
-	void *port; /* backend-private, from port_open */
+	void *port;    /* backend-private, from port_open */
+	uint32_t caps; /* MNET_IF_CAP_* from port_open */
 };
 
 #define MNET_REGISTER_INTERFACE_BACKEND(name)                                \

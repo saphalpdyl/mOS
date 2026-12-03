@@ -81,7 +81,7 @@ int mlib_worker_init(struct mlib_worker *worker, struct mlib_pool *pool, void *c
 		}
 
 		/* appends one rte per instance */
-		if (reg->type == MLIB_NODE_TYPE_DYNAMIC_INTERNAL) {
+		if (mlib_node_is_template(reg)) {
 			if (!reg->instances) {
 				MLIB_LOG_ERR("dynamic node '%s' has no instances callback",
 					     reg->name);
@@ -197,7 +197,7 @@ void mlib_worker_free(struct mlib_worker *worker)
 		}
 
 		/* Instance names are allocated; static ones point at reg->name */
-		if (reg->type == MLIB_NODE_TYPE_DYNAMIC_INTERNAL)
+		if (mlib_node_is_template(reg))
 			free((char *)rte->name);
 	}
 
@@ -308,7 +308,7 @@ int mlib_worker_run_once(struct mlib_worker *worker)
 		mlib_rte_handle_t rte_handle = mlib_worker_create_rte_handle(rte);
 
 		const struct mlib_node *node = mlib_get_node(rte->this_node_reg);
-		if (node->type != MLIB_NODE_TYPE_INPUT) {
+		if (!mlib_node_is_input(node)) {
 			continue;
 		}
 

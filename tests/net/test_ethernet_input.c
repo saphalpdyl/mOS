@@ -13,7 +13,7 @@ TEST(test_ethernet_input_drops_ip4_pkts)
 {
 	SETUP_WORKER("/ip4_ip6_mix.pcap");
 
-	struct mlib_rte *rte = find_rte_by_name(&worker, "pcap-rx");
+	struct mlib_rte *rte = find_rte_by_name(&worker, "interface-rx@pcap0");
 	CHECK(rte != NULL);
 
 	struct mlib_rte *drop_rte = find_rte_by_name(&worker, "drop");
@@ -42,7 +42,7 @@ TEST(test_ethernet_input_drops_packets_meant_for_others)
 {
 	SETUP_WORKER("/ip6_with_diff_da_mac.pcap");
 
-	struct mlib_rte *rx_rte = find_rte_by_name(&worker, "pcap-rx");
+	struct mlib_rte *rx_rte = find_rte_by_name(&worker, "interface-rx@pcap0");
 	CHECK(rx_rte != NULL);
 
 	struct mlib_rte *drop_rte = find_rte_by_name(&worker, "drop");
@@ -67,7 +67,7 @@ TEST(test_ethernet_input_l2_cast_mix)
 {
 	SETUP_WORKER("/ip6_l2_cast_mix.pcap");
 
-	struct mlib_rte *rx_rte = find_rte_by_name(&worker, "pcap-rx");
+	struct mlib_rte *rx_rte = find_rte_by_name(&worker, "interface-rx@pcap0");
 	CHECK(rx_rte != NULL);
 
 	struct mlib_rte *drop_rte = find_rte_by_name(&worker, "drop");

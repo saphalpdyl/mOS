@@ -9,9 +9,12 @@
 
 static int pcap_port_open(struct mnet_interface *iface, const char *args, void **port)
 {
-	(void)iface;
 	(void)args;
 	(void)port;
+
+	/* tx only: swallows everything, never receives */
+	if (iface)
+		iface->caps |= MNET_IF_CAP_TX;
 
 	return 0;
 }
