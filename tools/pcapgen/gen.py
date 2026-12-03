@@ -212,6 +212,52 @@ def gen_srv6_endx():
     write("srv6_endx_no_srh.pcap", [no_srh])
 
 
+# SRv6 End (RFC 8986 4.1): SL-1, DA = Segment List[SL], then a normal FIB lookup on the new DA.
+# On mOS fc00:2::/32 is routed out pcap1 to ENDX_NEIGH_MAC; 2001:db8::/32 back out pcap0.
+END_SID = "fc00:1::2"
+SRV6_UNROUTED = "fc00:9::1"
+
+
+def end_out(pkt, src_mac, dst_mac):
+    """Expected after End: SL-1, DA = Segment List[SL], hlim-1, out wherever the new DA routes."""
+    out = Ether(bytes(pkt))
+    srh = out[IPv6ExtHdrSegmentRouting]
+    srh.segleft -= 1
+    out[IPv6].dst = srh.addresses[srh.segleft]
+    out[IPv6].hlim -= HOP_LIMIT_DECREMENT
+    out[Ether].src = src_mac
+    out[Ether].dst = dst_mac
+    out.time = FIXED_TIME
+    return out
+
+
+def gen_srv6_end():
+    seglist = [DST_IP, SRV6_NEXT, END_SID]
+    packets = [srv6(END_SID, seglist, 2) for _ in range(4)]
+    write("srv6_end.pcap", packets)
+    write("control/srv6_end.pcap", [end_out(p, PORT1_MAC, ENDX_NEIGH_MAC) for p in packets])
+
+    # Next segment falls under the default route, back out pcap0
+    routed = [srv6(END_SID, [DST_IP, SRV6_ROUTED_NEXT, END_SID], 2) for _ in range(4)]
+    write("srv6_end_default_route.pcap", routed)
+    write("control/srv6_end_default_route.pcap", [end_out(p, DST_MAC, SRC_MAC) for p in routed])
+
+    # SL 1 -> 0: DA becomes the final segment
+    last = [srv6(END_SID, [DST_IP, END_SID], 1) for _ in range(4)]
+    write("srv6_end_last_segment.pcap", last)
+    write("control/srv6_end_last_segment.pcap", [end_out(p, DST_MAC, SRC_MAC) for p in last])
+
+    # Each must be discarded
+    write("srv6_end_unrouted_next.pcap", [srv6(END_SID, [DST_IP, SRV6_UNROUTED, END_SID], 2)])
+    write("srv6_end_sl0.pcap", [srv6(END_SID, [END_SID, SRV6_NEXT], 0)])
+    write("srv6_end_bad_sl.pcap", [srv6(END_SID, seglist, 4)])
+    write("srv6_end_bad_le.pcap", [srv6(END_SID, seglist, 2, lastentry=5)])
+    write("srv6_end_hlim1.pcap", [srv6(END_SID, seglist, 2, hlim=1)])
+    no_srh = Ether(src=SRC_MAC, dst=DST_MAC) / IPv6(src=SRC_IP, dst=END_SID) / UDP() / Raw(b"\x5a" * 16)
+    no_srh.time = FIXED_TIME
+    write("srv6_end_no_srh.pcap", [no_srh])
+
+
 def gen_srv6_transit():
     # DA is not a local SID: 2001:db8::5 is covered by the default 2001:db8::/32 route
     packets = [srv6("2001:db8::5", [DST_IP, "2001:db8::5"], 1) for _ in range(4)]
@@ -246,6 +292,7 @@ def main():
     gen_ipv6_hlim_mix()
     gen_ipv6_port1()
     gen_srv6_endx()
+    gen_srv6_end()
     gen_srv6_transit()
     gen_bench()
 

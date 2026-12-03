@@ -24,6 +24,20 @@ struct seg6_local_data {
 	struct mnet_fib_adj_pool *adj_pool;
 };
 
+static __mos_always_inline int seg6_advance(struct mnet_ip6_hdr_ext_srh *srh_hdr,
+					    struct mnet_ip6_header *hdr)
+{
+	if (srh_hdr->routing_hdr.segments_left == 0) {
+		// TODO: rewalk until next SRH or drop
+		return -ENOBUFS;
+	}
+
+	srh_hdr->routing_hdr.segments_left--;
+	memcpy(hdr->da, srh_hdr->sids + srh_hdr->routing_hdr.segments_left, sizeof(mnet_ip6_t));
+
+	return 0;
+}
+
 static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this_node_rte_handle,
 			      mlib_frame_handle_t frame_handle)
 {
@@ -77,6 +91,14 @@ static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this
 			break;
 		}
 
+#ifndef NDEBUG
+		if (__mos_unlikely(!((struct mnet_scratch *)buf->scratch)->seg6_idx)) {
+			MLIB_LOG_ERR("buffer sent to seg6_local without seg6_idx in the scratch");
+			nexts[i] = NODE_NEXT_DROP;
+			break;
+		}
+#endif
+
 		struct seg6_local_data *data = rte->data;
 		struct mnet_fib_seg6_entry *s_entry = mnet_fib_seg6_pool_get(
 			data->pool, ((struct mnet_scratch *)buf->scratch)->seg6_idx);
@@ -84,23 +106,20 @@ static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this
 
 		switch (s_entry->behavior) {
 		case MNET_SEG6_LOCAL_END:
-			nexts[i] = NODE_NEXT_DROP;
-			break;
-		case MNET_SEG6_LOCAL_END_X:
-			// Not ending here
-			((struct mnet_scratch *)buf->scratch)->adj_idx = s_entry->adj_idx;
-			if (srh_hdr->routing_hdr.segments_left == 0) {
-				// TODO: rewalk until next SRH or drop
+			if (__mos_unlikely(seg6_advance(srh_hdr, hdr) != 0)) {
+				MLIB_LOG_ERR("seg6 end could not advance");
 				nexts[i] = NODE_NEXT_DROP;
 				break;
 			}
-
-			srh_hdr->routing_hdr.segments_left--;
-			memcpy(hdr->da,
-			       (char *)srh_hdr->sids +
-				       (sizeof(mnet_ip6_t) * srh_hdr->routing_hdr.segments_left),
-			       sizeof(mnet_ip6_t));
-
+			nexts[i] = NODE_NEXT_IP6_LOOKUP;
+			break;
+		case MNET_SEG6_LOCAL_END_X:
+			if (__mos_unlikely(seg6_advance(srh_hdr, hdr) != 0)) {
+				MLIB_LOG_ERR("seg6 end_x could not advance");
+				nexts[i] = NODE_NEXT_DROP;
+				break;
+			}
+			((struct mnet_scratch *)buf->scratch)->adj_idx = s_entry->adj_idx;
 			nexts[i] = NODE_NEXT_IP6_REWRITE;
 			break;
 		case MNET_SEG6_LOCAL_END_DT4:

@@ -12,6 +12,10 @@
 int mnet_ip6_walk_hdr(const uint8_t *const buffer, uint32_t buffer_max_offset,
 		      struct mnet_ip6_ext_hdr_scratch *scratch)
 {
+	scratch->ext_upper_proto = 0;
+	scratch->ext_frag = 0;
+	scratch->ext_srh = 0;
+
 	uint16_t off = 0;
 	for (int i = 0; i < MNET_IP6_MAX_WALK_DEPTH + 1; i++) {
 		uint8_t next_hdr = 0;
@@ -45,8 +49,10 @@ int mnet_ip6_walk_hdr(const uint8_t *const buffer, uint32_t buffer_max_offset,
 			scratch->ext_upper_proto = next_hdr;
 			return 0;
 		case MNET_IP_PROTO_ROUTING:
-		case MNET_IP_PROTO_FRAG:
 			scratch->ext_srh = off;
+			break;
+		case MNET_IP_PROTO_FRAG:
+			scratch->ext_frag = off;
 			break;
 		default:
 			break;

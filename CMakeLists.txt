@@ -135,6 +135,7 @@ add_executable(net_tests
         tests/net/test_lpm.c
         tests/net/test_ip6_lookup.c
         tests/net/test_srv6_end_x.c
+        tests/net/test_srv6_end.c
         tests/net/test_ip6_rewrite.c
         tests/nodes/null_tx.c
 )

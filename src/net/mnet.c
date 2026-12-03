@@ -196,10 +196,13 @@ static int copy_seg6_routes(struct mnet_fib_seg6_pool *pool, struct mos_config *
 {
 	for (uint32_t i = 0; i < config->n_static_seg6_routes; i++) {
 		const struct mnet_fib_seg6_config_static *c = &config->static_seg6_routes[i];
-		if (!idx_in_range(c->adj_index, mnet_fib_adj_pool_IDX_FIRST,
-				  config->n_static_adjs)) {
-			MLIB_LOG_ERR("static route %u: adj_index %u out of range", i, c->adj_index);
-			return -EINVAL;
+		if (c->behavior == MNET_SEG6_LOCAL_END_X) {
+			if (!idx_in_range(c->adj_index, mnet_fib_adj_pool_IDX_FIRST,
+					  config->n_static_adjs)) {
+				MLIB_LOG_ERR("static route %u: adj_index %u out of range", i,
+					     c->adj_index);
+				return -EINVAL;
+			}
 		}
 
 		// TODO: VRF INDEX checking in the future
@@ -350,7 +353,9 @@ static int set_pool_scratch(struct mlib_worker *worker)
 	/* adj_idx and lko_idx consider 0 as a value, pool stores this template and copy's it when
 	 * initing a buffer*/
 	struct mnet_scratch *scr = malloc(MLIB_BUF_SCRATCH_SIZE);
+	memset(scr, 0, sizeof(struct mnet_scratch));
 	scr->adj_idx = mnet_fib_adj_pool_IDX_INVALID;
+	scr->seg6_idx = mnet_fib_seg6_pool_IDX_INVALID;
 	worker->pool->scratch_tmpl = scr;
 
 	return 0;
