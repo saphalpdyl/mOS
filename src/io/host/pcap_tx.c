@@ -3,107 +3,126 @@
  * Copyright (c) 2026 saphalpdyl.
  */
 
+/*
+ * pcap interface backend (host only). Each port writes its tx packets to a pcap file.
+ * args: "tx=<path>"
+ */
+
+#include <errno.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
-#include "mos/config.h"
 #include "mos/io/pcap.h"
 #include "mos/lib/core/buffer_pool.h"
 #include "mos/lib/core/log.h"
-#include "mos/lib/graph/frame.h"
-#include "mos/lib/graph/node.h"
-#include "mos/lib/graph/worker.h"
+#include "mos/net/interface.h"
 
-static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this_node_rte_handle,
-			      mlib_frame_handle_t frame_handle)
+struct pcap_port {
+	FILE *tx;
+};
+
+/* Copies the value of `key` from "k1=v1,k2=v2" into a malloc'd string; NULL if absent */
+static char *arg_dup(const char *args, const char *key)
 {
-	struct mlib_rte *rte = mlib_get_rte(this_node_rte_handle);
-	struct mlib_frame *frame = mlib_get_frame(frame_handle);
+	size_t key_len = strlen(key);
 
-	uint32_t processed_packets = 0;
-	for (size_t i = 0; i < frame->count; i++) {
-		const struct mlib_buffer *current_buf =
-			mlib_pool_get_buffer(worker->pool, frame->bufs[i]);
+	for (const char *p = args; p && *p;) {
+		const char *end = strchr(p, ',');
+		size_t len = end ? (size_t)(end - p) : strlen(p);
 
-		if (mio_pcap_write_record((FILE *)rte->data, current_buf) == 0) {
-			processed_packets++;
+		if (len > key_len && strncmp(p, key, key_len) == 0 && p[key_len] == '=') {
+			size_t val_len = len - key_len - 1;
+			char *val = malloc(val_len + 1);
+			if (!val)
+				return NULL;
+			memcpy(val, p + key_len + 1, val_len);
+			val[val_len] = '\0';
+			return val;
 		}
+
+		p = end ? end + 1 : NULL;
 	}
 
-	mlib_pool_free_batch(worker->pool, frame->bufs, frame->count);
-
-	return processed_packets;
+	return NULL;
 }
 
-static int init(struct mlib_worker *worker, mlib_rte_handle_t this_node_rte_handle)
+static int pcap_port_open(struct mnet_interface *iface, const char *args, void **port)
 {
-	struct mlib_rte *rte = mlib_get_rte(this_node_rte_handle);
-	struct mos_config *config = worker->config;
-	if (!config) {
-		MLIB_LOG_ERR("failed to initialize config. no config");
+	(void)iface;
+
+	char *tx_path = arg_dup(args, "tx");
+	if (!tx_path) {
+		MLIB_LOG_ERR("pcap backend needs args \"tx=<path>\"");
 		return -EINVAL;
 	}
 
-	struct mio_pcap_tx_config *pcap_tx_config = &config->pcap_tx;
-	if (!pcap_tx_config->pcap_file_path)
-		return -EINVAL;
+	struct pcap_port *p = calloc(1, sizeof(*p));
+	if (!p) {
+		free(tx_path);
+		return -ENOMEM;
+	}
 
-	FILE *fptr = fopen(pcap_tx_config->pcap_file_path, "wb+");
-	if (!fptr) {
-		MLIB_LOG_ERR("failed to open pcap file as specified in config");
+	p->tx = fopen(tx_path, "wb+");
+	if (!p->tx) {
+		MLIB_LOG_ERR("can't open %s: %s", tx_path, strerror(errno));
+		free(tx_path);
+		free(p);
 		return -EIO;
 	}
+	free(tx_path);
 
-	rte->data = fptr;
-
-	struct mio_pcap_header hdr = {
+	const struct mio_pcap_header hdr = {
 		.magic_number = 0xA1B23C4D,
 		.major_version = 4,
 		.minor_version = 2,
 		.is_timestamp_microsecond = 0,
 	};
 
-	if (mio_pcap_write_header(rte->data, &hdr) != 0) {
-		if (fclose(fptr) != 0) {
-			MLIB_LOG_ERR("pcap file could not be closed %s", strerror(errno));
-			rte->data = NULL;
-			return -EINVAL;
-		}
-		MLIB_LOG_ERR("failed to write header to the .pcap file: %s", strerror(errno));
+	if (mio_pcap_write_header(p->tx, &hdr) != 0) {
+		MLIB_LOG_ERR("failed to write the pcap header: %s", strerror(errno));
+		fclose(p->tx);
+		free(p);
 		return -EIO;
 	}
 
+	*port = p;
 	return 0;
 }
 
-static int deinit(struct mlib_worker *worker, mlib_rte_handle_t this_node_rte_handle)
+static int pcap_port_close(void *port)
 {
+	struct pcap_port *p = port;
+	int res = 0;
 
-	(void)worker;
-
-	struct mlib_rte *rte = mlib_get_rte(this_node_rte_handle);
-
-	if (!rte->data) {
-		MLIB_LOG_WARN("no fptr existed during deinit");
-		return 0;
+	if (p->tx && fclose(p->tx) != 0) {
+		MLIB_LOG_ERR("pcap file could not be closed: %s", strerror(errno));
+		res = -EIO;
 	}
 
-	FILE *fptr = rte->data;
-
-	if (fclose(fptr) != 0) {
-		MLIB_LOG_ERR("pcap file could not be closed %s", strerror(errno));
-		return -EINVAL;
-	}
-
-	rte->data = NULL;
-
-	return 0;
+	free(p);
+	return res;
 }
 
-MLIB_NODE_REGISTER(pcap_tx) = {
-	.name = "interface-tx", // Generic name to register with
-	.init = init,
-	.deinit = deinit,
-	.process_frame = process_frame,
-	.type = MLIB_NODE_TYPE_INTERNAL,
+/* Takes every buffer; a failed write only loses that record */
+static uint32_t pcap_tx(void *port, struct mlib_pool *pool, const uint32_t *bufs, uint32_t n)
+{
+	struct pcap_port *p = port;
+
+	for (uint32_t i = 0; i < n; i++) {
+		const struct mlib_buffer *buf = mlib_pool_get_buffer(pool, bufs[i]);
+		if (mio_pcap_write_record(p->tx, buf) != 0)
+			MLIB_LOG_WARN("failed to write a pcap record");
+	}
+
+	mlib_pool_free_batch(pool, bufs, n);
+
+	return n;
+}
+
+MNET_REGISTER_INTERFACE_BACKEND(pcap) = {
+	.name = "pcap",
+	.tx = pcap_tx,
+	.port_open = pcap_port_open,
+	.port_close = pcap_port_close,
 };

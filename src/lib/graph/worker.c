@@ -27,12 +27,10 @@ extern const struct mlib_worker_init_function
 	__attribute__((weak));
 
 /* Linear search; only used at init, so speed doesn't matter */
-static mlib_rte_handle_t find_rte_by_name(struct mlib_worker *worker, const char *name)
+mlib_rte_handle_t mlib_worker_find_rte_by_name(struct mlib_worker *worker, const char *name)
 {
 	for (uint32_t i = 0; i < worker->n_rtes; i++) {
-		const struct mlib_node *reg = mlib_get_node(worker->rtes[i].this_node_reg);
-
-		if (strcmp(reg->name, name) == 0)
+		if (strcmp(worker->rtes[i].name, name) == 0)
 			return mlib_worker_create_rte_handle(&worker->rtes[i]);
 	}
 
@@ -82,7 +80,29 @@ int mlib_worker_init(struct mlib_worker *worker, struct mlib_pool *pool, void *c
 			}
 		}
 
-		if (find_rte_by_name(worker, reg->name) != MLIB_RTE_HANDLE_NONE) {
+		/* appends one rte per instance */
+		if (reg->type == MLIB_NODE_TYPE_DYNAMIC_INTERNAL) {
+			if (!reg->instances) {
+				MLIB_LOG_ERR("dynamic node '%s' has no instances callback",
+					     reg->name);
+				return -EINVAL;
+			}
+
+			uint32_t first = worker->n_rtes;
+			int res = reg->instances(worker, mlib_worker_create_node_handle(reg));
+			if (res != 0) {
+				MLIB_LOG_ERR("dynamic node '%s': instances failed: %d", reg->name,
+					     res);
+				return res;
+			}
+
+			/* Instances share the template's static nexts */
+			for (uint32_t i = first; i < worker->n_rtes; i++)
+				worker->rtes[i].n_nexts = n_nexts;
+			continue;
+		}
+
+		if (mlib_worker_find_rte_by_name(worker, reg->name) != MLIB_RTE_HANDLE_NONE) {
 			MLIB_LOG_ERR("node '%s' registered twice", reg->name);
 			return -EINVAL;
 		}
@@ -90,6 +110,7 @@ int mlib_worker_init(struct mlib_worker *worker, struct mlib_pool *pool, void *c
 		struct mlib_rte *rte = &worker->rtes[worker->n_rtes];
 
 		rte->this_node_reg = mlib_worker_create_node_handle(reg);
+		rte->name = reg->name;
 		rte->n_nexts = n_nexts;
 		worker->n_rtes++;
 	}
@@ -107,10 +128,10 @@ int mlib_worker_init(struct mlib_worker *worker, struct mlib_pool *pool, void *c
 		for (k = 0; k < rte->n_nexts; k++) {
 			const char *next_name = reg->nexts[k];
 
-			mlib_rte_handle_t next = find_rte_by_name(worker, next_name);
+			mlib_rte_handle_t next = mlib_worker_find_rte_by_name(worker, next_name);
 
 			if (next == MLIB_RTE_HANDLE_NONE) {
-				MLIB_LOG_ERR("node '%s': unknown next '%s'", reg->name, next_name);
+				MLIB_LOG_ERR("node '%s': unknown next '%s'", rte->name, next_name);
 				return -EINVAL;
 			}
 
@@ -120,7 +141,7 @@ int mlib_worker_init(struct mlib_worker *worker, struct mlib_pool *pool, void *c
 
 	MLIB_WORKER_INIT_HOOK_HANDLE(MLIB_WORKER_INIT_HOOK_POST_LINK_PASS)
 
-	if (find_rte_by_name(worker, "drop") == MLIB_RTE_HANDLE_NONE) {
+	if (mlib_worker_find_rte_by_name(worker, "drop") == MLIB_RTE_HANDLE_NONE) {
 		MLIB_LOG_ERR("no 'drop' node registered");
 		return -EINVAL;
 	}
@@ -132,7 +153,7 @@ int mlib_worker_init(struct mlib_worker *worker, struct mlib_pool *pool, void *c
 		mlib_rte_handle_t rte_handle = mlib_worker_create_rte_handle(rte);
 		if (reg->init != NULL) {
 			if (reg->init(worker, rte_handle) != 0) {
-				MLIB_LOG_ERR("%s: init of a module failed", reg->name);
+				MLIB_LOG_ERR("%s: init of a module failed", rte->name);
 				return -EINVAL;
 			}
 		}
@@ -162,6 +183,8 @@ void mlib_worker_free(struct mlib_worker *worker)
 	while (worker_pending_entries_pop(&worker->pending_entries, &e) == 0)
 		mlib_frame_free(&e.frame);
 
+	MLIB_WORKER_INIT_HOOK_HANDLE(MLIB_WORKER_DEINIT_HOOK_POST_FREE);
+
 	for (uint32_t i = 0; i < worker->n_rtes; i++) {
 		struct mlib_rte *rte = &worker->rtes[i];
 		const struct mlib_node *reg = mlib_get_node(rte->this_node_reg);
@@ -172,6 +195,10 @@ void mlib_worker_free(struct mlib_worker *worker)
 				MLIB_LOG_ERR("deinit of a module failed");
 			}
 		}
+
+		/* Instance names are allocated; static ones point at reg->name */
+		if (reg->type == MLIB_NODE_TYPE_DYNAMIC_INTERNAL)
+			free((char *)rte->name);
 	}
 
 	memset(worker, 0, sizeof(*worker));

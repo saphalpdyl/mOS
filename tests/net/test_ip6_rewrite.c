@@ -42,7 +42,7 @@ TEST(test_ip6_rewrite_counters)
 	SETUP_WORKER(PCAP);
 
 	struct mlib_rte *rewrite = find_rte_by_name(&worker, "ip6-rewrite");
-	struct mlib_rte *tx = find_rte_by_name(&worker, "interface-tx");
+	struct mlib_rte *tx = find_rte_by_name(&worker, "interface-tx@pcap0");
 	struct mlib_rte *drop = find_rte_by_name(&worker, "drop");
 	CHECK(rewrite && tx && drop);
 
@@ -105,6 +105,12 @@ TEST(test_ip6_rewrite_uses_tx_interface_mac)
 	SETUP_CONFIG(PCAP);
 	/* if1 with its own MAC; the adj leaves through if1 */
 	const mnet_ether_mac_t if1_mac = {0x02, 0x00, 0x00, 0x00, 0x00, 0x03};
+	/* if1 takes over PCAP_OUT; if0 writes somewhere unused */
+	config.interfaces[0].backend_args = "tx=" MOS_TEST_DATA_DIR "/out/pcap0_unused.pcap";
+	config.interfaces[1].name = "pcap1";
+	config.interfaces[1].type = MNET_INTERFACE_TYPE_PORT;
+	config.interfaces[1].backend = "pcap";
+	config.interfaces[1].backend_args = "tx=" PCAP_OUT;
 	config.interfaces[1].ifindex = 1;
 	config.interfaces[1].mtu = 1500;
 	memcpy(config.interfaces[1].mac, if1_mac, sizeof(if1_mac));

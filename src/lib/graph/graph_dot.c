@@ -4,13 +4,21 @@
  */
 
 /*
- * Debug only: dumps the node graph as Graphviz DOT once the edges are linked.
+ * Debug only: dumps the node graph as Graphviz DOT once every node has initialised.
  * Render with: dot -Tsvg mos_graph.dot -o mos_graph.svg
+ *
+ *   ellipse          INPUT node
+ *   red octagon      drop
+ *   dashed box       dynamic instance, grouped in a box per template
+ *   red border       unreachable: not INPUT and nothing points to it
+ *   dashed edge      added at runtime (past the node's static .nexts)
  */
 
 #ifndef NDEBUG
 
+#include <stdbool.h>
 #include <stdio.h>
+#include <string.h>
 
 #include "mos/lib/core/log.h"
 #include "mos/lib/graph/node.h"
@@ -19,6 +27,55 @@
 #ifndef MLIB_GRAPH_DOT_PATH
 #define MLIB_GRAPH_DOT_PATH "mos_graph.dot"
 #endif
+
+static uint32_t count_static_nexts(const struct mlib_node *node)
+{
+	uint32_t n = 0;
+	while (n < MLIB_NODE_MAX_NEXT && node->nexts[n])
+		n++;
+	return n;
+}
+
+/* reached[i] = some rte has an edge to rtes[i] */
+static void mark_reached(const struct mlib_worker *worker, bool *reached)
+{
+	for (uint32_t i = 0; i < worker->n_rtes; i++) {
+		const struct mlib_rte *rte = &worker->rtes[i];
+		for (uint32_t k = 0; k < rte->n_nexts; k++) {
+			ptrdiff_t idx = mlib_get_rte(rte->nexts[k]) - worker->rtes;
+			if (idx >= 0 && (uint32_t)idx < worker->n_rtes)
+				reached[idx] = true;
+		}
+	}
+}
+
+static void emit_node(FILE *f, const struct mlib_rte *rte, bool reached, const char *indent)
+{
+	const struct mlib_node *node = mlib_get_node(rte->this_node_reg);
+	const char *shape = "box";
+	const char *style = "solid";
+	const char *fill = "";
+
+	if (node->type == MLIB_NODE_TYPE_INPUT) {
+		shape = "ellipse";
+		style = "filled";
+		fill = ", fillcolor=\"#dbeafe\"";
+	} else if (strcmp(rte->name, "drop") == 0) {
+		shape = "octagon";
+		style = "filled";
+		fill = ", fillcolor=\"#fecaca\", color=\"#b91c1c\"";
+	} else if (node->type == MLIB_NODE_TYPE_DYNAMIC_INTERNAL) {
+		style = "dashed";
+	}
+
+	bool unreachable = !reached && node->type != MLIB_NODE_TYPE_INPUT;
+
+	fprintf(f, "%s\"%s\" [shape=%s, style=%s%s", indent, rte->name, shape, style, fill);
+	if (unreachable)
+		fprintf(f, ", color=\"#dc2626\", penwidth=2, label=\"%s\\n(unreachable)\"",
+			rte->name);
+	fprintf(f, "];\n");
+}
 
 static int dump_graph_dot(struct mlib_worker *worker)
 {
@@ -29,21 +86,54 @@ static int dump_graph_dot(struct mlib_worker *worker)
 		return 0;
 	}
 
-	fprintf(f, "digraph mos {\n\trankdir=LR;\n\tnode [shape=box];\n");
+	bool reached[MLIB_WORKER_MAX_RTES] = {0};
+	mark_reached(worker, reached);
 
+	fprintf(f, "digraph mos {\n\trankdir=LR;\n"
+		   "\tgraph [fontname=\"monospace\"];\n"
+		   "\tnode [shape=box, fontname=\"monospace\"];\n"
+		   "\tedge [fontname=\"monospace\"];\n");
+
+	/* Static nodes */
 	for (uint32_t i = 0; i < worker->n_rtes; i++) {
 		const struct mlib_rte *rte = &worker->rtes[i];
-		const struct mlib_node *node = mlib_get_node(rte->this_node_reg);
+		if (mlib_get_node(rte->this_node_reg)->type != MLIB_NODE_TYPE_DYNAMIC_INTERNAL)
+			emit_node(f, rte, reached[i], "\t");
+	}
 
-		if (node->type == MLIB_NODE_TYPE_INPUT)
-			fprintf(f, "\t\"%s\" [shape=ellipse];\n", node->name);
+	/* One box per template, holding all of its instances */
+	for (uint32_t i = 0; i < worker->n_rtes; i++) {
+		const struct mlib_node *tmpl = mlib_get_node(worker->rtes[i].this_node_reg);
+		if (tmpl->type != MLIB_NODE_TYPE_DYNAMIC_INTERNAL)
+			continue;
 
-		/* Label = edge index local to this node */
+		/* First instance of this template only */
+		bool seen = false;
+		for (uint32_t j = 0; j < i && !seen; j++)
+			seen = mlib_get_node(worker->rtes[j].this_node_reg) == tmpl;
+		if (seen)
+			continue;
+
+		fprintf(f,
+			"\tsubgraph cluster_%u {\n\t\tlabel=\"%s*\";\n\t\tstyle=\"rounded,dashed\";\n"
+			"\t\tcolor=\"#6b7280\";\n",
+			i, tmpl->name);
+		for (uint32_t j = i; j < worker->n_rtes; j++) {
+			if (mlib_get_node(worker->rtes[j].this_node_reg) == tmpl)
+				emit_node(f, &worker->rtes[j], reached[j], "\t\t");
+		}
+		fprintf(f, "\t}\n");
+	}
+
+	/* Edges; label = edge index local to the source node */
+	for (uint32_t i = 0; i < worker->n_rtes; i++) {
+		const struct mlib_rte *rte = &worker->rtes[i];
+		uint32_t n_static = count_static_nexts(mlib_get_node(rte->this_node_reg));
+
 		for (uint32_t k = 0; k < rte->n_nexts; k++) {
-			const struct mlib_node *next =
-				mlib_get_node(mlib_get_rte(rte->nexts[k])->this_node_reg);
-			fprintf(f, "\t\"%s\" -> \"%s\" [label=\"%u\"];\n", node->name, next->name,
-				k);
+			const struct mlib_rte *next = mlib_get_rte(rte->nexts[k]);
+			fprintf(f, "\t\"%s\" -> \"%s\" [label=\"%u\"%s];\n", rte->name,
+				next->name, k, k < n_static ? "" : ", style=dashed");
 		}
 	}
 
@@ -56,7 +146,8 @@ static int dump_graph_dot(struct mlib_worker *worker)
 MLIB_WORKER_INIT_FUNCTION(mlib_graph_dot) = {
 	.init = dump_graph_dot,
 	.name = "mlib_graph_dot",
-	.hook = MLIB_WORKER_INIT_HOOK_POST_LINK_PASS,
+	/* After node inits, so edges they add (e.g. rewrite -> interface-tx@) show up */
+	.hook = MLIB_WORKER_INIT_HOOK_POST_INIT,
 };
 
 #endif /* NDEBUG */

@@ -24,47 +24,51 @@
  * Config only; tests may edit config / lkos / adjs / routes (capacity TEST_STATIC_CAP)
  * before START_WORKER().
  */
-#define SETUP_CONFIG(pcap_data)                                                  \
-	struct mos_config config;                                                \
-	struct mlib_pool pool;                                                   \
-	struct mlib_worker worker;                                               \
-	mnet_ether_mac_t if0_mac = {0x02, 0x00, 0x00, 0x00, 0x00, 0x02};         \
-	mnet_ip6_t if0_ip6_addrs[2] = {                                          \
-		{0xfe, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xfe, 0, 0, 0x02}, \
-		{0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff}, \
-	};                                                                       \
-	mos_config_init(&config);                                                \
-	config.interfaces[0].ifindex = 0;                                        \
-	config.interfaces[0].mtu = 1500;                                         \
-	memcpy(config.interfaces[0].mac, if0_mac, MNET_MAC_ADDR_SIZE);           \
-	config.interfaces[0].ip6_addrs = if0_ip6_addrs;                          \
-	config.interfaces[0].n_ip6_addrs = 2;                                    \
-	config.n_interfaces = 1;                                                 \
-	struct mnet_fib_lko_config_static lkos[TEST_STATIC_CAP] = {              \
-		{.index = 1, .next_type = MNET_FIB_LKO_ADJ},                     \
-	};                                                                       \
-	struct mnet_fib_adj_config_static adjs[TEST_STATIC_CAP] = {              \
-		{.lko_index = 1,                                                 \
-		 .ether_type = mos_htons(0x86DD),                                \
-		 .tx_if = 0,                                                     \
-		 .is_static_da = 1,                                              \
-		 .far_da = TEST_NEIGH_MAC},                                      \
-	};                                                                       \
-	struct mnet_fib_route_config_static routes[TEST_STATIC_CAP] = {          \
-		{.ip6 = {0x20, 0x01, 0x0d, 0xb8},                                \
-		 .prefix_length = 32,                                            \
-		 .fib_index = 0,                                                 \
-		 .lko_index = 1},                                                \
-	};                                                                       \
-	config.static_lkos = lkos;                                               \
-	config.n_static_lkos = 1;                                                \
-	config.static_adjs = adjs;                                               \
-	config.n_static_adjs = 1;                                                \
-	config.static_routes = routes;                                           \
-	config.n_static_routes = 1;                                              \
-	config.pcap_rx.pcap_file_path = MOS_TEST_DATA_DIR pcap_data;             \
-	config.pcap_rx.ifindex = 0;                                              \
-	config.pcap_tx.pcap_file_path = MOS_TEST_DATA_DIR "/out" pcap_data;      \
+#define SETUP_CONFIG(pcap_data)                                                       \
+	struct mos_config config;                                                     \
+	struct mlib_pool pool;                                                        \
+	struct mlib_worker worker;                                                    \
+	mnet_ether_mac_t if0_mac = {0x02, 0x00, 0x00, 0x00, 0x00, 0x02};              \
+	mnet_ip6_t if0_ip6_addrs[2] = {                                               \
+		{0xfe, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xfe, 0, 0, 0x02},      \
+		{0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff},      \
+	};                                                                            \
+	mos_config_init(&config);                                                     \
+	config.interfaces[0].name = "pcap0";                                          \
+	config.interfaces[0].type = MNET_INTERFACE_TYPE_PORT;                         \
+	config.interfaces[0].backend = "pcap";                                        \
+	config.interfaces[0].backend_args = "tx=" MOS_TEST_DATA_DIR "/out" pcap_data; \
+	config.interfaces[0].ifindex = 0;                                             \
+	config.interfaces[0].mtu = 1500;                                              \
+	memcpy(config.interfaces[0].mac, if0_mac, MNET_MAC_ADDR_SIZE);                \
+	config.interfaces[0].ip6_addrs = if0_ip6_addrs;                               \
+	config.interfaces[0].n_ip6_addrs = 2;                                         \
+	config.n_interfaces = 1;                                                      \
+	struct mnet_fib_lko_config_static lkos[TEST_STATIC_CAP] = {                   \
+		{.index = 1, .next_type = MNET_FIB_LKO_ADJ},                          \
+	};                                                                            \
+	struct mnet_fib_adj_config_static adjs[TEST_STATIC_CAP] = {                   \
+		{.lko_index = 1,                                                      \
+		 .ether_type = mos_htons(0x86DD),                                     \
+		 .tx_if = 0,                                                          \
+		 .is_static_da = 1,                                                   \
+		 .far_da = TEST_NEIGH_MAC},                                           \
+	};                                                                            \
+	struct mnet_fib_route_config_static routes[TEST_STATIC_CAP] = {               \
+		{.ip6 = {0x20, 0x01, 0x0d, 0xb8},                                     \
+		 .prefix_length = 32,                                                 \
+		 .fib_index = 0,                                                      \
+		 .lko_index = 1},                                                     \
+	};                                                                            \
+	config.static_lkos = lkos;                                                    \
+	config.n_static_lkos = 1;                                                     \
+	config.static_adjs = adjs;                                                    \
+	config.n_static_adjs = 1;                                                     \
+	config.static_routes = routes;                                                \
+	config.n_static_routes = 1;                                                   \
+	config.pcap_rx.pcap_file_path = MOS_TEST_DATA_DIR pcap_data;                  \
+	config.pcap_rx.ifindex = 0;                                                   \
+	config.pcap_tx.pcap_file_path = MOS_TEST_DATA_DIR "/out" pcap_data;           \
 	config.pcap_tx.ifindex = 0
 
 /* Sets worker_res to mlib_worker_init's result */
@@ -72,9 +76,9 @@
 	mlib_pool_init(&pool, MLIB_POOL_N); \
 	int worker_res = mlib_worker_init(&worker, &pool, &config)
 
-#define SETUP_WORKER(pcap_data)    \
-	SETUP_CONFIG(pcap_data);   \
-	START_WORKER();            \
+#define SETUP_WORKER(pcap_data)  \
+	SETUP_CONFIG(pcap_data); \
+	START_WORKER();          \
 	(void)worker_res
 
 #define CLEANUP_WORKER()           \

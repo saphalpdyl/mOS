@@ -13,22 +13,22 @@
 #include "test_pcap_common.h"
 
 /* ipv6_basic.pcap: 4 IPv6 frames to 2001:db8::2, ethernet dst = if0 */
-#define PCAP     "/ipv6_basic.pcap"
+#define PCAP	 "/ipv6_basic.pcap"
 #define PCAP_OUT MOS_TEST_DATA_DIR "/out" PCAP
-#define N_PKTS   4
+#define N_PKTS	 4
 
 static const mnet_ether_mac_t other_neigh = {0x02, 0x00, 0x00, 0x00, 0x00, 0xaa};
 
 /* Second lko/adj pair (lko 2 -> adj 2, far_da = other_neigh) */
-#define ADD_SECOND_ADJ()                                                     \
-	do {                                                                 \
-		lkos[1] = (struct mnet_fib_lko_config_static){                \
-			.index = 2, .next_type = MNET_FIB_LKO_ADJ};           \
-		adjs[1] = adjs[0];                                            \
-		adjs[1].lko_index = 2;                                        \
-		memcpy(adjs[1].far_da, other_neigh, sizeof(other_neigh));     \
-		config.n_static_lkos = 2;                                     \
-		config.n_static_adjs = 2;                                     \
+#define ADD_SECOND_ADJ()                                                                      \
+	do {                                                                                  \
+		lkos[1] = (struct mnet_fib_lko_config_static){.index = 2,                     \
+							      .next_type = MNET_FIB_LKO_ADJ}; \
+		adjs[1] = adjs[0];                                                            \
+		adjs[1].lko_index = 2;                                                        \
+		memcpy(adjs[1].far_da, other_neigh, sizeof(other_neigh));                     \
+		config.n_static_lkos = 2;                                                     \
+		config.n_static_adjs = 2;                                                     \
 	} while (0)
 
 TEST(test_ip6_lookup_hit_goes_to_rewrite)

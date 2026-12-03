@@ -26,6 +26,8 @@ struct mio_pcap_tx_config {
 };
 
 struct mlib_interface_config {
+	const char *name;
+	uint8_t type; /* MNET_INTERFACE_TYPE_* */
 	uint32_t ifindex;
 	uint32_t mtu;
 
@@ -34,6 +36,10 @@ struct mlib_interface_config {
 	mnet_ip6_t *ip6_addrs;
 	uint8_t *prefixes;
 	uint32_t n_ip6_addrs;
+
+	/* TYPE_PORT only */
+	const char *backend;
+	const char *backend_args;
 };
 
 struct mnet_fib_lko_config_static {

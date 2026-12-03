@@ -19,7 +19,7 @@ TEST(test_ethernet_input_drops_ip4_pkts)
 	struct mlib_rte *drop_rte = find_rte_by_name(&worker, "drop");
 	CHECK(drop_rte != NULL);
 
-	struct mlib_rte *tx_rte = find_rte_by_name(&worker, "interface-tx");
+	struct mlib_rte *tx_rte = find_rte_by_name(&worker, "interface-tx@pcap0");
 	CHECK(tx_rte != NULL);
 
 	mlib_worker_run_once(&worker);
@@ -48,7 +48,7 @@ TEST(test_ethernet_input_drops_packets_meant_for_others)
 	struct mlib_rte *drop_rte = find_rte_by_name(&worker, "drop");
 	CHECK(drop_rte != NULL);
 
-	struct mlib_rte *tx_rte = find_rte_by_name(&worker, "interface-tx");
+	struct mlib_rte *tx_rte = find_rte_by_name(&worker, "interface-tx@pcap0");
 	CHECK(tx_rte != NULL);
 
 	mlib_worker_run_once(&worker);
@@ -73,7 +73,7 @@ TEST(test_ethernet_input_l2_cast_mix)
 	struct mlib_rte *drop_rte = find_rte_by_name(&worker, "drop");
 	CHECK(drop_rte != NULL);
 
-	struct mlib_rte *tx_rte = find_rte_by_name(&worker, "interface-tx");
+	struct mlib_rte *tx_rte = find_rte_by_name(&worker, "interface-tx@pcap0");
 	CHECK(tx_rte != NULL);
 
 	mlib_worker_run_once(&worker);

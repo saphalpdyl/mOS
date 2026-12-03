@@ -14,19 +14,20 @@
 #include "mos/lib/graph/worker.h"
 #include "mos/net/fib/adj.h"
 #include "mos/net/interface.h"
+#include "mos/net/interface_tx.h"
 #include "mos/net/ip6/ip6_hdr.h"
 #include "mos/net/mnet.h"
 #include "mos/net/scratch/scratch.h"
 
 enum {
 	NODE_NEXT_DROP,
-	NODE_NEXT_INTERFACE_TX,
 	NODE_NEXT_ICMP,
 };
 
 struct ip6_rewrite_node_data {
 	struct mnet_fib_adj_pool *adj_pool;
 	struct mnet_interface_pool *interface_pool;
+	struct tx_edge_map edge_map;
 };
 
 static __mos_always_inline struct ip6_rewrite_node_data *get_node_data(void *data)
@@ -84,27 +85,39 @@ static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this
 		struct mnet_ethernet_header *hdr_ptr =
 			mlib_buffer_prepend_bytes(buf, MNET_ETHER_HDR_SIZE);
 		memcpy(hdr_ptr, &adj->rewrite, MNET_ETHER_HDR_SIZE);
-		nexts[i] = NODE_NEXT_INTERFACE_TX;
+		nexts[i] = tx_edge_map_get(&get_node_data(rte->data)->edge_map, adj->tx_if);
 	}
 
 	return mlib_worker_node_send_to_nexts(worker, this_node_rte_handle, frame->bufs, nexts,
 					      frame->count);
 }
 
-int init(struct mlib_worker *worker, mlib_rte_handle_t this_node_rte_handle)
+static int init(struct mlib_worker *worker, mlib_rte_handle_t this_node_rte_handle)
 {
 	struct ip6_rewrite_node_data *data = malloc(sizeof(struct ip6_rewrite_node_data));
+	if (!data) {
+		return -ENOMEM;
+	}
+
 	data->adj_pool = worker->modules[MNET_WM_ADJ_TABLE];
 	data->interface_pool = worker->modules[MNET_WM_IFACE_TABLE];
 
 	if (!data->adj_pool) {
 		MLIB_LOG_ERR("adj_pool is null during init");
+		free(data->interface_pool);
 		return -EINVAL;
 	}
 
 	if (!data->interface_pool) {
-
+		free(data->adj_pool);
 		MLIB_LOG_ERR("interface_pool is null during init");
+		return -EINVAL;
+	}
+
+	if (mnet_if_tx_edges_init(worker, this_node_rte_handle, &data->edge_map, NODE_NEXT_DROP) !=
+	    0) {
+		free(data->interface_pool);
+		free(data->adj_pool);
 		return -EINVAL;
 	}
 
@@ -114,7 +127,7 @@ int init(struct mlib_worker *worker, mlib_rte_handle_t this_node_rte_handle)
 	return 0;
 }
 
-int deinit(struct mlib_worker *worker, mlib_rte_handle_t this_node_rte_handle)
+static int deinit(struct mlib_worker *worker, mlib_rte_handle_t this_node_rte_handle)
 {
 	(void)worker;
 	struct mlib_rte *rte = mlib_get_rte(this_node_rte_handle);
@@ -131,7 +144,6 @@ MLIB_NODE_REGISTER(ip6_rewrite) = {
 	.nexts =
 		{
 			[NODE_NEXT_DROP] = "drop",
-			[NODE_NEXT_INTERFACE_TX] = "interface-tx",
 		},
 	.type = MLIB_NODE_TYPE_INTERNAL,
 };

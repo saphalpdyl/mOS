@@ -6,7 +6,9 @@
 #include "mos/net/mnet.h"
 
 #include <errno.h>
+#include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include "mos/common.h"
 #include "mos/config.h"
@@ -20,6 +22,13 @@
 #include "mos/net/interface.h"
 #include "mos/net/scratch/scratch.h"
 
+extern const struct mnet_interface_backend
+	__start_mnet_interface_backends[] // NOLINT(bugprone-reserved-identifier)
+	__attribute__((weak));
+extern const struct mnet_interface_backend
+	__stop_mnet_interface_backends[] // NOLINT(bugprone-reserved-identifier)
+	__attribute__((weak));
+
 /*
  * Static config indexes are pool indexes: the pools are fresh, so the i-th alloc
  * returns _IDX_FIRST + i. lko/adj indexes start at 1 (0 is invalid); interface
@@ -29,6 +38,32 @@
 static __mos_always_inline int idx_in_range(uint32_t idx, uint32_t first, uint32_t n)
 {
 	return idx >= first && idx - first < n;
+}
+
+static const struct mnet_interface_backend *find_backend(const char *name)
+{
+	if (!name)
+		return NULL;
+
+	for (const struct mnet_interface_backend *b = __start_mnet_interface_backends;
+	     b < __stop_mnet_interface_backends; b++) {
+		if (strncmp(name, b->name, sizeof(b->name)) == 0)
+			return b;
+	}
+
+	return NULL;
+}
+
+/* Closes every opened port; safe on a partly filled pool */
+static void close_ports(struct mnet_interface_pool *pool)
+{
+	for (uint32_t idx = 0; idx < pool->n_total - pool->n_free; idx++) {
+		struct mnet_interface *iface = mnet_interface_pool_get(pool, idx);
+		if (iface->backend && iface->port) {
+			iface->backend->port_close(iface->port);
+			iface->port = NULL;
+		}
+	}
 }
 
 static int copy_interfaces(struct mnet_interface_pool *pool, const struct mos_config *config)
@@ -54,6 +89,28 @@ static int copy_interfaces(struct mnet_interface_pool *pool, const struct mos_co
 		iface->ip6_addrs = c->ip6_addrs;
 		iface->prefixes = c->prefixes;
 		iface->n_ip6_addrs = c->n_ip6_addrs;
+
+		if (c->name)
+			snprintf(iface->name, sizeof(iface->name), "%s", c->name);
+		iface->type = c->type;
+
+		if (iface->type != MNET_INTERFACE_TYPE_PORT)
+			continue;
+
+		iface->backend = find_backend(c->backend);
+		if (!iface->backend) {
+			MLIB_LOG_ERR("interface %u: unknown backend '%s'", c->ifindex,
+				     c->backend ? c->backend : "(null)");
+			return -ENOENT;
+		}
+
+		int res = iface->backend->port_open(iface, c->backend_args, &iface->port);
+		if (res != 0) {
+			MLIB_LOG_ERR("interface %u: %s port_open failed: %d", c->ifindex,
+				     iface->backend->name, res);
+			iface->port = NULL;
+			return res;
+		}
 	}
 
 	return 0;
@@ -177,6 +234,7 @@ static void free_tables(struct mnet_fib_lko_pool *lko_pool, struct mnet_fib_adj_
 		free(adj_pool);
 	}
 	if (iface_pool) {
+		close_ports(iface_pool);
 		mnet_interface_pool_destroy(iface_pool);
 		free(iface_pool);
 	}
@@ -234,6 +292,17 @@ fail:
 	return res;
 }
 
+static int deinit(struct mlib_worker *worker)
+{
+	struct mnet_fib_lko_pool *lko_pool = worker->modules[MNET_WM_LKO_TABLE];
+	struct mnet_fib_adj_pool *adj_pool = worker->modules[MNET_WM_ADJ_TABLE];
+	struct mnet_fib_lpm_hash_table *route_table = worker->modules[MNET_WM_ROUTE_TABLE];
+	struct mnet_interface_pool *iface_pool = worker->modules[MNET_WM_IFACE_TABLE];
+
+	free_tables(lko_pool, adj_pool, iface_pool, route_table);
+	return 0;
+}
+
 static int set_pool_scratch(struct mlib_worker *worker)
 {
 	if (!worker->pool) {
@@ -260,5 +329,11 @@ MLIB_WORKER_INIT_FUNCTION(mnet_scratch_template_set) = {
 MLIB_WORKER_INIT_FUNCTION(mnet) = {
 	.init = init,
 	.name = "mnet_init",
-	.hook = MLIB_WORKER_INIT_HOOK_POST_LINK_PASS,
+	.hook = MLIB_WORKER_INIT_HOOK_PRE_PASS,
+};
+
+MLIB_WORKER_INIT_FUNCTION(mnet_deinit) = {
+	.init = deinit,
+	.name = "mnet_deinit",
+	.hook = MLIB_WORKER_DEINIT_HOOK_POST_FREE,
 };

@@ -17,6 +17,7 @@
 #define MLIB_WORKER_INIT_HOOK_POST_PASS	     0x1 /* After pass 1, before pass 2*/
 #define MLIB_WORKER_INIT_HOOK_POST_LINK_PASS 0x2
 #define MLIB_WORKER_INIT_HOOK_POST_INIT	     0x3 /* After all nodes have ran init */
+#define MLIB_WORKER_DEINIT_HOOK_POST_FREE    0x4
 
 struct mlib_pending_entry {
 	mlib_frame_handle_t frame;
@@ -36,6 +37,33 @@ struct mlib_worker {
 	 * nh-tables, adj-tables etc. */
 	void *modules[MLIB_WORKER_MAX_MODULES];
 };
+
+/* For example, tx_if to some index representing INTERFACE-TX
+ * assumes that the keys are bounded and reasonably dense
+ */
+#define MLIB_EDGE_MAP_DECLARE(name, n_keys)                                                        \
+	struct name {                                                                              \
+		uint16_t edge[n_keys];                                                             \
+	};                                                                                         \
+	static __mos_always_inline __attribute__((__used__)) uint16_t name##_get(struct name *map, \
+										 uint32_t key)     \
+	{                                                                                          \
+		return map->edge[key];                                                             \
+	}                                                                                          \
+	static __mos_always_inline __attribute__((__used__)) int name##_init(                      \
+		struct name *map, uint16_t default_value)                                          \
+	{                                                                                          \
+		for (size_t i = 0; i < n_keys; i++) {                                              \
+			map->edge[i] = default_value;                                              \
+		}                                                                                  \
+		return 0;                                                                          \
+	}                                                                                          \
+	static __mos_always_inline __attribute__((__used__)) int name##_set(                       \
+		struct name *map, uint32_t idx, uint16_t value)                                    \
+	{                                                                                          \
+		map->edge[idx] = value;                                                            \
+		return 0;                                                                          \
+	}
 
 struct __attribute__((aligned(32))) mlib_worker_init_function {
 	int (*init)(struct mlib_worker *);
@@ -60,6 +88,7 @@ struct __attribute__((aligned(32))) mlib_worker_init_function {
 		}                                                                               \
 	}
 
+mlib_rte_handle_t mlib_worker_find_rte_by_name(struct mlib_worker *worker, const char *name);
 int mlib_worker_init(struct mlib_worker *worker, struct mlib_pool *pool, void *config);
 int mlib_worker_node_send(struct mlib_worker *worker, mlib_rte_handle_t rte, uint32_t next_index,
 			  uint32_t buf_idx);

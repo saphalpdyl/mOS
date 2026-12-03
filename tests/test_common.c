@@ -12,9 +12,7 @@ int failures;
 struct mlib_rte *find_rte_by_name(struct mlib_worker *worker, const char *name)
 {
 	for (uint32_t i = 0; i < worker->n_rtes; i++) {
-		const struct mlib_node *reg = mlib_get_node(worker->rtes[i].this_node_reg);
-
-		if (strcmp(reg->name, name) == 0)
+		if (strcmp(worker->rtes[i].name, name) == 0)
 			return &worker->rtes[i];
 	}
 

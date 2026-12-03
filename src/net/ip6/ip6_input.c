@@ -18,7 +18,6 @@
 
 enum {
 	NODE_NEXT_DROP,
-	NODE_NEXT_INTERFACE_TX,
 	NODE_NEXT_IP6_LOOKUP,
 	NODE_NEXT_ICMP_WRITE,
 };
@@ -72,7 +71,6 @@ MLIB_NODE_REGISTER(ip6_input) = {
 	.nexts =
 		{
 			[NODE_NEXT_DROP] = "drop",
-			[NODE_NEXT_INTERFACE_TX] = "interface-tx",
 			[NODE_NEXT_IP6_LOOKUP] = "ip6-lookup",
 		},
 };
