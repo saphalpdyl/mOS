@@ -37,8 +37,13 @@ int mio_pcap_parse_header(FILE *fptr, struct mio_pcap_header *header)
 		return -EINVAL;
 	}
 
-	uint8_t *header_dump = malloc(sizeof(uint32_t) * 6);
-	fread(header_dump, sizeof(uint32_t), 6, fptr);
+	uint8_t *header_dump = malloc(sizeof(uint32_t) * 5);
+	if (!header_dump)
+		return -ENOMEM;
+	if (fread(header_dump, sizeof(uint32_t), 5, fptr) != 5) {
+		free(header_dump);
+		return -EIO;
+	}
 
 	memcpy(&header->major_version, header_dump, sizeof(uint16_t));
 	memcpy(&header->minor_version, header_dump + 2, sizeof(uint16_t));

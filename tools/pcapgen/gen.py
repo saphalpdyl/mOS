@@ -139,6 +139,20 @@ def gen_ipv6_hlim_mix():
     write("ipv6_hlim_mix.pcap", packets)
 
 
+# Ethernet + IPv6 + UDP headers, no FCS
+IPV6_UDP_HDRS = 14 + 40 + 8
+BENCH_FRAME_SIZES = (64, 1200, 1500)
+
+
+def gen_bench():
+    """Fixed-size frames for bench_fwd; size is the frame without FCS."""
+    (DATA_DIR / "bench").mkdir(exist_ok=True)
+    for size in BENCH_FRAME_SIZES:
+        packets = [ipv6_udp(bytes([i]) * (size - IPV6_UDP_HDRS)) for i in range(4)]
+        assert all(len(pkt) == size for pkt in packets)
+        write(f"bench/ipv6_{size}.pcap", packets)
+
+
 def main():
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     gen_empty()
@@ -150,6 +164,7 @@ def main():
     gen_ip4_mac_mix()
     gen_ip6_l2_cast_mix()
     gen_ipv6_hlim_mix()
+    gen_bench()
 
 
 if __name__ == "__main__":

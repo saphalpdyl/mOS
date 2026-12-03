@@ -7,6 +7,14 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 enable_testing()
 
+# Sanitizers on by default, off for Release (benchmarks). Override with -DMOS_SANITIZE=ON/OFF.
+if (CMAKE_BUILD_TYPE STREQUAL "Release")
+    set(MOS_SANITIZE_DEFAULT OFF)
+else ()
+    set(MOS_SANITIZE_DEFAULT ON)
+endif ()
+option(MOS_SANITIZE "Build with ASan/UBSan" ${MOS_SANITIZE_DEFAULT})
+
 #[[Main library that defines the processing logic]]
 add_library(mlib OBJECT
         include/mos/lib/core/buffer.h
@@ -27,8 +35,15 @@ add_library(mlib OBJECT
         include/mos/lib/core/pool.h
 )
 target_include_directories(mlib PUBLIC include)
-target_compile_options(mlib PUBLIC -Wall -Wextra -Wshadow -Werror -msse4.2 -fsanitize=address,undefined -g)
-target_link_options(mlib PUBLIC -fsanitize=address,undefined)
+# -g stays on in Release so perf can resolve symbols
+target_compile_options(mlib PUBLIC -Wall -Wextra -Wshadow -Werror -msse4.2 -g)
+if (MOS_SANITIZE)
+    target_compile_options(mlib PUBLIC -fsanitize=address,undefined)
+    target_link_options(mlib PUBLIC -fsanitize=address,undefined)
+endif ()
+if (CMAKE_BUILD_TYPE STREQUAL "Release")
+    target_compile_options(mlib PUBLIC -march=native)
+endif ()
 # Debug-only graph dump (src/lib/graph/graph_dot.c)
 target_compile_definitions(mlib PRIVATE MLIB_GRAPH_DOT_PATH="${CMAKE_SOURCE_DIR}/tests/data/out/mos_graph.dot")
 
@@ -119,7 +134,18 @@ add_executable(net_tests
         tests/net/test_lpm.c
         tests/net/test_ip6_lookup.c
         tests/net/test_ip6_rewrite.c
+        tests/nodes/null_tx.c
 )
 target_link_libraries(net_tests PRIVATE mtest_common mtest_pcap_common mlib mnet mio_host)
 target_compile_definitions(net_tests PRIVATE MOS_TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/tests/data")
 add_test(NAME net_tests COMMAND net_tests)
+
+#[[Forwarding benchmark; built in Release.]]
+add_executable(bench_fwd
+        bench/bench_fwd.c
+        bench/pcap_replay_rx.c
+        src/io/host/pcap.c
+        tests/nodes/null_tx.c
+)
+target_link_libraries(bench_fwd PRIVATE mlib mnet)
+target_compile_definitions(bench_fwd PRIVATE BENCH_DEFAULT_PCAP="${CMAKE_SOURCE_DIR}/tests/data/ipv6_basic.pcap")

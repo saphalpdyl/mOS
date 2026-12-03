@@ -28,3 +28,12 @@ graph:
 	@test -f $(GRAPH_DOT) || { echo "$(GRAPH_DOT) missing: run a debug build's tests first"; exit 1; }
 	@mkdir -p out
 	dot -Tsvg $(GRAPH_DOT) -o out/mos_graph.svg
+
+.PHONY: benchmark
+benchmark:
+	cmake --build cmake-build-release --target bench_fwd
+	@old=$$(cat /proc/sys/kernel/perf_event_paranoid); \
+	sudo sysctl -q kernel.perf_event_paranoid=1 || exit 1; \
+	trap 'sudo sysctl -q kernel.perf_event_paranoid=$$old; echo "perf_event_paranoid restored to $$old"' EXIT; \
+	trap 'exit 130' INT TERM; \
+	bash scripts/benchmark.sh

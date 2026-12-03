@@ -1,0 +1,41 @@
+/* SPDX-License-Identifier: BSD-3-Clause */
+/*
+ * Copyright (c) 2026 saphalpdyl.
+ */
+
+#include "mos/lib/core/buffer_pool.h"
+#include "mos/lib/core/log.h"
+#include "mos/net/interface.h"
+
+static int pcap_port_open(struct mnet_interface *iface, const char *args, void **port)
+{
+	(void)iface;
+	(void)args;
+	(void)port;
+
+	return 0;
+}
+
+static int pcap_port_close(void *port)
+{
+	(void)port;
+
+	return 0;
+}
+
+static uint32_t tx(void *port, struct mlib_pool *pool, const uint32_t *bufs, uint32_t n)
+{
+	(void)port;
+
+	/* Takes everything; a free failure is a double free, not a refusal */
+	if (__mos_unlikely(mlib_pool_free_batch(pool, bufs, n) != 0))
+		MLIB_LOG_ERR("null tx: failed to free some buffers");
+	return n;
+}
+
+MNET_REGISTER_INTERFACE_BACKEND(null_tx) = {
+	.name = "null",
+	.port_open = pcap_port_open,
+	.port_close = pcap_port_close,
+	.tx = tx,
+};

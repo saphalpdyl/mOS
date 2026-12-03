@@ -56,13 +56,15 @@ TEST(test_buffer_prepend)
 	CHECK(buf.data_off == (MLIB_BUF_HEADROOM_SIZE - TEST_BUFFER_PREPEND_N));
 	CHECK(buf.data_len == TEST_BUFFER_PREPEND_N + TEST_BUFFER_PKT_SIZE);
 
-#ifndef NDEBUG
 	int mem_expected[TEST_BUFFER_PREPEND_N + 3] = {0xA5, 0xA5, 0xA5, 0xA5, 0xA5, 3, 3, 3};
+#ifndef NDEBUG
+	int first = 0;
 #else
-	int mem_expected[TEST_BUFFER_PREPEND_N + 3] = {0, 0, 0, 0, 0, 3, 3, 3};
+	/* Release doesn't poison; prepended bytes are whatever was there */
+	int first = TEST_BUFFER_PREPEND_N;
 #endif
 	uint8_t matched = 1;
-	for (int i = 0; i < TEST_BUFFER_PREPEND_N + 3; ++i) {
+	for (int i = first; i < TEST_BUFFER_PREPEND_N + 3; ++i) {
 		if (buf.data[buf.data_off + i] != mem_expected[i]) {
 			matched = 0;
 			break;
