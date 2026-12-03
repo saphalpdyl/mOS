@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 4.4)
-project(mos C)
+project(mos C ASM)
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_EXTENSIONS ON)
@@ -141,11 +141,15 @@ target_compile_definitions(net_tests PRIVATE MOS_TEST_DATA_DIR="${CMAKE_SOURCE_D
 add_test(NAME net_tests COMMAND net_tests)
 
 #[[Forwarding benchmark; built in Release.]]
+set(BENCH_PCAP ${CMAKE_SOURCE_DIR}/tests/data/bench/ipv6_64.pcap)
 add_executable(bench_fwd
         bench/bench_fwd.c
         bench/pcap_replay_rx.c
+        bench/pcap_embed.S
         src/io/host/pcap.c
         tests/nodes/null_tx.c
 )
 target_link_libraries(bench_fwd PRIVATE mlib mnet)
-target_compile_definitions(bench_fwd PRIVATE BENCH_DEFAULT_PCAP="${CMAKE_SOURCE_DIR}/tests/data/ipv6_basic.pcap")
+target_compile_definitions(bench_fwd PRIVATE BENCH_EMBED_PCAP="${BENCH_PCAP}")
+set_source_files_properties(bench/pcap_embed.S PROPERTIES OBJECT_DEPENDS ${BENCH_PCAP})
+

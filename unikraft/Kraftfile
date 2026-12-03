@@ -1,0 +1,7 @@
+spec: v0.6
+name: mos
+unikraft: stable
+libraries:
+  musl: stable
+targets:
+  - qemu/x86_64

@@ -20,6 +20,8 @@
 #include "mos/lib/graph/node.h"
 #include "mos/lib/graph/worker.h"
 
+extern const uint8_t bench_pcap_start[], bench_pcap_end[];
+
 enum { NODE_NEXT_DROP, NODE_NEXT_ETHERNET_INPUT };
 
 struct replay_pkt {
@@ -129,12 +131,19 @@ out:
 static int init(struct mlib_worker *worker, mlib_rte_handle_t self)
 {
 	const struct mos_config *config = worker->config;
-	if (!config || !config->pcap_rx.pcap_file_path)
+	if (!config)
 		return -EINVAL;
 
-	FILE *f = fopen(config->pcap_rx.pcap_file_path, "r");
+	/* No path: replay the pcap embedded by pcap_embed.S */
+	const char *src = config->pcap_rx.pcap_file_path ? config->pcap_rx.pcap_file_path
+							 : "embedded pcap";
+	FILE *f = config->pcap_rx.pcap_file_path
+			  ? fopen(config->pcap_rx.pcap_file_path, "r")
+			  : fmemopen((void *)bench_pcap_start,
+				     (size_t)(bench_pcap_end - bench_pcap_start), "r");
+
 	if (!f) {
-		MLIB_LOG_ERR("can't open %s", config->pcap_rx.pcap_file_path);
+		MLIB_LOG_ERR("can't open %s", src);
 		return -EIO;
 	}
 
@@ -154,7 +163,7 @@ static int init(struct mlib_worker *worker, mlib_rte_handle_t self)
 	if (res == 0 && d->n_pkts == 0)
 		res = -ENODATA;
 	if (res != 0) {
-		MLIB_LOG_ERR("failed to load %s: %d", config->pcap_rx.pcap_file_path, res);
+		MLIB_LOG_ERR("failed to load %s: %d", src, res);
 		free_data(d);
 		return res;
 	}

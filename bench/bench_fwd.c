@@ -5,10 +5,16 @@
 
 /*
  * Forwarding benchmark: pcap-replay-rx -> ... -> interface-tx@null0 (null backend).
- * Usage: bench_fwd [pcap] [seconds]
+ * Usage: bench_fwd [pcap|-] [seconds] [delay]
+ *   pcap   path, or - (or nothing) for the one embedded at build time
+ *   delay  seconds to spin before starting, e.g. to pin a VM's vCPU thread first
  * Use a Release build and pin it: taskset -c 2 ./bench_fwd
+ *
+ * Also times every run_once (one full frame through the graph) with the TSC and
+ * prints its latency percentiles: the tail (p99.9, max) shows the OS interrupting us.
  */
 
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -20,11 +26,57 @@
 #include "mos/net/endian.h"
 #include "mos/net/fib/lko.h"
 
-#ifndef BENCH_DEFAULT_PCAP
-#define BENCH_DEFAULT_PCAP "ipv6_basic.pcap"
-#endif
-
 #define BATCH 1024 /* run_once calls between clock reads */
+#define MAX_SAMPLES (1u << 22) /* ~25 s of frames at ~40 Mpps */
+#define SPIKE_FACTOR 10	       /* a frame this many times p50 counts as a spike */
+
+/* Builtins, not <x86intrin.h>: Unikraft builds with -nostdinc */
+static inline uint64_t tsc(void)
+{
+	__builtin_ia32_lfence(); /* don't let earlier work drift past the read */
+	return __builtin_ia32_rdtsc();
+}
+
+static int cmp_u32(const void *a, const void *b)
+{
+	uint32_t x = *(const uint32_t *)a, y = *(const uint32_t *)b;
+	return (x > y) - (x < y);
+}
+
+/* Value at percentile q (0..100) of sorted v */
+static uint32_t pct(const uint32_t *v, uint32_t n, double q)
+{
+	uint32_t i = (uint32_t)(q / 100.0 * (double)(n - 1) + 0.5);
+	return v[i];
+}
+
+static void print_latency(uint32_t *cyc, uint32_t n, double ns_per_cycle, uint32_t frame_pkts)
+{
+	if (n == 0)
+		return;
+
+	qsort(cyc, n, sizeof(*cyc), cmp_u32);
+
+	static const double qs[] = {0, 50, 90, 99, 99.9, 99.99, 100};
+	static const char *names[] = {"min", "p50", "p90", "p99", "p99.9", "p99.99", "max"};
+	uint32_t n_q = sizeof(qs) / sizeof(qs[0]);
+
+	printf("\nper-frame latency (%u samples, %u pkts/frame, TSC %.2f GHz)\n", n, frame_pkts,
+	       1.0 / ns_per_cycle);
+	for (uint32_t i = 0; i < n_q; i++)
+		printf("%10s", names[i]);
+	printf("\n");
+	for (uint32_t i = 0; i < n_q; i++)
+		printf("%8.0fns", (double)pct(cyc, n, qs[i]) * ns_per_cycle);
+	printf("\n");
+
+	uint32_t p50 = pct(cyc, n, 50);
+	uint32_t spikes = 0;
+	for (uint32_t i = 0; i < n; i++)
+		spikes += cyc[i] > (uint64_t)p50 * SPIKE_FACTOR;
+	printf("spikes (> %dx p50): %u (%.4f%%), worst %.1fx p50\n", SPIKE_FACTOR, spikes,
+	       100.0 * spikes / n, (double)cyc[n - 1] / p50);
+}
 
 static double now_s(void)
 {
@@ -35,8 +87,10 @@ static double now_s(void)
 
 int main(int argc, char **argv)
 {
-	const char *pcap = argc > 1 ? argv[1] : BENCH_DEFAULT_PCAP;
+	/* NULL = embedded */
+	const char *pcap = argc > 1 && strcmp(argv[1], "-") != 0 ? argv[1] : NULL;
 	double seconds = argc > 2 ? atof(argv[2]) : 5.0;
+	double delay = argc > 3 ? atof(argv[3]) : 0.0;
 
 #ifndef NDEBUG
 	fprintf(stderr, "warning: debug build; numbers are meaningless. Use Release.\n");
@@ -85,6 +139,14 @@ int main(int argc, char **argv)
 		return 1;
 	}
 
+	/* Busy wait, not sleep: no scheduler needed in the unikernel */
+	if (delay > 0) {
+		printf("waiting %.1f s before starting\n", delay);
+		fflush(stdout);
+		for (double t = now_s(); now_s() - t < delay;)
+			;
+	}
+
 	/* Warm caches and the branch predictor */
 	for (int i = 0; i < BATCH; i++)
 		mlib_worker_run_once(&worker);
@@ -95,14 +157,30 @@ int main(int argc, char **argv)
 		start_calls[i] = worker.rtes[i].counter_calls;
 	}
 
+	uint32_t *lat = malloc(MAX_SAMPLES * sizeof(*lat));
+	if (!lat) {
+		fprintf(stderr, "no memory for latency samples\n");
+		return 1;
+	}
+	uint32_t n_lat = 0;
+
 	double t0 = now_s(), t1;
+	uint64_t c0 = tsc();
 	do {
-		for (int i = 0; i < BATCH; i++)
+		for (int i = 0; i < BATCH; i++) {
+			uint64_t a = tsc();
 			mlib_worker_run_once(&worker);
+			uint64_t d = tsc() - a;
+			if (n_lat < MAX_SAMPLES)
+				lat[n_lat++] = d > UINT32_MAX ? UINT32_MAX : (uint32_t)d;
+		}
 		t1 = now_s();
 	} while (t1 - t0 < seconds);
+	uint64_t c1 = tsc();
 
 	double elapsed = t1 - t0;
+	/* TSC rate measured against the wall clock over the same run */
+	double ns_per_cycle = elapsed * 1e9 / (double)(c1 - c0);
 	uint64_t rx = 0;
 	printf("%-22s %14s %12s %10s\n", "node", "packets", "calls", "pkts/call");
 	for (uint32_t i = 0; i < worker.n_rtes; i++) {
@@ -115,9 +193,13 @@ int main(int argc, char **argv)
 		       (unsigned long long)c, c ? (double)p / (double)c : 0.0);
 	}
 
-	printf("\n%s: %.2f s, %llu packets\n", pcap, elapsed, (unsigned long long)rx);
+	printf("\n%s: %.2f s, %llu packets\n", pcap ? pcap : "embedded pcap", elapsed,
+	       (unsigned long long)rx);
 	printf("%.2f Mpps, %.1f ns/packet\n", (double)rx / elapsed / 1e6,
 	       elapsed * 1e9 / (double)rx);
+
+	print_latency(lat, n_lat, ns_per_cycle, MLIB_FRAME_MAX_SIZE);
+	free(lat);
 
 	mlib_worker_free(&worker);
 	mlib_pool_destroy(&pool);

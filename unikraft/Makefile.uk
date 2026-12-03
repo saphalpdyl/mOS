@@ -1,0 +1,32 @@
+$(eval $(call addlib,appmos))
+
+# mOS sources live one level up, shraed with the CMake host build
+MOS_ROOT := $(APPMOS_BASE)/..
+
+CINCLUDES-y += -I$(MOS_ROOT)/include
+
+# APPMOS_SRCS-y += $(APPMOS_BASE)/main.c
+
+# unikraft only provides posix_memalign
+APPMOS_SRCS-y += $(APPMOS_BASE)/aligned_alloc.c
+
+# mlib; graph_dot.c is a host debug aid (writes a file)
+APPMOS_SRCS-y += $(wildcard $(MOS_ROOT)/src/lib/core/*.c)
+APPMOS_SRCS-y += $(filter-out %/graph_dot.c,$(wildcard $(MOS_ROOT)/src/lib/graph/*.c))
+
+# mnet: all portable, includes subdirectories
+APPMOS_SRCS-y += $(shell find $(MOS_ROOT)/src/net -name '*.c')
+# fib hash uses CRC32 instructions
+APPMOS_CFLAGS-y += -msse4.2
+APPMOS_CFLAGS-y += -DNDEBUG
+APPMOS_CFLAGS-y += -O3
+APPMOS_CFLAGS-y += -march=native
+
+BENCH_PCAP := $(MOS_ROOT)/tests/data/bench/ipv6_64.pcap
+APPMOS_SRCS-y += $(MOS_ROOT)/bench/bench_fwd.c
+APPMOS_SRCS-y += $(MOS_ROOT)/bench/pcap_replay_rx.c
+APPMOS_SRCS-y += $(MOS_ROOT)/bench/pcap_embed.S
+APPMOS_SRCS-y += $(MOS_ROOT)/src/io/host/pcap.c
+APPMOS_SRCS-y += $(MOS_ROOT)/tests/nodes/null_tx.c
+APPMOS_CFLAGS-y += -DBENCH_EMBED_PCAP='"$(BENCH_PCAP)"'
+APPMOS_ASFLAGS-y += -DBENCH_EMBED_PCAP='"$(BENCH_PCAP)"'
