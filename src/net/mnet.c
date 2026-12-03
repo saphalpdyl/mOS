@@ -19,6 +19,7 @@
 #include "mos/net/fib/hash.h"
 #include "mos/net/fib/lko.h"
 #include "mos/net/fib/lpm.h"
+#include "mos/net/fib/seg6.h"
 #include "mos/net/interface.h"
 #include "mos/net/scratch/scratch.h"
 
@@ -191,6 +192,31 @@ static int copy_adjs(struct mnet_fib_adj_pool *pool, struct mnet_fib_lko_pool *l
 	return 0;
 }
 
+static int copy_seg6_routes(struct mnet_fib_seg6_pool *pool, struct mos_config *config)
+{
+	for (uint32_t i = 0; i < config->n_static_seg6_routes; i++) {
+		const struct mnet_fib_seg6_config_static *c = &config->static_seg6_routes[i];
+		if (!idx_in_range(c->adj_index, mnet_fib_adj_pool_IDX_FIRST,
+				  config->n_static_adjs)) {
+			MLIB_LOG_ERR("static route %u: adj_index %u out of range", i, c->adj_index);
+			return -EINVAL;
+		}
+
+		// TODO: VRF INDEX checking in the future
+
+		int idx = mnet_fib_seg6_pool_alloc(pool);
+		if (idx < 0)
+			return idx;
+
+		struct mnet_fib_seg6_entry *s_entry = mnet_fib_seg6_pool_get(pool, idx);
+		s_entry->behavior = c->behavior;
+		s_entry->adj_idx = c->adj_index;
+		s_entry->vrf_idx = c->vrf_index;
+	}
+
+	return 0;
+}
+
 static int copy_routes(struct mnet_fib_lpm_hash_table *table, const struct mos_config *config)
 {
 	for (uint32_t i = 0; i < config->n_static_routes; i++) {
@@ -223,7 +249,8 @@ static int copy_routes(struct mnet_fib_lpm_hash_table *table, const struct mos_c
 
 static void free_tables(struct mnet_fib_lko_pool *lko_pool, struct mnet_fib_adj_pool *adj_pool,
 			struct mnet_interface_pool *iface_pool,
-			struct mnet_fib_lpm_hash_table *hash_table)
+			struct mnet_fib_lpm_hash_table *hash_table,
+			struct mnet_fib_seg6_pool *seg6_pool)
 {
 	if (lko_pool) {
 		mnet_fib_lko_pool_destroy(lko_pool);
@@ -242,6 +269,11 @@ static void free_tables(struct mnet_fib_lko_pool *lko_pool, struct mnet_fib_adj_
 		mnet_fib_lpm_hash_table_free(hash_table);
 		free(hash_table);
 	}
+
+	if (seg6_pool) {
+		mnet_fib_seg6_pool_destroy(seg6_pool);
+		free(seg6_pool);
+	}
 }
 
 static int init(struct mlib_worker *worker)
@@ -255,12 +287,13 @@ static int init(struct mlib_worker *worker)
 	struct mnet_fib_lko_pool *lko_pool = calloc(1, sizeof(*lko_pool));
 	struct mnet_fib_adj_pool *adj_pool = calloc(1, sizeof(*adj_pool));
 	struct mnet_interface_pool *iface_pool = calloc(1, sizeof(*iface_pool));
+	struct mnet_fib_seg6_pool *seg6_pool = calloc(1, sizeof(*seg6_pool));
 	/* 64B-aligned struct; sizeof is already a multiple of 64 */
 	struct mnet_fib_lpm_hash_table *hash_table =
 		aligned_alloc(MLIB_CACHE_LINE_SIZE, sizeof(*hash_table));
 
 	int res = -ENOMEM;
-	if (!lko_pool || !adj_pool || !iface_pool || !hash_table) {
+	if (!lko_pool || !adj_pool || !iface_pool || !hash_table || !seg6_pool) {
 		/* destroy() on a zeroed pool is a no-op; the table needs zeroing first */
 		if (hash_table)
 			memset(hash_table, 0, sizeof(*hash_table));
@@ -270,25 +303,28 @@ static int init(struct mlib_worker *worker)
 	if ((res = mnet_fib_lpm_hash_table_init(hash_table)) != 0 ||
 	    (res = mnet_fib_lko_pool_init(lko_pool, MNET_FIB_LKO_MAX_N)) != 0 ||
 	    (res = mnet_fib_adj_pool_init(adj_pool, MNET_FIB_ADJ_MAX_N)) != 0 ||
-	    (res = mnet_interface_pool_init(iface_pool, MNET_MAX_INTERFACES)) != 0)
+	    (res = mnet_interface_pool_init(iface_pool, MNET_MAX_INTERFACES)) != 0 ||
+	    (res = mnet_fib_seg6_pool_init(seg6_pool, MNET_FIB_SEG6_MAX_N)))
 		goto fail;
 
 	if ((res = copy_interfaces(iface_pool, config)) != 0 ||
 	    (res = copy_lkos(lko_pool, config)) != 0 ||
 	    (res = copy_adjs(adj_pool, lko_pool, iface_pool, config)) != 0 ||
-	    (res = copy_routes(hash_table, config)) != 0)
+	    (res = copy_routes(hash_table, config)) != 0 ||
+	    (res = copy_seg6_routes(seg6_pool, config)) != 0)
 		goto fail;
 
 	worker->modules[MNET_WM_LKO_TABLE] = lko_pool;
 	worker->modules[MNET_WM_ADJ_TABLE] = adj_pool;
 	worker->modules[MNET_WM_ROUTE_TABLE] = hash_table;
 	worker->modules[MNET_WM_IFACE_TABLE] = iface_pool;
+	worker->modules[MNET_WM_SEG6_TABLE] = seg6_pool;
 
 	return 0;
 
 fail:
 	MLIB_LOG_ERR("failed to init mnet");
-	free_tables(lko_pool, adj_pool, iface_pool, hash_table);
+	free_tables(lko_pool, adj_pool, iface_pool, hash_table, seg6_pool);
 	return res;
 }
 
@@ -298,8 +334,9 @@ static int deinit(struct mlib_worker *worker)
 	struct mnet_fib_adj_pool *adj_pool = worker->modules[MNET_WM_ADJ_TABLE];
 	struct mnet_fib_lpm_hash_table *route_table = worker->modules[MNET_WM_ROUTE_TABLE];
 	struct mnet_interface_pool *iface_pool = worker->modules[MNET_WM_IFACE_TABLE];
+	struct mnet_fib_seg6_pool *seg6_pool = worker->modules[MNET_WM_SEG6_TABLE];
 
-	free_tables(lko_pool, adj_pool, iface_pool, route_table);
+	free_tables(lko_pool, adj_pool, iface_pool, route_table, seg6_pool);
 	return 0;
 }
 
@@ -314,7 +351,6 @@ static int set_pool_scratch(struct mlib_worker *worker)
 	 * initing a buffer*/
 	struct mnet_scratch *scr = malloc(MLIB_BUF_SCRATCH_SIZE);
 	scr->adj_idx = mnet_fib_adj_pool_IDX_INVALID;
-	scr->lko_idx = mnet_fib_lko_pool_IDX_INVALID;
 	worker->pool->scratch_tmpl = scr;
 
 	return 0;

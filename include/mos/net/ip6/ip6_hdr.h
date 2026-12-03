@@ -91,12 +91,41 @@ struct mnet_ip6_hdr_ext_routing {
 };
 
 /* Extension headers */
+/*
+	  0                   1                   2                   3
+	0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1
+	+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+	| Next Header   |  Hdr Ext Len  | Routing Type  | Segments Left |
+	+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+	|  Last Entry   |     Flags     |              Tag              |
+	+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+	|                                                               |
+	|            Segment List[0] (128-bit IPv6 address)             |
+	|                                                               |
+	|                                                               |
+	+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+	|                                                               |
+	|                                                               |
+				...
+	|                                                               |
+	|                                                               |
+	+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+	|                                                               |
+	|            Segment List[n] (128-bit IPv6 address)             |
+	|                                                               |
+	|                                                               |
+	+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+	//                                                             //
+	//         Optional Type Length Value objects (variable)       //
+	//                                                             //
+	+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+*/
 struct __attribute__((packed)) mnet_ip6_hdr_ext_srh {
 	struct mnet_ip6_hdr_ext_routing routing_hdr;
 	uint8_t last_entry;
 	uint8_t flags;
 	uint16_t tag;
-	mnet_ip6_t *sids; /* variable length */
+	mnet_ip6_t sids[]; /* variable length */
 };
 
 #endif // MOS_IP6_HDR_H

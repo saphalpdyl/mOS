@@ -75,6 +75,9 @@ add_library(mnet OBJECT
         src/net/ip6/ip6_hdr.c
         src/net/interface_tx.c
         src/net/interface_rx.c
+        include/mos/net/fib/seg6.h
+        src/net/fib/seg6.c
+        src/net/srv6/seg6_local.c
 )
 target_link_libraries(mnet PUBLIC mlib)
 
@@ -131,6 +134,7 @@ add_executable(net_tests
         tests/net/test_ip6.c
         tests/net/test_lpm.c
         tests/net/test_ip6_lookup.c
+        tests/net/test_srv6_end_x.c
         tests/net/test_ip6_rewrite.c
         tests/nodes/null_tx.c
 )

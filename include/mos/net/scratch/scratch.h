@@ -31,8 +31,8 @@ _Static_assert(((MNET_L3_TYPE_LINK_LOCAL | MNET_L3_TYPE_UNICAST) & MNET_L3_TYPE_
 struct __attribute__((packed)) mnet_scratch {
 	uint8_t l2_flag; /* MNET_L2_TYPE_* */
 	uint8_t l3_flag; /* MNET_L3_TYPE_* */
-	uint32_t lko_idx;
 	uint32_t adj_idx;
+	uint32_t seg6_idx;
 	struct mnet_ip6_ext_hdr_scratch ip6_ext_hdrs;
 };
 

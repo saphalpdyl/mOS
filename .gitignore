@@ -39,3 +39,6 @@ tests/data/out/*.dot
 # --- Python ---
 .venv/
 __pycache__/
+
+# -- temps ---
+.temps/**

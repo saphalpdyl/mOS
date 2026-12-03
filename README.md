@@ -18,6 +18,8 @@ Done/In-progress:
 
 - Graph processing and foundational nodes (ethernet-input, ip6-lookup, ip6-rewrite, drop, interface-tx, interface-rx,
   icmp-create)
+- Unikraft build
+- `End.X` and IPv6 forwarding supported.
 
 Not yet:
 
@@ -25,7 +27,6 @@ Not yet:
 - Extensive SRv6 support: `End`, `End.X`, `End.DT6`, `End.DX2/6` with **USD**, **PSP**, **USP**, and **NEXT-C-SID** with
   `H.Encaps` & `H.Encaps.Red`
 - Neighbor Discovery (NS/NA)
-- Unikraft build
 - .... others as I figure it out
 
 ## Graph

@@ -29,4 +29,5 @@ jobs:
         run: cmake --build build -j
 
       - name: Test
-        run: ctest --test-dir build --output-on-failure
+        # -V: print each suite's result table, not just "Passed"
+        run: ctest --test-dir build -V

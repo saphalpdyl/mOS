@@ -20,6 +20,7 @@
 enum {
 	NODE_NEXT_DROP,
 	NODE_NEXT_IP6_REWRITE,
+	NODE_NEXT_SEG6_LOCAL,
 	NODE_NEXT_ICMP,
 };
 
@@ -77,7 +78,11 @@ static __mos_always_inline int mnet_fib_lookup(struct mnet_fib_lpm_hash_table *r
 		case MNET_FIB_LKO_DROP:
 		case MNET_FIB_LKO_GLEAN:
 		case MNET_FIB_LKO_LB:
-		case MNET_FIB_LKO_SID:
+		case MNET_FIB_LKO_LOCALSID:
+			scratch->seg6_idx = lko->index;
+			nexts[i] = NODE_NEXT_SEG6_LOCAL;
+			return 0;
+		case MNET_FIB_LKO_SR_POLICY:
 		default:
 			MLIB_LOG_DEBUG("err: got unsupported lko object: %d", lko->next_type);
 			nexts[i] = NODE_NEXT_DROP;
@@ -146,12 +151,16 @@ static int deinit(struct mlib_worker *worker, mlib_rte_handle_t this_node_rte_ha
 	return 0;
 }
 
-MLIB_NODE_REGISTER(ip6_lookup) = {.name = "ip6-lookup",
-				  .type = MLIB_NODE_TYPE_INTERNAL,
-				  .init = init,
-				  .deinit = deinit,
-				  .process_frame = process_frame,
-				  .nexts = {
-					  [NODE_NEXT_DROP] = "drop",
-					  [NODE_NEXT_IP6_REWRITE] = "ip6-rewrite",
-				  }};
+MLIB_NODE_REGISTER(ip6_lookup) = {
+	.name = "ip6-lookup",
+	.type = MLIB_NODE_TYPE_INTERNAL,
+	.init = init,
+	.deinit = deinit,
+	.process_frame = process_frame,
+	.nexts =
+		{
+			[NODE_NEXT_DROP] = "drop",
+			[NODE_NEXT_IP6_REWRITE] = "ip6-rewrite",
+			[NODE_NEXT_SEG6_LOCAL] = "seg6-local",
+		},
+};

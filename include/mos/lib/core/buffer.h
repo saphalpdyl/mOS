@@ -67,6 +67,12 @@ static __mos_always_inline void *mlib_buffer_get_data(const struct mlib_buffer *
 	return (void *)&buf->data[buf->data_off];
 }
 
+static __mos_always_inline void *mlib_buffer_get_data_with_offset(const struct mlib_buffer *buf,
+								  uint32_t off)
+{
+	return (void *)&buf->data[buf->data_off + off];
+}
+
 /*
  * Returns pointer to scratch; casted to scratch struct by mnet
  */

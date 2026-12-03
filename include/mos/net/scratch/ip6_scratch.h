@@ -7,6 +7,8 @@
 #define MOS_IP6_SCRATCH_H
 #include <stdint.h>
 
+#include "mos/common.h"
+
 /* https://en.wikipedia.org/wiki/List_of_IP_protocol_numbers */
 #define MNET_IP_PROTO_TCP     6
 #define MNET_IP_PROTO_UDP     17

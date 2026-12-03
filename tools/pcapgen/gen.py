@@ -1,6 +1,6 @@
 from pathlib import Path
 from scapy.layers.inet import IP, UDP
-from scapy.layers.inet6 import IPv6
+from scapy.layers.inet6 import IPv6, IPv6ExtHdrSegmentRouting
 from scapy.layers.l2 import Ether, ARP
 from scapy.packet import Raw
 from scapy.utils import wrpcap
@@ -148,6 +148,77 @@ def gen_ipv6_port1():
     write("ipv6_port1.pcap", packets)
 
 
+# SRv6 End.X (RFC 8986 4.2). ENDX_SID is local on mOS and cross-connects to a neighbor on
+# pcap1. The next segment has no route, so End.X must not look it up.
+ENDX_SID = "fc00:1::1"
+SRV6_NEXT = "fc00:2::1"
+SRV6_ROUTED_NEXT = "2001:db8::9"
+ENDX_NEIGH_MAC = "02:00:00:00:00:bb"
+
+
+def srv6(dst, segments, segleft, hlim=64, **srh):
+    """segments are in header order: segments[0] is the last segment."""
+    pkt = (
+        Ether(src=SRC_MAC, dst=DST_MAC)
+        / IPv6(src=SRC_IP, dst=dst, hlim=hlim)
+        / IPv6ExtHdrSegmentRouting(addresses=segments, segleft=segleft, **srh)
+        / UDP(sport=1234, dport=5678)
+        / Raw(b"\x5a" * 16)
+    )
+    pkt.time = FIXED_TIME
+    return pkt
+
+
+def endx_out(pkt):
+    """Expected after End.X: SL-1, DA = Segment List[SL], hlim-1, out pcap1 to the neighbor."""
+    out = Ether(bytes(pkt))  # parsed back, so lengths and checksums stay as sent
+    srh = out[IPv6ExtHdrSegmentRouting]
+    srh.segleft -= 1
+    out[IPv6].dst = srh.addresses[srh.segleft]
+    out[IPv6].hlim -= HOP_LIMIT_DECREMENT
+    out[Ether].src = PORT1_MAC
+    out[Ether].dst = ENDX_NEIGH_MAC
+    out.time = FIXED_TIME
+    return out
+
+
+def transit_out(pkt):
+    """Expected for SRv6 transit (DA not a local SID): plain IPv6 forwarding, SRH untouched."""
+    out = Ether(bytes(pkt))
+    out[Ether].src = DST_MAC
+    out[Ether].dst = SRC_MAC
+    out[IPv6].hlim -= HOP_LIMIT_DECREMENT
+    out.time = FIXED_TIME
+    return out
+
+
+def gen_srv6_endx():
+    seglist = [DST_IP, SRV6_NEXT, ENDX_SID]
+    packets = [srv6(ENDX_SID, seglist, 2) for _ in range(4)]
+    write("srv6_endx.pcap", packets)
+    write("control/srv6_endx.pcap", [endx_out(p) for p in packets])
+
+    routed = [srv6(ENDX_SID, [DST_IP, SRV6_ROUTED_NEXT, ENDX_SID], 2) for _ in range(4)]
+    write("srv6_endx_routed_next.pcap", routed)
+    write("control/srv6_endx_routed_next.pcap", [endx_out(p) for p in routed])
+
+    # Each must be discarded
+    write("srv6_endx_sl0.pcap", [srv6(ENDX_SID, [ENDX_SID, SRV6_NEXT], 0)])
+    write("srv6_endx_bad_sl.pcap", [srv6(ENDX_SID, seglist, 4)])  # SL > Last Entry + 1
+    write("srv6_endx_bad_le.pcap", [srv6(ENDX_SID, seglist, 2, lastentry=5)])  # LE > max_LE
+    write("srv6_endx_hlim1.pcap", [srv6(ENDX_SID, seglist, 2, hlim=1)])
+    no_srh = Ether(src=SRC_MAC, dst=DST_MAC) / IPv6(src=SRC_IP, dst=ENDX_SID) / UDP() / Raw(b"\x5a" * 16)
+    no_srh.time = FIXED_TIME
+    write("srv6_endx_no_srh.pcap", [no_srh])
+
+
+def gen_srv6_transit():
+    # DA is not a local SID: 2001:db8::5 is covered by the default 2001:db8::/32 route
+    packets = [srv6("2001:db8::5", [DST_IP, "2001:db8::5"], 1) for _ in range(4)]
+    write("srv6_transit.pcap", packets)
+    write("control/srv6_transit.pcap", [transit_out(p) for p in packets])
+
+
 # Ethernet + IPv6 + UDP headers, no FCS
 IPV6_UDP_HDRS = 14 + 40 + 8
 BENCH_FRAME_SIZES = (64, 1200, 1500)
@@ -174,6 +245,8 @@ def main():
     gen_ip6_l2_cast_mix()
     gen_ipv6_hlim_mix()
     gen_ipv6_port1()
+    gen_srv6_endx()
+    gen_srv6_transit()
     gen_bench()
 
 

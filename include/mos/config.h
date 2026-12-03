@@ -55,6 +55,15 @@ struct mnet_fib_adj_config_static {
 	mnet_ether_mac_t far_da;
 };
 
+struct mnet_fib_seg6_config_static {
+	uint32_t adj_index;
+	uint32_t vrf_index;
+
+	uint8_t behavior;
+
+	uint32_t index;
+};
+
 struct mnet_fib_route_config_static {
 	mnet_ip6_t ip6;
 	uint8_t prefix_length;
@@ -82,17 +91,8 @@ struct mos_config {
 	struct mnet_fib_route_config_static *static_routes;
 	uint32_t n_static_routes;
 
-	/* Internal; usually resolved configuration, do not configure manually */
-	struct {
-		struct mnet_fib_lko *lkos;
-		uint32_t n_lkos;
-
-		struct mnet_fib_adj *adjs;
-		uint32_t n_adjs;
-
-		struct mnet_fib_lpm_hash_value *ip6_routes;
-		uint32_t n_ip6_routes;
-	} _mpriv__resolved;
+	struct mnet_fib_seg6_config_static *static_seg6_routes;
+	uint32_t n_static_seg6_routes;
 };
 
 static __mos_always_inline int mos_config_init(struct mos_config *cfg)
