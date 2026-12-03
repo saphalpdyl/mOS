@@ -21,6 +21,7 @@ enum {
 	NODE_NEXT_DROP,
 	NODE_NEXT_IP6_REWRITE,
 	NODE_NEXT_SEG6_LOCAL,
+	NODE_NEXT_SEG6_LOCAL_DECAP,
 	NODE_NEXT_ICMP,
 };
 
@@ -38,8 +39,8 @@ static __mos_always_inline int mnet_fib_lookup(struct mnet_fib_lpm_hash_table *r
 {
 	for (int j = 0; j < route_table->active_prefix->n_active_prefixes; j++) {
 
-		uint64_t meta =
-			mnet_fib_lpm_gen_meta(0, route_table->active_prefix->active_prefixes[j]);
+		uint64_t meta = mnet_fib_lpm_gen_meta(
+			scratch->fib_idx, route_table->active_prefix->active_prefixes[j]);
 
 		uint64_t hi, lo;
 		mnet_ip6_mask(&hi, &lo, ip6_hdr->da,
@@ -81,6 +82,10 @@ static __mos_always_inline int mnet_fib_lookup(struct mnet_fib_lpm_hash_table *r
 		case MNET_FIB_LKO_LOCALSID:
 			scratch->seg6_idx = lko->index;
 			nexts[i] = NODE_NEXT_SEG6_LOCAL;
+			return 0;
+		case MNET_FIB_LKO_LOCALSID_DECAP:
+			scratch->seg6_idx = lko->index;
+			nexts[i] = NODE_NEXT_SEG6_LOCAL_DECAP;
 			return 0;
 		case MNET_FIB_LKO_SR_POLICY:
 		default:
@@ -162,5 +167,6 @@ MLIB_NODE_REGISTER(ip6_lookup) = {
 			[NODE_NEXT_DROP] = "drop",
 			[NODE_NEXT_IP6_REWRITE] = "ip6-rewrite",
 			[NODE_NEXT_SEG6_LOCAL] = "seg6-local",
+			[NODE_NEXT_SEG6_LOCAL_DECAP] = "seg6-local-decap",
 		},
 };

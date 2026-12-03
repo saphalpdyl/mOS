@@ -258,6 +258,50 @@ def gen_srv6_end():
     write("srv6_end_no_srh.pcap", [no_srh])
 
 
+# SRv6 End.DT6 (RFC 8986 4.6): decapsulate, then look up the inner DA in the SID's table.
+# On mOS table 1 routes 2001:db8:1::/48 out pcap1; 2001:db8::2 is only in table 0.
+DT6_SID = "fc00:1::3"
+DT6_INNER_DST = "2001:db8:1::2"
+
+
+def dt6(inner_dst=DT6_INNER_DST, segments=(DT6_SID,), segleft=0, srh=True, inner_hlim=64):
+    inner = IPv6(src=SRC_IP, dst=inner_dst, hlim=inner_hlim) / UDP(sport=1234, dport=5678) / Raw(b"\x5a" * 16)
+    pkt = Ether(src=SRC_MAC, dst=DST_MAC) / IPv6(src=SRC_IP, dst=DT6_SID)
+    if srh:
+        pkt /= IPv6ExtHdrSegmentRouting(addresses=list(segments), segleft=segleft)
+    pkt /= inner
+    pkt.time = FIXED_TIME
+    return pkt
+
+
+def dt6_out(pkt):
+    """Expected after End.DT6: outer IPv6 + SRH gone, inner hlim-1, out pcap1 to the neighbor."""
+    inner = Ether(bytes(pkt))[IPv6].payload
+    while not isinstance(inner, IPv6):
+        inner = inner.payload
+    out = Ether(src=PORT1_MAC, dst=ENDX_NEIGH_MAC) / IPv6(bytes(inner))
+    out[IPv6].hlim -= HOP_LIMIT_DECREMENT
+    out.time = FIXED_TIME
+    return out
+
+
+def gen_srv6_end_dt6():
+    packets = [dt6() for _ in range(4)]
+    write("srv6_dt6.pcap", packets)
+    write("control/srv6_dt6.pcap", [dt6_out(p) for p in packets])
+
+    # No SRH at all, next header 41 straight after the outer header
+    no_srh = [dt6(srh=False) for _ in range(4)]
+    write("srv6_dt6_no_srh.pcap", no_srh)
+    write("control/srv6_dt6_no_srh.pcap", [dt6_out(p) for p in no_srh])
+
+    # Each must be discarded
+    write("srv6_dt6_main_table_only.pcap", [dt6(inner_dst=DST_IP)])  # routed in table 0 only
+    write("srv6_dt6_sl1.pcap", [dt6(segments=(DT6_SID, SRV6_NEXT), segleft=1)])
+    write("srv6_dt6_not_ip6.pcap", [srv6(DT6_SID, [DT6_SID], 0)])  # UDP inside, not IPv6
+    write("srv6_dt6_inner_hlim1.pcap", [dt6(inner_hlim=1)])
+
+
 def gen_srv6_transit():
     # DA is not a local SID: 2001:db8::5 is covered by the default 2001:db8::/32 route
     packets = [srv6("2001:db8::5", [DST_IP, "2001:db8::5"], 1) for _ in range(4)]
@@ -268,6 +312,7 @@ def gen_srv6_transit():
 # Ethernet + IPv6 + UDP headers, no FCS
 IPV6_UDP_HDRS = 14 + 40 + 8
 BENCH_FRAME_SIZES = (64, 1200, 1500)
+BENCH_SRV6_FRAME_SIZES = (160, 1200, 1500)
 
 
 def gen_bench():
@@ -277,6 +322,25 @@ def gen_bench():
         packets = [ipv6_udp(bytes([i]) * (size - IPV6_UDP_HDRS)) for i in range(4)]
         assert all(len(pkt) == size for pkt in packets)
         write(f"bench/ipv6_{size}.pcap", packets)
+
+    # SRv6, one pcap per behavior; bench_fwd installs all three SIDs.
+    # Smallest is 160: End/End.X headers alone are 134 B.
+    bench_srv6 = {
+        "end": lambda: srv6(END_SID, [DST_IP, SRV6_NEXT, END_SID], 2),
+        "endx": lambda: srv6(ENDX_SID, [DST_IP, SRV6_NEXT, ENDX_SID], 2),
+        "dt6": lambda: dt6(),
+    }
+    for size in BENCH_SRV6_FRAME_SIZES:
+        for name, build in bench_srv6.items():
+            packets = [pad_to(build(), size, i) for i in range(4)]
+            write(f"bench/srv6_{name}_{size}.pcap", packets)
+
+
+def pad_to(pkt, size, fill):
+    """Grow the Raw payload of a freshly built packet so the frame is exactly size bytes."""
+    pkt[Raw].load += bytes([fill]) * (size - len(pkt))
+    assert len(pkt) == size, (len(pkt), size)
+    return pkt
 
 
 def main():
@@ -293,6 +357,7 @@ def main():
     gen_ipv6_port1()
     gen_srv6_endx()
     gen_srv6_end()
+    gen_srv6_end_dt6()
     gen_srv6_transit()
     gen_bench()
 

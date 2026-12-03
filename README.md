@@ -39,43 +39,26 @@ What the current node graph looks like.
 
 Benchmark runs will be updated here. Currently, the Mpps per core (both 64B and 1500B packets) is unrealistically high
 because of the lack of cache miss. I'll build a more robust test harness capable of sending complicated packets with
-numerous FIB routes, enough to make cache miss an issue.
+numerous FIB routes, enough to make cache miss an issue. *Benchmarking code is AI-assissted and extensively verified.*
 
-```shell
-node                          packets        calls  pkts/call
-drop                                0            0        0.0
-ethernet-input              158072832       617472      256.0
-ip6-input                   158072832       617472      256.0
-ip6-lookup                  158072832       617472      256.0
-ip6-rewrite                 158072832       617472      256.0
-interface-tx@null0          158072832       617472      256.0
-pcap-replay-rx              158072832       617472      256.0
+**AMD Ryzen 9 7950X 16-Core Processor**, pinned to CPU 2, 3 s per run, commit `71bc5a4`, 2026-12-03
 
-tests/data/bench/ipv6_64.pcap: 3.00 s, 158072832 packets
-52.68 Mpps, 19.0 ns/packet
-node                          packets        calls  pkts/call
-drop                                0            0        0.0
-ethernet-input              101974016       398336      256.0
-ip6-input                   101974016       398336      256.0
-ip6-lookup                  101974016       398336      256.0
-ip6-rewrite                 101974016       398336      256.0
-interface-tx@null0          101974016       398336      256.0
-pcap-replay-rx              101974016       398336      256.0
+| Traffic | Frame (B) | Mpps | ns/pkt | Gbit/s | p50 (µs) | p99 (µs) | p99.99 (µs) | max (µs) | Drops |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| IPv6 forward | 64 | 30.58 | 32.7 | 15.7 | 8.2 | 11.1 | 22.3 | 44.1 | 0 |
+| IPv6 forward | 1200 | 23.70 | 42.2 | 227.5 | 10.7 | 13.9 | 26.1 | 49.2 | 0 |
+| IPv6 forward | 1500 | 22.18 | 45.1 | 266.2 | 11.5 | 14.4 | 26.5 | 67.8 | 0 |
+| SRv6 End.X | 160 | 39.10 | 25.6 | 50.0 | 6.5 | 8.5 | 21.1 | 49.4 | 0 |
+| SRv6 End.X | 1200 | 28.64 | 34.9 | 274.9 | 8.8 | 12.2 | 24.0 | 44.8 | 0 |
+| SRv6 End.X | 1500 | 26.16 | 38.2 | 313.9 | 9.7 | 12.3 | 25.4 | 42.9 | 0 |
+| SRv6 End | 160 | 24.46 | 40.9 | 31.3 | 10.4 | 13.2 | 25.4 | 48.2 | 0 |
+| SRv6 End | 1200 | 19.41 | 51.5 | 186.3 | 13.1 | 16.6 | 33.3 | 63.2 | 0 |
+| SRv6 End | 1500 | 18.41 | 54.3 | 220.9 | 13.8 | 17.0 | 29.2 | 52.1 | 0 |
+| SRv6 End.DT6 | 160 | 27.88 | 35.9 | 35.7 | 9.1 | 11.6 | 23.4 | 48.1 | 0 |
+| SRv6 End.DT6 | 1200 | 21.38 | 46.8 | 205.2 | 11.8 | 18.3 | 39.4 | 65.4 | 0 |
+| SRv6 End.DT6 | 1500 | 20.57 | 48.6 | 246.8 | 12.3 | 16.1 | 33.6 | 51.4 | 0 |
 
-tests/data/bench/ipv6_1200.pcap: 3.00 s, 101974016 packets
-33.96 Mpps, 29.4 ns/packet
-node                          packets        calls  pkts/call
-drop                                0            0        0.0
-ethernet-input               90439680       353280      256.0
-ip6-input                    90439680       353280      256.0
-ip6-lookup                   90439680       353280      256.0
-ip6-rewrite                  90439680       353280      256.0
-interface-tx@null0           90439680       353280      256.0
-pcap-replay-rx               90439680       353280      256.0
-
-tests/data/bench/ipv6_1500.pcap: 3.01 s, 90439680 packets
-30.07 Mpps, 33.3 ns/packet
-```
+Null backend, no NIC: Gbit/s is Mpps × frame size, not wire rate. Latency is per 256-packet frame (one `run_once`).
 
 ---
 <p align="left">

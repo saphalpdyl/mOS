@@ -28,7 +28,7 @@ int mnet_ip6_walk_hdr(const uint8_t *const buffer, uint32_t buffer_max_offset,
 			struct mnet_ip6_ovr_ext_hdr_common *hdr_com =
 				(struct mnet_ip6_ovr_ext_hdr_common *)(buffer + off);
 			next_hdr = hdr_com->next_hdr;
-			ext_len = hdr_com->hdr_ext_len + 1;
+			ext_len = (hdr_com->hdr_ext_len + 1) * 8;
 		}
 
 		off += ext_len;
@@ -46,7 +46,8 @@ int mnet_ip6_walk_hdr(const uint8_t *const buffer, uint32_t buffer_max_offset,
 		case MNET_IP_PROTO_ETHER:
 		case MNET_IP_PROTO_ESP:
 		case MNET_IP_PROTO_IP6:
-			scratch->ext_upper_proto = next_hdr;
+			scratch->upper_proto = next_hdr;
+			scratch->ext_upper_proto = off;
 			return 0;
 		case MNET_IP_PROTO_ROUTING:
 			scratch->ext_srh = off;

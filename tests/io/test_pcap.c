@@ -31,7 +31,7 @@ static const struct mnet_interface_backend *pcap_backend(void)
 static uint32_t copy_pcap(const char *args, struct mlib_pool *pool)
 {
 	const struct mnet_interface_backend *b = pcap_backend();
-	void *port;
+	void *port = NULL;
 	if (!b || b->port_open(NULL, args, &port) != 0)
 		return UINT32_MAX;
 
@@ -68,7 +68,7 @@ TEST(test_pcap_rx_bursts)
 	mlib_pool_init(&pool, MLIB_POOL_N);
 
 	const struct mnet_interface_backend *b = pcap_backend();
-	void *port;
+	void *port = NULL;
 	CHECK(b && b->port_open(NULL, "rx=" IN("ipv6_300.pcap"), &port) == 0);
 
 	uint32_t bufs[MLIB_FRAME_MAX_SIZE];

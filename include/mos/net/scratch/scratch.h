@@ -33,6 +33,7 @@ struct __attribute__((packed)) mnet_scratch {
 	uint8_t l3_flag; /* MNET_L3_TYPE_* */
 	uint32_t adj_idx;
 	uint32_t seg6_idx;
+	uint32_t fib_idx;
 	struct mnet_ip6_ext_hdr_scratch ip6_ext_hdrs;
 };
 

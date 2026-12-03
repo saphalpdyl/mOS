@@ -78,6 +78,7 @@ add_library(mnet OBJECT
         include/mos/net/fib/seg6.h
         src/net/fib/seg6.c
         src/net/srv6/seg6_local.c
+        src/net/srv6/seg6_decap.c
 )
 target_link_libraries(mnet PUBLIC mlib)
 
@@ -136,6 +137,7 @@ add_executable(net_tests
         tests/net/test_ip6_lookup.c
         tests/net/test_srv6_end_x.c
         tests/net/test_srv6_end.c
+        tests/net/test_srv6_end_dt6.c
         tests/net/test_ip6_rewrite.c
         tests/nodes/null_tx.c
 )

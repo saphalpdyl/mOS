@@ -34,6 +34,6 @@ benchmark:
 	cmake --build cmake-build-release --target bench_fwd
 	@old=$$(cat /proc/sys/kernel/perf_event_paranoid); \
 	sudo sysctl -q kernel.perf_event_paranoid=1 || exit 1; \
-	trap 'sudo sysctl -q kernel.perf_event_paranoid=$$old; echo "perf_event_paranoid restored to $$old"' EXIT; \
+	trap 'sudo sysctl -q kernel.perf_event_paranoid=$$old; echo "perf_event_paranoid restored to $$old" >&2' EXIT; \
 	trap 'exit 130' INT TERM; \
 	bash scripts/benchmark.sh

@@ -26,7 +26,7 @@
 
 struct mnet_interface;
 
-struct __attribute__((aligned(16))) mnet_interface_backend {
+struct __attribute__((aligned(64))) mnet_interface_backend {
 	char name[16];
 	/* Returns how many of bufs it took; it owns (and frees) those */
 	uint32_t (*tx)(void *port, struct mlib_pool *pool, const uint32_t *bufs, uint32_t n);

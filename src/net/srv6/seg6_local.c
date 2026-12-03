@@ -1,3 +1,8 @@
+/* SPDX-License-Identifier: BSD-3-Clause */
+/*
+ * Copyright (c) 2026 saphalpdyl.
+ */
+
 #include "mos/common.h"
 #include "mos/lib/core/buffer_pool.h"
 #include "mos/lib/core/log.h"
@@ -64,9 +69,9 @@ static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this
 		struct mnet_ip6_ext_hdr_scratch *ip6_ext_scratch =
 			&((struct mnet_scratch *)buf->scratch)->ip6_ext_hdrs;
 		if (__mos_unlikely(!ip6_ext_scratch->ext_srh)) {
-			MLIB_LOG_ERR("unsupported seg6_local SID");
+			MLIB_LOG_ERR("ext_srh is invalid");
 			nexts[i] = NODE_NEXT_DROP;
-			break;
+			continue;
 		}
 
 		struct mnet_ip6_hdr_ext_srh *srh_hdr =
@@ -77,7 +82,7 @@ static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this
 				     "of 4.",
 				     srh_hdr->routing_hdr.routing_type);
 			nexts[i] = NODE_NEXT_DROP;
-			break;
+			continue;
 		}
 
 		// No need to check hop limit (already checked & reacted to in ip6-lookup)
@@ -88,14 +93,14 @@ static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this
 			    (srh_hdr->routing_hdr.segments_left > srh_hdr->last_entry + 1))) {
 			// TODO: ICMP Parameter problem
 			nexts[i] = NODE_NEXT_DROP;
-			break;
+			continue;
 		}
 
 #ifndef NDEBUG
 		if (__mos_unlikely(!((struct mnet_scratch *)buf->scratch)->seg6_idx)) {
 			MLIB_LOG_ERR("buffer sent to seg6_local without seg6_idx in the scratch");
 			nexts[i] = NODE_NEXT_DROP;
-			break;
+			continue;
 		}
 #endif
 
@@ -122,8 +127,9 @@ static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this
 			((struct mnet_scratch *)buf->scratch)->adj_idx = s_entry->adj_idx;
 			nexts[i] = NODE_NEXT_IP6_REWRITE;
 			break;
-		case MNET_SEG6_LOCAL_END_DT4:
+
 		case MNET_SEG6_LOCAL_END_DT6:
+		case MNET_SEG6_LOCAL_END_DT4:
 		default:
 			MLIB_LOG_ERR("unsupported seg6_local SID");
 			nexts[i] = NODE_NEXT_DROP;

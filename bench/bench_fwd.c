@@ -25,6 +25,7 @@
 #include "mos/lib/graph/worker.h"
 #include "mos/net/endian.h"
 #include "mos/net/fib/lko.h"
+#include "mos/net/fib/seg6.h"
 
 #define BATCH 1024 /* run_once calls between clock reads */
 #define MAX_SAMPLES (1u << 22) /* ~25 s of frames at ~40 Mpps */
@@ -50,6 +51,7 @@ static uint32_t pct(const uint32_t *v, uint32_t n, double q)
 	return v[i];
 }
 
+/* Sorts cyc in place */
 static void print_latency(uint32_t *cyc, uint32_t n, double ns_per_cycle, uint32_t frame_pkts)
 {
 	if (n == 0)
@@ -96,7 +98,7 @@ int main(int argc, char **argv)
 	fprintf(stderr, "warning: debug build; numbers are meaningless. Use Release.\n");
 #endif
 
-	/* 2001:db8::/32 -> lko 1 -> adj 1 -> null0 */
+	/* 2001:db8::/32 -> lko 1 -> adj 1 -> null0, plus the SRv6 SIDs below */
 	static struct mos_config config;
 	mos_config_init(&config);
 	config.interfaces[0] = (struct mlib_interface_config){
@@ -109,8 +111,22 @@ int main(int argc, char **argv)
 	};
 	config.n_interfaces = 1;
 
+	/*
+	 * SRv6 SIDs, all ending at null0 (pcap picks which one runs):
+	 *   fc00:1::1 End.X -> adj 1
+	 *   fc00:1::2 End, next segment fc00:2::1 via fc00:2::/32
+	 *   fc00:1::3 End.DT6 -> table 1, inner 2001:db8:1::2 via 2001:db8:1::/48
+	 */
 	struct mnet_fib_lko_config_static lkos[] = {
 		{.index = 1, .next_type = MNET_FIB_LKO_ADJ},
+		{.index = 1, .next_type = MNET_FIB_LKO_LOCALSID},
+		{.index = 2, .next_type = MNET_FIB_LKO_LOCALSID},
+		{.index = 3, .next_type = MNET_FIB_LKO_LOCALSID_DECAP},
+	};
+	struct mnet_fib_seg6_config_static seg6[] = {
+		{.behavior = MNET_SEG6_LOCAL_END_X, .adj_index = 1},
+		{.behavior = MNET_SEG6_LOCAL_END},
+		{.behavior = MNET_SEG6_LOCAL_END_DT6, .vrf_index = 1},
 	};
 	struct mnet_fib_adj_config_static adjs[] = {
 		{.lko_index = 1,
@@ -121,13 +137,29 @@ int main(int argc, char **argv)
 	};
 	struct mnet_fib_route_config_static routes[] = {
 		{.ip6 = {0x20, 0x01, 0x0d, 0xb8}, .prefix_length = 32, .lko_index = 1},
+		{.ip6 = {0xfc, 0x00, 0x00, 0x01, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01},
+		 .prefix_length = 128,
+		 .lko_index = 2},
+		{.ip6 = {0xfc, 0x00, 0x00, 0x01, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x02},
+		 .prefix_length = 128,
+		 .lko_index = 3},
+		{.ip6 = {0xfc, 0x00, 0x00, 0x01, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x03},
+		 .prefix_length = 128,
+		 .lko_index = 4},
+		{.ip6 = {0xfc, 0x00, 0x00, 0x02}, .prefix_length = 32, .lko_index = 1},
+		{.ip6 = {0x20, 0x01, 0x0d, 0xb8, 0x00, 0x01},
+		 .prefix_length = 48,
+		 .fib_index = 1,
+		 .lko_index = 1},
 	};
 	config.static_lkos = lkos;
-	config.n_static_lkos = 1;
+	config.n_static_lkos = 4;
 	config.static_adjs = adjs;
 	config.n_static_adjs = 1;
 	config.static_routes = routes;
-	config.n_static_routes = 1;
+	config.n_static_routes = 6;
+	config.static_seg6_routes = seg6;
+	config.n_static_seg6_routes = 3;
 	config.pcap_rx.pcap_file_path = pcap;
 	config.pcap_rx.ifindex = 0;
 
@@ -181,7 +213,7 @@ int main(int argc, char **argv)
 	double elapsed = t1 - t0;
 	/* TSC rate measured against the wall clock over the same run */
 	double ns_per_cycle = elapsed * 1e9 / (double)(c1 - c0);
-	uint64_t rx = 0;
+	uint64_t rx = 0, drops = 0;
 	printf("%-22s %14s %12s %10s\n", "node", "packets", "calls", "pkts/call");
 	for (uint32_t i = 0; i < worker.n_rtes; i++) {
 		const struct mlib_rte *rte = &worker.rtes[i];
@@ -189,6 +221,8 @@ int main(int argc, char **argv)
 		uint64_t c = rte->counter_calls - start_calls[i];
 		if (strcmp(rte->name, "pcap-replay-rx") == 0)
 			rx = p;
+		else if (strcmp(rte->name, "drop") == 0)
+			drops = p;
 		printf("%-22s %14llu %12llu %10.1f\n", rte->name, (unsigned long long)p,
 		       (unsigned long long)c, c ? (double)p / (double)c : 0.0);
 	}
@@ -199,6 +233,14 @@ int main(int argc, char **argv)
 	       elapsed * 1e9 / (double)rx);
 
 	print_latency(lat, n_lat, ns_per_cycle, MLIB_FRAME_MAX_SIZE);
+
+	/* One line for scripts/benchmark.sh: Mpps ns/pkt, frame p50 p99 p99.99 max in us, drops */
+	if (n_lat) {
+		double us = ns_per_cycle / 1e3;
+		printf("RESULT %.2f %.1f %.1f %.1f %.1f %.1f %llu\n", (double)rx / elapsed / 1e6,
+		       elapsed * 1e9 / (double)rx, pct(lat, n_lat, 50) * us, pct(lat, n_lat, 99) * us,
+		       pct(lat, n_lat, 99.99) * us, lat[n_lat - 1] * us, (unsigned long long)drops);
+	}
 	free(lat);
 
 	mlib_worker_free(&worker);
