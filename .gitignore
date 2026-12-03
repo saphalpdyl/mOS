@@ -33,6 +33,7 @@ unikraft/.config*
 *.pcapng
 !tests/data/*.pcap
 !tests/data/control/*.pcap
+!tests/data/bench/*.pcap
 !tests/data/*.pcapng
 tests/data/out/*.dot
 
