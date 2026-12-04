@@ -6,6 +6,11 @@
 #ifndef MOS_LPM_H
 #define MOS_LPM_H
 
+#include "mos/lib/core/log.h"
+#include "mos/lib/core/simd.h"
+#include "mos/net/fib/hash.h"
+#include "mos/net/fib/lko.h"
+
 /* Needs to be a power-of-two */
 #define MNET_LPM_HASH_BUCKET_N	  128
 #define MNET_LPM_HASH_BUCKET_SIZE 8   /* Max values per bucket */
@@ -88,8 +93,44 @@ static __mos_always_inline uint8_t mnet_fib_lpm_get_prefix_from_meta(uint64_t *m
 int mnet_fib_lpm_insert_into_bucket(struct mnet_fib_lpm_hash_table *table, uint32_t key,
 				    uint64_t meta, uint64_t hi, uint64_t lo, uint32_t lko_idx);
 
-int mnet_fib_lpm_search_in_bucket(struct mnet_fib_lpm_hash_table *table, uint32_t *lko_idx,
-				  uint32_t key, uint64_t meta, uint64_t hi, uint64_t lo);
+static __mos_always_inline uint32_t create_tag_from_key(uint32_t key)
+{
+	return key | 0x80000000;
+}
+
+static __mos_always_inline int mnet_fib_lpm_search_in_bucket(struct mnet_fib_lpm_hash_table *table,
+							     uint32_t *lko_idx, uint32_t key,
+							     uint64_t meta, uint64_t hi,
+							     uint64_t lo)
+{
+	mnet_fib_lpm_hash_bucket_t *bucket = &table->buckets[key & (MNET_LPM_HASH_BUCKET_N - 1)];
+	uint32_t want = create_tag_from_key(key);
+
+	// AVX/SSE2
+	uint32_t mask = mlib_u32x8_eq_mask(bucket->tags, want);
+	while (mask) {
+		int i = __builtin_ctz(mask);
+
+		struct mnet_fib_lpm_hash_value *e = &bucket->entries[i];
+		if (((e->addr_hi ^ hi) | (e->addr_lo ^ lo) | (e->meta ^ meta)) == 0) {
+
+#ifndef NDEBUG
+			if (!lko_idx) {
+				MLIB_LOG_ERR("lko_idx is null; its supposed to be passed as a "
+					     "reference");
+				return -1;
+			}
+#endif
+			*lko_idx = e->lko_idx;
+			return i;
+		}
+
+		mask &= mask - 1;
+	}
+
+	*lko_idx = mnet_fib_lko_pool_IDX_INVALID;
+	return -1;
+}
 
 int mnet_fib_lpm_remove_from_bucket(struct mnet_fib_lpm_hash_table *table, uint32_t key,
 				    uint64_t meta, uint64_t hi, uint64_t lo);

@@ -255,15 +255,52 @@ int mlib_worker_node_send(struct mlib_worker *worker, mlib_rte_handle_t rte_hand
 int mlib_worker_node_send_to_nexts(struct mlib_worker *worker, mlib_rte_handle_t rte_handle,
 				   const uint32_t *bufs, const uint16_t *nexts, uint32_t n)
 {
-	uint32_t packets_sent = 0;
-	for (size_t i = 0; i < n; i++) {
-		if (mlib_worker_node_send(worker, rte_handle, nexts[i], bufs[i]) != 0) {
-			mlib_pool_free(worker->pool, bufs[i]);
+	struct mlib_rte *rte = mlib_get_rte(rte_handle);
+
+	uint32_t i = 0;
+	while (i < n) {
+		uint16_t next = nexts[i];
+		uint32_t j = i + 1;
+		while (j < n && nexts[j] == next)
+			j++;
+
+		/* [i, j) share a next: copy in chunks that fit its open frame */
+		while (i < j) {
+			struct mlib_frame *frame = NULL;
+			if (next < rte->n_nexts) {
+				if (!rte->open_output_frames[next] &&
+				    mlib_frame_alloc(&rte->open_output_frames[next]) != 0)
+					MLIB_LOG_ERR("failed to allocate frame");
+				frame = mlib_get_frame(rte->open_output_frames[next]);
+			}
+
+			uint32_t room = frame ? MLIB_FRAME_MAX_SIZE - frame->count : 0;
+			if (room == 0) {
+				/* Bad next, no frame, or a full frame that failed to push */
+				for (; i < j; i++)
+					mlib_pool_free(worker->pool, bufs[i]);
+				break;
+			}
+
+			uint32_t k = j - i < room ? j - i : room;
+			memcpy(&frame->bufs[frame->count], &bufs[i], k * sizeof(*bufs));
+			frame->count += k;
+			i += k;
+
+			if (frame->count == MLIB_FRAME_MAX_SIZE) {
+				struct mlib_pending_entry entry = {
+					.frame = rte->open_output_frames[next],
+					.node = rte->nexts[next],
+				};
+				if (worker_pending_entries_push(&worker->pending_entries, entry) != 0)
+					MLIB_LOG_ERR("failed to push full frame");
+				else
+					rte->open_output_frames[next] = NULL;
+			}
 		}
-		packets_sent++;
 	}
 
-	return (int)packets_sent;
+	return (int)n;
 }
 
 int mlib_worker_flush_rte_frames(struct mlib_worker *worker, mlib_rte_handle_t rte_handle)

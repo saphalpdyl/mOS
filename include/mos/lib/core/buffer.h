@@ -6,6 +6,7 @@
 #ifndef MOS_BUFFER_H
 #define MOS_BUFFER_H
 
+#include <errno.h>
 #include <stdalign.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -92,7 +93,24 @@ static __mos_always_inline void *mlib_buffer_get_scratch(const struct mlib_buffe
  *
  * NOTE: if called after _strip_bytes(), make sure to overwrite the prepended section completely
  */
-void *mlib_buffer_prepend_bytes(struct mlib_buffer *buf, size_t n);
+static __mos_always_inline void *mlib_buffer_prepend_bytes(struct mlib_buffer *buf, size_t n)
+{
+	if (!buf || n > buf->data_off)
+		return NULL;
+
+	buf->data_off -= n;
+	buf->data_len += n;
+
+#ifndef NDEBUG
+	/*
+	 * Poisoning the prepended section to make sure that stale data does not make
+	 * tests pass by luck
+	 */
+	memset(&buf->data[buf->data_off], 0xA5, n);
+#endif
+
+	return &buf->data[buf->data_off];
+}
 
 /*
  * Same as mlib_buffer_prepend_bytes but automatically pushes the data behind to make
@@ -103,6 +121,15 @@ void *mlib_buffer_prepend_bytes_with_move(struct mlib_buffer *buf, size_t n);
 /*
  * Moves the offset ptr forward by n; does not remove data;
  */
-int mlib_buffer_strip_bytes(struct mlib_buffer *buf, size_t n);
+static __mos_always_inline int mlib_buffer_strip_bytes(struct mlib_buffer *buf, size_t n)
+{
+	if (!buf || n > buf->data_len)
+		return -EINVAL;
+
+	buf->data_off += n;
+	buf->data_len -= n;
+
+	return 0;
+}
 
 #endif // MOS_BUFFER_H
