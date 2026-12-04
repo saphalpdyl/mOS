@@ -25,7 +25,7 @@ enum {
 };
 
 struct seg6_local_data {
-	struct mnet_fib_seg6_pool *pool;
+	struct mnet_fib_seg6_local_pool *pool;
 	struct mnet_fib_adj_pool *adj_pool;
 };
 
@@ -94,7 +94,7 @@ static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this
 #endif
 
 		struct seg6_local_data *data = rte->data;
-		struct mnet_fib_seg6_entry *s_entry = mnet_fib_seg6_pool_get(
+		struct mnet_fib_seg6_local_entry *s_entry = mnet_fib_seg6_local_pool_get(
 			data->pool, ((struct mnet_scratch *)buf->scratch)->seg6_idx);
 		struct mnet_scratch *scr = (struct mnet_scratch *)buf->scratch;
 
