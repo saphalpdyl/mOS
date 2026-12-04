@@ -21,6 +21,12 @@
 #define MNET_L3_TYPE_CAST_MASK	0x0F
 #define MNET_L3_TYPE_SCOPE_MASK 0xF0
 
+#define MNET_IP_PROTO_TCP   6
+#define MNET_IP_PROTO_UDP   17
+#define MNET_IP_PROTO_IP6   41
+#define MNET_IP_PROTO_ESP   50
+#define MNET_IP_PROTO_ICMP6 58
+
 _Static_assert(((MNET_L3_TYPE_LINK_LOCAL | MNET_L3_TYPE_UNICAST) & MNET_L3_TYPE_SCOPE_MASK) ==
 		       MNET_L3_TYPE_LINK_LOCAL,
 	       "scope mask should mask the upper nibble");

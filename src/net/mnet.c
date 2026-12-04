@@ -19,9 +19,9 @@
 #include "mos/net/fib/hash.h"
 #include "mos/net/fib/lko.h"
 #include "mos/net/fib/lpm.h"
-#include "mos/net/fib/seg6.h"
 #include "mos/net/interface.h"
 #include "mos/net/scratch/scratch.h"
+#include "mos/net/srv6/seg6.h"
 
 extern const struct mnet_interface_backend
 	__start_mnet_interface_backends[] // NOLINT(bugprone-reserved-identifier)
@@ -192,7 +192,8 @@ static int copy_adjs(struct mnet_fib_adj_pool *pool, struct mnet_fib_lko_pool *l
 	return 0;
 }
 
-static int copy_seg6_routes(struct mnet_fib_seg6_local_pool *pool, struct mos_config *config)
+static int copy_seg6_local_endpoints(struct mnet_fib_seg6_local_pool *pool,
+				     struct mos_config *config)
 {
 	for (uint32_t i = 0; i < config->n_static_seg6_routes; i++) {
 		const struct mnet_fib_seg6_config_static *c = &config->static_seg6_routes[i];
@@ -205,8 +206,6 @@ static int copy_seg6_routes(struct mnet_fib_seg6_local_pool *pool, struct mos_co
 			}
 		}
 
-		// TODO: VRF INDEX checking in the future
-
 		int idx = mnet_fib_seg6_local_pool_alloc(pool);
 		if (idx < 0)
 			return idx;
@@ -215,6 +214,104 @@ static int copy_seg6_routes(struct mnet_fib_seg6_local_pool *pool, struct mos_co
 		s_entry->behavior = c->behavior;
 		s_entry->adj_idx = c->adj_index;
 		s_entry->vrf_idx = c->vrf_index;
+	}
+
+	return 0;
+}
+
+static void configure_srh_for_encap(struct mnet_ip6_hdr_ext_srh *srh_hdr,
+				    struct mnet_fib_seg6_encap_entry *e,
+				    const struct mnet_fib_seg6_encap_config_static *c, uint8_t red)
+{
+
+	srh_hdr->last_entry = c->n_sids - (red + 1);
+	srh_hdr->routing_hdr.hdr_ext_len =
+		((sizeof(struct mnet_ip6_hdr_ext_srh) + (c->n_sids - red) * sizeof(mnet_ip6_t)) /
+		 8) -
+		1;
+
+	/* Write the SRH header*/
+	memcpy(e->rewrite_hdr + sizeof(struct mnet_ip6_header), srh_hdr,
+	       sizeof(struct mnet_ip6_hdr_ext_srh));
+	/* Write the SIDs*/
+	// memcpy(e->rewrite_hdr + sizeof(struct mnet_ip6_header) +
+	//	       sizeof(struct mnet_ip6_hdr_ext_srh),
+	//        c->sids, sizeof(mnet_ip6_t) * (c->n_sids - red));
+
+	void *sid_ptr = e->rewrite_hdr + sizeof(struct mnet_ip6_header) +
+			sizeof(struct mnet_ip6_hdr_ext_srh);
+	for (int i = c->n_sids - 1; i >= red; i--) {
+		memcpy(sid_ptr, (mnet_ip6_t *)c->sids + i, sizeof(mnet_ip6_t));
+		sid_ptr += sizeof(mnet_ip6_t);
+	}
+
+	e->rewrite_hdr_size +=
+		sizeof(struct mnet_ip6_hdr_ext_srh) + sizeof(mnet_ip6_t) * (c->n_sids - red);
+}
+
+static int copy_seg6_local_encap_behavior(struct mnet_fib_seg6_encap_pool *pool,
+					  struct mos_config *config)
+{
+	for (uint32_t i = 0; i < config->n_static_seg6_encap_routes; i++) {
+		const struct mnet_fib_seg6_encap_config_static *c =
+			&config->static_seg6_encap_routes[i];
+
+		int idx = mnet_fib_seg6_encap_pool_alloc(pool);
+		if (idx < 0)
+			return idx;
+
+		struct mnet_fib_seg6_encap_entry *e = mnet_fib_seg6_encap_pool_get(pool, idx);
+		e->behavior = c->behavior;
+		e->n_sids = c->n_sids;
+
+		// Construct pkt
+		if (c->n_sids < 1) {
+			MLIB_LOG_ERR("encap route must have at least one segment");
+			return -EINVAL;
+		}
+
+		if ((sizeof(struct mnet_ip6_header) + sizeof(struct mnet_ip6_hdr_ext_srh) +
+		     c->n_sids * sizeof(mnet_ip6_t)) > MNET_SEG6_ENCAP_REWRITE_MAX_SIZE) {
+			MLIB_LOG_ERR("too many segments in encap route");
+			return -EINVAL;
+		}
+
+		struct mnet_ip6_header ip6_hdr = {0};
+		memcpy(&ip6_hdr.sa, c->encap_sa, sizeof(mnet_ip6_t));
+		memcpy(&ip6_hdr.da, c->sids, sizeof(mnet_ip6_t));
+		ip6_hdr.hop_limit = 255;
+		ip6_hdr.labels = mos_htonl(0x60000000); /* Overwritten by worker */
+		ip6_hdr.payload_len = 0;		/* Overwritten by worker */
+		ip6_hdr.next_hdr = MNET_IP6_EXT_PROTO_ROUTING;
+
+		struct mnet_ip6_hdr_ext_srh srh_hdr = {0};
+		srh_hdr.routing_hdr.next_hdr = MNET_IP_PROTO_IP6;
+		srh_hdr.routing_hdr.routing_type = MNET_IP6_ROUTING_TYPE_SRH;
+		srh_hdr.routing_hdr.segments_left = c->n_sids - 1;
+
+		srh_hdr.flags = 0;
+		srh_hdr.tag = 0;
+
+		e->rewrite_hdr_size = sizeof(struct mnet_ip6_header);
+		switch (e->behavior) {
+		case MNET_SEG6_ENCAPS_H:
+			configure_srh_for_encap(&srh_hdr, e, c, 0);
+			break;
+		case MNET_SEG6_ENCAPS_H_RED:
+			/* H.Encaps.Red with 1 segment is to be dropped */
+			if (c->n_sids > 1) {
+				configure_srh_for_encap(&srh_hdr, e, c, 1);
+			} else {
+				ip6_hdr.next_hdr = MNET_IP_PROTO_IP6;
+			}
+			break;
+		case MNET_SEG6_ENCAPS_H_L2_RED:
+		case MNET_SEG6_ENCAPS_H_L2:
+		default:
+			MLIB_LOG_ERR("unsupported encap type");
+		}
+
+		memcpy(&e->rewrite_hdr, &ip6_hdr, sizeof(struct mnet_ip6_header));
 	}
 
 	return 0;
@@ -253,7 +350,8 @@ static int copy_routes(struct mnet_fib_lpm_hash_table *table, const struct mos_c
 static void free_tables(struct mnet_fib_lko_pool *lko_pool, struct mnet_fib_adj_pool *adj_pool,
 			struct mnet_interface_pool *iface_pool,
 			struct mnet_fib_lpm_hash_table *hash_table,
-			struct mnet_fib_seg6_local_pool *seg6_pool)
+			struct mnet_fib_seg6_local_pool *seg6_pool,
+			struct mnet_fib_seg6_encap_pool *seg6_encap_pool)
 {
 	if (lko_pool) {
 		mnet_fib_lko_pool_destroy(lko_pool);
@@ -277,6 +375,11 @@ static void free_tables(struct mnet_fib_lko_pool *lko_pool, struct mnet_fib_adj_
 		mnet_fib_seg6_local_pool_destroy(seg6_pool);
 		free(seg6_pool);
 	}
+
+	if (seg6_encap_pool) {
+		mnet_fib_seg6_encap_pool_destroy(seg6_encap_pool);
+		free(seg6_encap_pool);
+	}
 }
 
 static int init(struct mlib_worker *worker)
@@ -291,6 +394,7 @@ static int init(struct mlib_worker *worker)
 	struct mnet_fib_adj_pool *adj_pool = calloc(1, sizeof(*adj_pool));
 	struct mnet_interface_pool *iface_pool = calloc(1, sizeof(*iface_pool));
 	struct mnet_fib_seg6_local_pool *seg6_pool = calloc(1, sizeof(*seg6_pool));
+	struct mnet_fib_seg6_encap_pool *seg6_encap_pool = calloc(1, sizeof(*seg6_encap_pool));
 	/* 64B-aligned struct; sizeof is already a multiple of 64 */
 	struct mnet_fib_lpm_hash_table *hash_table =
 		aligned_alloc(MLIB_CACHE_LINE_SIZE, sizeof(*hash_table));
@@ -307,27 +411,30 @@ static int init(struct mlib_worker *worker)
 	    (res = mnet_fib_lko_pool_init(lko_pool, MNET_FIB_LKO_MAX_N)) != 0 ||
 	    (res = mnet_fib_adj_pool_init(adj_pool, MNET_FIB_ADJ_MAX_N)) != 0 ||
 	    (res = mnet_interface_pool_init(iface_pool, MNET_MAX_INTERFACES)) != 0 ||
-	    (res = mnet_fib_seg6_local_pool_init(seg6_pool, MNET_FIB_SEG6_MAX_N)))
+	    (res = mnet_fib_seg6_local_pool_init(seg6_pool, MNET_FIB_SEG6_MAX_N)) != 0 ||
+	    (res = mnet_fib_seg6_encap_pool_init(seg6_encap_pool, MNET_FIB_SEG6_MAX_N)) != 0)
 		goto fail;
 
 	if ((res = copy_interfaces(iface_pool, config)) != 0 ||
 	    (res = copy_lkos(lko_pool, config)) != 0 ||
 	    (res = copy_adjs(adj_pool, lko_pool, iface_pool, config)) != 0 ||
 	    (res = copy_routes(hash_table, config)) != 0 ||
-	    (res = copy_seg6_routes(seg6_pool, config)) != 0)
+	    (res = copy_seg6_local_endpoints(seg6_pool, config)) != 0 ||
+	    (res = copy_seg6_local_encap_behavior(seg6_encap_pool, config)) != 0)
 		goto fail;
 
 	worker->modules[MNET_WM_LKO_TABLE] = lko_pool;
 	worker->modules[MNET_WM_ADJ_TABLE] = adj_pool;
 	worker->modules[MNET_WM_ROUTE_TABLE] = hash_table;
 	worker->modules[MNET_WM_IFACE_TABLE] = iface_pool;
-	worker->modules[MNET_WM_SEG6_TABLE] = seg6_pool;
+	worker->modules[MNET_WM_SEG6_LOCAL_TABLE] = seg6_pool;
+	worker->modules[MNET_WM_SEG6_ENCAP_TABLE] = seg6_encap_pool;
 
 	return 0;
 
 fail:
 	MLIB_LOG_ERR("failed to init mnet");
-	free_tables(lko_pool, adj_pool, iface_pool, hash_table, seg6_pool);
+	free_tables(lko_pool, adj_pool, iface_pool, hash_table, seg6_pool, seg6_encap_pool);
 	return res;
 }
 
@@ -337,9 +444,11 @@ static int deinit(struct mlib_worker *worker)
 	struct mnet_fib_adj_pool *adj_pool = worker->modules[MNET_WM_ADJ_TABLE];
 	struct mnet_fib_lpm_hash_table *route_table = worker->modules[MNET_WM_ROUTE_TABLE];
 	struct mnet_interface_pool *iface_pool = worker->modules[MNET_WM_IFACE_TABLE];
-	struct mnet_fib_seg6_local_pool *seg6_pool = worker->modules[MNET_WM_SEG6_TABLE];
+	struct mnet_fib_seg6_local_pool *seg6_pool = worker->modules[MNET_WM_SEG6_LOCAL_TABLE];
+	struct mnet_fib_seg6_encap_pool *seg6_encap_pool =
+		worker->modules[MNET_WM_SEG6_ENCAP_TABLE];
 
-	free_tables(lko_pool, adj_pool, iface_pool, route_table, seg6_pool);
+	free_tables(lko_pool, adj_pool, iface_pool, route_table, seg6_pool, seg6_encap_pool);
 	return 0;
 }
 

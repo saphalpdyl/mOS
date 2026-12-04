@@ -15,6 +15,9 @@ RUNS=(
   "SRv6 End.X:srv6_endx:160 1200 1500"
   "SRv6 End:srv6_end:160 1200 1500"
   "SRv6 End.DT6:srv6_dt6:160 1200 1500"
+  "SRv6 H.Encaps (3 SIDs):srv6_encap:64 1200 1500"
+  "SRv6 H.Encaps.Red (3 SIDs):srv6_encap_red:64 1200 1500"
+  "SRv6 H.Encaps (6 SIDs, slow path):srv6_encap_6sid:64 1200 1500"
 )
 
 rows=()
@@ -38,5 +41,5 @@ echo "| Traffic | Frame (B) | Mpps | ns/pkt | Gbit/s | p50 (µs) | p99 (µs) | p
 echo "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|"
 printf '%s\n' "${rows[@]}"
 echo
-echo "Null backend, no NIC: Gbit/s is Mpps × frame size, not wire rate. Latency is per 256-packet frame (one \`run_once\`)."
+echo "Null backend, no NIC: Gbit/s is Mpps × frame size, not wire rate. Latency is per 256-packet frame (one \`run_once\`). Encap frame sizes are before encap."
 echo "Logs: \`$LOG_DIR/\`" >&2

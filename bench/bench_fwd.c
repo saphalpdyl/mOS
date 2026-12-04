@@ -25,7 +25,8 @@
 #include "mos/lib/graph/worker.h"
 #include "mos/net/endian.h"
 #include "mos/net/fib/lko.h"
-#include "mos/net/fib/seg6.h"
+
+#include "mos/net/srv6/seg6.h"
 
 #define BATCH 1024 /* run_once calls between clock reads */
 #define MAX_SAMPLES (1u << 22) /* ~25 s of frames at ~40 Mpps */
@@ -116,18 +117,36 @@ int main(int argc, char **argv)
 	 *   fc00:1::1 End.X -> adj 1
 	 *   fc00:1::2 End, next segment fc00:2::1 via fc00:2::/32
 	 *   fc00:1::3 End.DT6 -> table 1, inner 2001:db8:1::2 via 2001:db8:1::/48
+	 * Encap policies, outer DA fc00:2::1 via fc00:2::/32:
+	 *   2001:db8:2::/48 H.Encaps 3 SIDs
+	 *   2001:db8:3::/48 H.Encaps.Red 3 SIDs
+	 *   2001:db8:4::/48 H.Encaps 6 SIDs (exceeds headroom: slow path)
 	 */
 	struct mnet_fib_lko_config_static lkos[] = {
 		{.index = 1, .next_type = MNET_FIB_LKO_ADJ},
 		{.index = 1, .next_type = MNET_FIB_LKO_LOCALSID},
 		{.index = 2, .next_type = MNET_FIB_LKO_LOCALSID},
 		{.index = 3, .next_type = MNET_FIB_LKO_LOCALSID_DECAP},
+		{.index = 1, .next_type = MNET_FIB_LKO_SR_POLICY},
+		{.index = 2, .next_type = MNET_FIB_LKO_SR_POLICY},
+		{.index = 3, .next_type = MNET_FIB_LKO_SR_POLICY},
 	};
 	struct mnet_fib_seg6_config_static seg6[] = {
 		{.behavior = MNET_SEG6_LOCAL_END_X, .adj_index = 1},
 		{.behavior = MNET_SEG6_LOCAL_END},
 		{.behavior = MNET_SEG6_LOCAL_END_DT6, .vrf_index = 1},
 	};
+#define SID(a, b) {0xfc, 0x00, 0x00, (a), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, (b)}
+	static mnet_ip6_t sids3[] = {SID(2, 1), SID(3, 1), SID(4, 1)};
+	static mnet_ip6_t sids6[] = {SID(2, 1), SID(2, 2), SID(2, 3), SID(2, 4), SID(2, 5), SID(2, 6)};
+#undef SID
+#define ENCAP_SA {0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff}
+	struct mnet_fib_seg6_encap_config_static encaps[] = {
+		{.behavior = MNET_SEG6_ENCAPS_H, .encap_sa = ENCAP_SA, .sids = sids3, .n_sids = 3},
+		{.behavior = MNET_SEG6_ENCAPS_H_RED, .encap_sa = ENCAP_SA, .sids = sids3, .n_sids = 3},
+		{.behavior = MNET_SEG6_ENCAPS_H, .encap_sa = ENCAP_SA, .sids = sids6, .n_sids = 6},
+	};
+#undef ENCAP_SA
 	struct mnet_fib_adj_config_static adjs[] = {
 		{.lko_index = 1,
 		 .ether_type = mos_htons(0x86DD),
@@ -151,15 +170,20 @@ int main(int argc, char **argv)
 		 .prefix_length = 48,
 		 .fib_index = 1,
 		 .lko_index = 1},
+		{.ip6 = {0x20, 0x01, 0x0d, 0xb8, 0x00, 0x02}, .prefix_length = 48, .lko_index = 5},
+		{.ip6 = {0x20, 0x01, 0x0d, 0xb8, 0x00, 0x03}, .prefix_length = 48, .lko_index = 6},
+		{.ip6 = {0x20, 0x01, 0x0d, 0xb8, 0x00, 0x04}, .prefix_length = 48, .lko_index = 7},
 	};
 	config.static_lkos = lkos;
-	config.n_static_lkos = 4;
+	config.n_static_lkos = 7;
 	config.static_adjs = adjs;
 	config.n_static_adjs = 1;
 	config.static_routes = routes;
-	config.n_static_routes = 6;
+	config.n_static_routes = 9;
 	config.static_seg6_routes = seg6;
 	config.n_static_seg6_routes = 3;
+	config.static_seg6_encap_routes = encaps;
+	config.n_static_seg6_encap_routes = 3;
 	config.pcap_rx.pcap_file_path = pcap;
 	config.pcap_rx.ifindex = 0;
 

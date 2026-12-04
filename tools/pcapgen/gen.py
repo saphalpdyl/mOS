@@ -309,6 +309,53 @@ def gen_srv6_transit():
     write("control/srv6_transit.pcap", [transit_out(p) for p in packets])
 
 
+# SRv6 H.Encaps / H.Encaps.Red (RFC 8986 5.1, 5.2). On mOS 2001:db8:2::/48 steers into an SR
+# policy; the first SID fc00:2::1 routes out pcap1 to ENDX_NEIGH_MAC. ENCAP_SIDS is in travel
+# order (first segment first); the SRH stores them reversed.
+ENCAP_DST = "2001:db8:2::2"
+ENCAP_SA = "2001:db8::ff"
+ENCAP_SIDS = ["fc00:2::1", "fc00:3::1", "fc00:4::1"]
+ENCAP_SIDS_6 = [f"fc00:2::{i}" for i in range(1, 7)]
+# Outer hop limit from the precomputed header, then ip6-rewrite decrements it
+ENCAP_OUTER_HLIM = 255 - HOP_LIMIT_DECREMENT
+
+
+def encap_in(hlim=64):
+    inner = IPv6(src=SRC_IP, dst=ENCAP_DST, hlim=hlim) / UDP(sport=1234, dport=5678) / Raw(b"\x5a" * 16)
+    pkt = Ether(src=SRC_MAC, dst=DST_MAC) / inner
+    pkt.time = FIXED_TIME
+    return pkt
+
+
+def encap_out(pkt, sids, reduced=False):
+    """Expected after encap: new outer IPv6 (+SRH) around the untouched inner packet, out pcap1."""
+    inner = IPv6(bytes(Ether(bytes(pkt))[IPv6]))
+    seglist = list(reversed(sids))  # SRH order: Segment List[0] is the last segment
+    if reduced:
+        seglist = seglist[:-1]  # first SID only lives in the DA
+    outer = IPv6(src=ENCAP_SA, dst=sids[0], hlim=ENCAP_OUTER_HLIM, tc=0, fl=0)
+    if seglist:
+        outer /= IPv6ExtHdrSegmentRouting(addresses=seglist, segleft=len(sids) - 1, lastentry=len(seglist) - 1)
+    out = Ether(src=PORT1_MAC, dst=ENDX_NEIGH_MAC) / outer / inner
+    out = Ether(bytes(out))  # freeze lengths and next headers
+    out.time = FIXED_TIME
+    return out
+
+
+def gen_srv6_encap():
+    packets = [encap_in() for _ in range(4)]
+    write("srv6_encap.pcap", packets)
+    write("control/srv6_encap_h.pcap", [encap_out(p, ENCAP_SIDS) for p in packets])
+    write("control/srv6_encap_h_1sid.pcap", [encap_out(p, ENCAP_SIDS[:1]) for p in packets])
+    write("control/srv6_encap_h_6sid.pcap", [encap_out(p, ENCAP_SIDS_6) for p in packets])
+    write("control/srv6_encap_red.pcap", [encap_out(p, ENCAP_SIDS, reduced=True) for p in packets])
+    write("control/srv6_encap_red_1sid.pcap", [encap_out(p, ENCAP_SIDS[:1], reduced=True) for p in packets])
+    write("control/srv6_encap_red_6sid.pcap", [encap_out(p, ENCAP_SIDS_6, reduced=True) for p in packets])
+
+    # Must be discarded before encap: inner hop limit would expire
+    write("srv6_encap_hlim1.pcap", [encap_in(hlim=1)])
+
+
 # Ethernet + IPv6 + UDP headers, no FCS
 IPV6_UDP_HDRS = 14 + 40 + 8
 BENCH_FRAME_SIZES = (64, 1200, 1500)
@@ -335,6 +382,19 @@ def gen_bench():
             packets = [pad_to(build(), size, i) for i in range(4)]
             write(f"bench/srv6_{name}_{size}.pcap", packets)
 
+    # Encap: plain IPv6 steered into a policy by DA; sizes are before encap.
+    # bench_fwd: :2::/48 H.Encaps 3 SIDs, :3::/48 H.Encaps.Red 3 SIDs, :4::/48 H.Encaps 6 SIDs (slow path)
+    bench_encap = {"encap": "2001:db8:2::2", "encap_red": "2001:db8:3::2", "encap_6sid": "2001:db8:4::2"}
+    for size in BENCH_FRAME_SIZES:
+        for name, dst in bench_encap.items():
+            packets = []
+            for i in range(4):
+                pkt = ipv6_udp(bytes([i]) * (size - IPV6_UDP_HDRS))
+                pkt[IPv6].dst = dst
+                assert len(pkt) == size
+                packets.append(pkt)
+            write(f"bench/srv6_{name}_{size}.pcap", packets)
+
 
 def pad_to(pkt, size, fill):
     """Grow the Raw payload of a freshly built packet so the frame is exactly size bytes."""
@@ -359,6 +419,7 @@ def main():
     gen_srv6_end()
     gen_srv6_end_dt6()
     gen_srv6_transit()
+    gen_srv6_encap()
     gen_bench()
 
 

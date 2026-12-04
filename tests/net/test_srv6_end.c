@@ -13,8 +13,8 @@
 #include "mos/lib/core/buffer.h"
 #include "mos/lib/graph/worker.h"
 #include "mos/net/ethernet/ethernet.h"
-#include "mos/net/fib/seg6.h"
 
+#include "mos/net/srv6/seg6.h"
 #include "test_common.h"
 #include "test_pcap_common.h"
 

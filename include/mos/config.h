@@ -64,6 +64,14 @@ struct mnet_fib_seg6_config_static {
 	uint32_t index;
 };
 
+struct mnet_fib_seg6_encap_config_static {
+	uint8_t behavior;
+	mnet_ip6_t encap_sa;
+
+	mnet_ip6_t *sids;
+	uint32_t n_sids;
+};
+
 struct mnet_fib_route_config_static {
 	mnet_ip6_t ip6;
 	uint8_t prefix_length;
@@ -93,6 +101,9 @@ struct mos_config {
 
 	struct mnet_fib_seg6_config_static *static_seg6_routes;
 	uint32_t n_static_seg6_routes;
+
+	struct mnet_fib_seg6_encap_config_static *static_seg6_encap_routes;
+	uint32_t n_static_seg6_encap_routes;
 };
 
 static __mos_always_inline int mos_config_init(struct mos_config *cfg)

@@ -22,6 +22,7 @@ enum {
 	NODE_NEXT_IP6_REWRITE,
 	NODE_NEXT_SEG6_LOCAL,
 	NODE_NEXT_SEG6_LOCAL_DECAP,
+	NODE_NEXT_SEG6_ENCAP,
 	NODE_NEXT_ICMP,
 };
 
@@ -88,6 +89,9 @@ static __mos_always_inline int mnet_fib_lookup(struct mnet_fib_lpm_hash_table *r
 			nexts[i] = NODE_NEXT_SEG6_LOCAL_DECAP;
 			return 0;
 		case MNET_FIB_LKO_SR_POLICY:
+			scratch->seg6_idx = lko->index;
+			nexts[i] = NODE_NEXT_SEG6_ENCAP;
+			return 0;
 		default:
 			MLIB_LOG_DEBUG("err: got unsupported lko object: %d", lko->next_type);
 			nexts[i] = NODE_NEXT_DROP;
@@ -162,11 +166,9 @@ MLIB_NODE_REGISTER(ip6_lookup) = {
 	.init = init,
 	.deinit = deinit,
 	.process_frame = process_frame,
-	.nexts =
-		{
-			[NODE_NEXT_DROP] = "drop",
-			[NODE_NEXT_IP6_REWRITE] = "ip6-rewrite",
-			[NODE_NEXT_SEG6_LOCAL] = "seg6-local",
-			[NODE_NEXT_SEG6_LOCAL_DECAP] = "seg6-local-decap",
-		},
+	.nexts = {[NODE_NEXT_DROP] = "drop",
+		  [NODE_NEXT_IP6_REWRITE] = "ip6-rewrite",
+		  [NODE_NEXT_SEG6_LOCAL] = "seg6-local",
+		  [NODE_NEXT_SEG6_LOCAL_DECAP] = "seg6-local-decap",
+		  [NODE_NEXT_SEG6_ENCAP] = "seg6-encap"},
 };

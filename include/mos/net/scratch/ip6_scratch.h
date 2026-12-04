@@ -8,17 +8,13 @@
 #include <stdint.h>
 
 #include "mos/common.h"
+#include "mos/net/scratch/scratch.h"
 
 /* https://en.wikipedia.org/wiki/List_of_IP_protocol_numbers */
-#define MNET_IP_PROTO_TCP     6
-#define MNET_IP_PROTO_UDP     17
-#define MNET_IP_PROTO_IP6     41
-#define MNET_IP_PROTO_ROUTING 43
-#define MNET_IP_PROTO_FRAG    44
-#define MNET_IP_PROTO_ESP     50
-#define MNET_IP_PROTO_ICMP6   58
-#define MNET_IP_PROTO_ETHER   143
-#define MNET_IP_PROTO_NO_NEXT 59
+#define MNET_IP6_EXT_PROTO_ROUTING 43
+#define MNET_IP6_EXT_PROTO_FRAG	   44
+#define MNET_IP6_EXT_PROTO_ETHER   143
+#define MNET_IP6_EXT_PROTO_NO_NEXT 59
 
 #define MNET_IP6_ROUTING_TYPE_SRH 4
 

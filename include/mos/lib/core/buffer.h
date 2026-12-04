@@ -95,6 +95,12 @@ static __mos_always_inline void *mlib_buffer_get_scratch(const struct mlib_buffe
 void *mlib_buffer_prepend_bytes(struct mlib_buffer *buf, size_t n);
 
 /*
+ * Same as mlib_buffer_prepend_bytes but automatically pushes the data behind to make
+ * headroom space. Used as a slow path by encapsulation/tunnel nodes.
+ */
+void *mlib_buffer_prepend_bytes_with_move(struct mlib_buffer *buf, size_t n);
+
+/*
  * Moves the offset ptr forward by n; does not remove data;
  */
 int mlib_buffer_strip_bytes(struct mlib_buffer *buf, size_t n);

@@ -38,21 +38,21 @@ int mnet_ip6_walk_hdr(const uint8_t *const buffer, uint32_t buffer_max_offset,
 
 		/* buffer is pointing at the next_hdr */
 		switch (next_hdr) {
-		case MNET_IP_PROTO_NO_NEXT:
+		case MNET_IP6_EXT_PROTO_NO_NEXT:
 			return 0;
 		case MNET_IP_PROTO_TCP:
 		case MNET_IP_PROTO_UDP:
 		case MNET_IP_PROTO_ICMP6:
-		case MNET_IP_PROTO_ETHER:
+		case MNET_IP6_EXT_PROTO_ETHER:
 		case MNET_IP_PROTO_ESP:
 		case MNET_IP_PROTO_IP6:
 			scratch->upper_proto = next_hdr;
 			scratch->ext_upper_proto = off;
 			return 0;
-		case MNET_IP_PROTO_ROUTING:
+		case MNET_IP6_EXT_PROTO_ROUTING:
 			scratch->ext_srh = off;
 			break;
-		case MNET_IP_PROTO_FRAG:
+		case MNET_IP6_EXT_PROTO_FRAG:
 			scratch->ext_frag = off;
 			break;
 		default:

@@ -11,10 +11,10 @@
 #include "mos/lib/graph/worker.h"
 #include "mos/net/fib/adj.h"
 #include "mos/net/fib/lko.h"
-#include "mos/net/fib/seg6.h"
 #include "mos/net/ip6/ip6_hdr.h"
 #include "mos/net/mnet.h"
 #include "mos/net/scratch/scratch.h"
+#include "mos/net/srv6/seg6.h"
 
 enum {
 	NODE_NEXT_DROP,
@@ -24,7 +24,7 @@ enum {
 	NODE_NEXT_ICMP
 };
 
-struct seg6_local_data {
+struct seg6_encap_data {
 	struct mnet_fib_seg6_local_pool *pool;
 	struct mnet_fib_adj_pool *adj_pool;
 };
@@ -82,7 +82,7 @@ static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this
 			if (__mos_unlikely(srh_hdr->routing_hdr.segments_left != 0)) {
 				MLIB_LOG_ERR("recieved a End.D* with SL != 0");
 				nexts[i] = NODE_NEXT_DROP;
-				break;
+				continue;
 			}
 		}
 #ifndef NDEBUG
@@ -93,7 +93,7 @@ static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this
 		}
 #endif
 
-		struct seg6_local_data *data = rte->data;
+		struct seg6_encap_data *data = rte->data;
 		struct mnet_fib_seg6_local_entry *s_entry = mnet_fib_seg6_local_pool_get(
 			data->pool, ((struct mnet_scratch *)buf->scratch)->seg6_idx);
 		struct mnet_scratch *scr = (struct mnet_scratch *)buf->scratch;
@@ -141,11 +141,11 @@ static int init(struct mlib_worker *worker, mlib_rte_handle_t this_node_rte_hand
 	(void)worker;
 	(void)this_node_rte_handle;
 
-	struct seg6_local_data *data = malloc(sizeof(struct seg6_local_data));
+	struct seg6_encap_data *data = malloc(sizeof(struct seg6_encap_data));
 	if (!data)
 		return -ENOMEM;
 
-	data->pool = worker->modules[MNET_WM_SEG6_TABLE];
+	data->pool = worker->modules[MNET_WM_SEG6_LOCAL_TABLE];
 	data->adj_pool = worker->modules[MNET_WM_ADJ_TABLE];
 
 	if (!data->pool || !data->adj_pool) {
