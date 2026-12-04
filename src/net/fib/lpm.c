@@ -10,6 +10,7 @@
 #include <string.h>
 
 #include "mos/lib/core/log.h"
+#include "mos/lib/core/simd.h"
 #include "mos/net/fib/hash.h"
 #include "mos/net/fib/lko.h"
 
@@ -127,30 +128,27 @@ int mnet_fib_lpm_search_in_bucket(struct mnet_fib_lpm_hash_table *table, uint32_
 {
 	mnet_fib_lpm_hash_bucket_t *bucket = &table->buckets[key & (MNET_LPM_HASH_BUCKET_N - 1)];
 	uint32_t want = create_tag_from_key(key);
-	int empty = -1;
-	for (int i = 0; i < MNET_LPM_HASH_BUCKET_SIZE; i++) {
-		uint32_t *tag = &bucket->tags[i]; // Fetches one cache containing all tags
 
-		if (empty < -1 && bucket->tags[i] == 0) {
-			empty = i;
-		}
+	// AVX/SSE2
+	uint32_t mask = mlib_u32x8_eq_mask(bucket->tags, want);
+	while (mask) {
+		int i = __builtin_ctz(mask);
 
-		if (*tag == want) {
-			struct mnet_fib_lpm_hash_value *e = &bucket->entries[i];
-			/* No short-circuiting chained AND that can cause branch mispredictions */
-			if (((e->addr_hi ^ hi) | (e->addr_lo ^ lo) | (e->meta ^ meta)) == 0) {
+		struct mnet_fib_lpm_hash_value *e = &bucket->entries[i];
+		if (((e->addr_hi ^ hi) | (e->addr_lo ^ lo) | (e->meta ^ meta)) == 0) {
+
 #ifndef NDEBUG
-				if (!lko_idx) {
-					MLIB_LOG_ERR(
-						"lko_idx is null; its supposed to be passed as a "
-						"reference");
-					return -1;
-				}
-#endif
-				*lko_idx = e->lko_idx;
-				return i;
+			if (!lko_idx) {
+				MLIB_LOG_ERR("lko_idx is null; its supposed to be passed as a "
+					     "reference");
+				return -1;
 			}
+#endif
+			*lko_idx = e->lko_idx;
+			return i;
 		}
+
+		mask &= mask - 1;
 	}
 
 	*lko_idx = mnet_fib_lko_pool_IDX_INVALID;

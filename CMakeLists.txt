@@ -33,6 +33,7 @@ add_library(mlib OBJECT
         src/lib/graph/graph_dot.c
         src/lib/graph/drop.c
         include/mos/lib/core/pool.h
+        include/mos/lib/core/simd.h
 )
 target_include_directories(mlib PUBLIC include)
 # -g stays on in Release so perf can resolve symbols
