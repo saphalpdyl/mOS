@@ -42,6 +42,8 @@ Benchmark runs will be updated here. *Benchmarking code is AI-assissted and exte
 ### Stressed-case benchmark
 
 Stress-run with 1000000 64B packets each with 281K IPv6 routes and 21K SRv6 SIDs installed with 8 unique prefix length.
+**NOTE**: This benchmark was run on a fairly busy linux workstation without unikernel isolation or proper CPU core
+isolation (only taskset). The numbers likely undermine the forwarding plane's true stats.
 
 **AMD Ryzen 9 7950X 16-Core Processor**, CPU 2, 3 s per run, commit `b4e09b8`
 
