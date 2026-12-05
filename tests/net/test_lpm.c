@@ -25,7 +25,7 @@ TEST(test_hash_table_init_and_hash_output)
 
 	uint64_t hi, lo;
 	mnet_ip6_mask(&hi, &lo, ip_addr, prefix_length);
-	uint32_t key = mnet_fib_hash_gen(0xFFF, meta, hi, lo);
+	uint32_t key = mnet_fib_hash_gen(0xFFF, &meta, &hi, &lo);
 
 	CHECK(key == 2711498982);
 
@@ -56,7 +56,7 @@ TEST(test_lookup_single_value)
 	uint64_t hi, lo;
 	mnet_ip6_mask(&hi, &lo, ip_addr, prefix_length);
 
-	uint32_t key = mnet_fib_hash_gen(0xFFF, meta, hi, lo);
+	uint32_t key = mnet_fib_hash_gen(0xFFF, &meta, &hi, &lo);
 	CHECK(mnet_fib_lpm_insert_into_bucket(&table, key, meta, hi, lo, 291) == 0);
 
 	// ----
@@ -68,7 +68,7 @@ TEST(test_lookup_single_value)
 	mnet_ip6_mask(&hi2, &lo2, ip_addr_2, 128);
 
 	uint64_t meta2 = mnet_fib_lpm_gen_meta(0, 128);
-	uint32_t key_for_128 = mnet_fib_hash_gen(0xFFF, meta2, hi2, lo2);
+	uint32_t key_for_128 = mnet_fib_hash_gen(0xFFF, &meta2, &hi2, &lo2);
 
 	uint32_t lko_idx;
 	CHECK(mnet_fib_lpm_search_in_bucket(&table, &lko_idx, key_for_128, meta2, hi2, lo2) < 0);
@@ -79,7 +79,7 @@ TEST(test_lookup_single_value)
 	mnet_ip6_mask(&hi3, &lo3, ip_addr_2, 32);
 
 	uint64_t meta3 = mnet_fib_lpm_gen_meta(0, 32);
-	uint32_t key_for_32 = mnet_fib_hash_gen(0xFFF, meta3, hi3, lo3);
+	uint32_t key_for_32 = mnet_fib_hash_gen(0xFFF, &meta3, &hi3, &lo3);
 
 	CHECK(mnet_fib_lpm_search_in_bucket(&table, &lko_idx, key_for_32, meta3, hi3, lo3) == 0);
 	CHECK(lko_idx == 291);
@@ -96,8 +96,8 @@ TEST(test_lookup_different_fib_misses)
 
 	uint64_t meta0 = mnet_fib_lpm_gen_meta(0, 32);
 	uint64_t meta1 = mnet_fib_lpm_gen_meta(1, 32);
-	uint32_t key0 = mnet_fib_hash_gen(0xFFF, meta0, hi, lo);
-	uint32_t key1 = mnet_fib_hash_gen(0xFFF, meta1, hi, lo);
+	uint32_t key0 = mnet_fib_hash_gen(0xFFF, &meta0, &hi, &lo);
+	uint32_t key1 = mnet_fib_hash_gen(0xFFF, &meta1, &hi, &lo);
 
 	CHECK(mnet_fib_lpm_insert_into_bucket(&table, key0, meta0, hi, lo, 5) == 0);
 
@@ -152,7 +152,7 @@ TEST(test_remove_and_reinsert)
 	uint64_t hi, lo;
 	mnet_ip6_mask(&hi, &lo, addr, 48);
 	uint64_t meta = mnet_fib_lpm_gen_meta(0, 48);
-	uint32_t key = mnet_fib_hash_gen(0xFFF, meta, hi, lo);
+	uint32_t key = mnet_fib_hash_gen(0xFFF, &meta, &hi, &lo);
 	uint32_t lko_idx = 0;
 
 	CHECK(mnet_fib_lpm_remove_from_bucket(&table, key, meta, hi, lo) < 0);
@@ -180,7 +180,7 @@ static void route(struct mnet_fib_lpm_hash_table *table, int add, uint8_t len, u
 	uint64_t hi, lo;
 	mnet_ip6_mask(&hi, &lo, addr, len);
 	uint64_t meta = mnet_fib_lpm_gen_meta(0, len);
-	uint32_t key = mnet_fib_hash_gen(0xFFF, meta, hi, lo);
+	uint32_t key = mnet_fib_hash_gen(0xFFF, &meta, &hi, &lo);
 
 	if (add)
 		CHECK(mnet_fib_lpm_insert_into_bucket(table, key, meta, hi, lo, lko) == 0);
@@ -223,7 +223,7 @@ TEST(test_duplicate_insert_updates)
 	uint64_t hi, lo;
 	mnet_ip6_mask(&hi, &lo, addr, 32);
 	uint64_t meta = mnet_fib_lpm_gen_meta(0, 32);
-	uint32_t key = mnet_fib_hash_gen(0xFFF, meta, hi, lo);
+	uint32_t key = mnet_fib_hash_gen(0xFFF, &meta, &hi, &lo);
 	uint64_t other = mnet_fib_lpm_gen_meta(1, 32);
 
 	/* [other, hole, route]: re-inserting route must not land in the hole */

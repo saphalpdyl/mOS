@@ -32,75 +32,109 @@ get_route_table(struct mlib_worker *worker)
 	return worker->modules[MNET_WM_ROUTE_TABLE];
 }
 
-static __mos_always_inline int mnet_fib_lookup(struct mnet_fib_lpm_hash_table *route_table,
-					       struct mnet_fib_lko_pool *lko_pool,
-					       uint16_t nexts[256], size_t i,
-					       struct mnet_scratch *scratch,
-					       struct mnet_ip6_header *ip6_hdr, uint32_t lko_idx)
+static const uint32_t mnet_lko_to_next[] = {
+	[MNET_FIB_LKO_ADJ] = NODE_NEXT_IP6_REWRITE,
+	[MNET_FIB_LKO_LOCAL] = NODE_NEXT_DROP,
+	[MNET_FIB_LKO_DROP] = NODE_NEXT_DROP,
+	[MNET_FIB_LKO_GLEAN] = NODE_NEXT_DROP,
+	[MNET_FIB_LKO_LB] = NODE_NEXT_DROP,
+	[MNET_FIB_LKO_LOCALSID] = NODE_NEXT_SEG6_LOCAL,
+	[MNET_FIB_LKO_LOCALSID_DECAP] = NODE_NEXT_SEG6_LOCAL_DECAP,
+	[MNET_FIB_LKO_SR_POLICY] = NODE_NEXT_SEG6_ENCAP,
+};
+
+#define MNET_FIB_LOOKUP_WIDTH 4 /* Quad loop */
+static __mos_always_inline void mnet_fib_lookup_xn(struct mnet_fib_lpm_hash_table *route_table,
+						   uint32_t *fib_idx, struct mnet_ip6_header **hdr,
+						   uint32_t *lko_idx, int n)
 {
-	for (int j = 0; j < route_table->active_prefix->n_active_prefixes; j++) {
+	uint64_t hi[MNET_FIB_LOOKUP_WIDTH];
+	uint64_t lo[MNET_FIB_LOOKUP_WIDTH];
+	uint64_t meta[MNET_FIB_LOOKUP_WIDTH];
+	uint32_t key[MNET_FIB_LOOKUP_WIDTH];
 
-		uint64_t meta = mnet_fib_lpm_gen_meta(
-			scratch->fib_idx, route_table->active_prefix->active_prefixes[j]);
+	uint32_t pending = (1u << n) - 1;
 
-		uint64_t hi, lo;
-		mnet_ip6_mask(&hi, &lo, ip6_hdr->da,
-			      route_table->active_prefix->active_prefixes[j]);
+	for (int k = 0; k < n; k++) {
+		lko_idx[k] = mnet_fib_lko_pool_IDX_INVALID;
+	}
 
-		uint32_t key = mnet_fib_hash_gen(MNET_FIB_HASH_SEED, meta, hi, lo);
+	for (int i = 0; i < route_table->active_prefix->n_active_prefixes; i++) {
+		for (int j = 0; j < n; j++) {
+			meta[j] = mnet_fib_lpm_gen_meta(
+				fib_idx[j], route_table->active_prefix->active_prefixes[i]);
 
-		mnet_fib_lpm_search_in_bucket(route_table, &lko_idx, key, meta, hi, lo);
+			mnet_ip6_mask(&hi[j], &lo[j], hdr[j]->da,
+				      route_table->active_prefix->active_prefixes[i]);
 
-		/* No match continue*/
-		if (lko_idx == mnet_fib_lko_pool_IDX_INVALID) {
+			key[j] = mnet_fib_hash_gen(MNET_FIB_HASH_SEED, &meta[j], &hi[j], &lo[j]);
+		}
+
+		for (int j = 0; j < n; j++) {
+			uint32_t found;
+			mnet_fib_lpm_search_in_bucket(route_table, &found, key[j], meta[j], hi[j],
+						      lo[j]);
+			lko_idx[j] =
+				lko_idx[j] == mnet_fib_lko_pool_IDX_INVALID ? found : lko_idx[j];
+
+			/* On hit: set j bit on complete to 0 */
+			pending &= ~((uint32_t)(found != mnet_fib_lko_pool_IDX_INVALID) << j);
+		}
+
+		if (pending == 0)
+			break;
+	}
+}
+
+static __mos_always_inline void mnet_process_pkt_group(struct mlib_worker *worker,
+						       struct mnet_fib_lpm_hash_table *route_table,
+						       struct mlib_frame *frame,
+						       struct mnet_fib_lko_pool *lko_pool,
+						       uint16_t *nexts, int pos, int n)
+{
+	struct mlib_buffer *buf[MNET_FIB_LOOKUP_WIDTH];
+
+	/* Derived from buf or independent i.e. only [i] not [pos + i] for access */
+	struct mnet_ip6_header *hdrs[MNET_FIB_LOOKUP_WIDTH];
+	uint32_t fib_idx[MNET_FIB_LOOKUP_WIDTH];
+	uint32_t lko_idx[MNET_FIB_LOOKUP_WIDTH];
+
+	for (int i = 0; i < n; i++) {
+		buf[i] = mlib_pool_get_buffer(worker->pool, frame->bufs[pos + i]);
+		hdrs[i] = (struct mnet_ip6_header *)mlib_buffer_get_data(buf[i]);
+		fib_idx[i] = ((struct mnet_scratch *)buf[i]->scratch)->fib_idx;
+	}
+
+	mnet_fib_lookup_xn(route_table, fib_idx, hdrs, lko_idx, n);
+
+	for (int i = 0; i < n; i++) {
+		if (lko_idx[i] == mnet_fib_lko_pool_IDX_INVALID) {
+			nexts[pos + i] = NODE_NEXT_DROP;
 			continue;
 		}
 
-		struct mnet_fib_lko *lko = mnet_fib_lko_pool_get(lko_pool, lko_idx);
-		if (__mos_unlikely(!lko)) {
-			MLIB_LOG_DEBUG("err: got lko_idx in ip6-lookup, but lko is missing?");
-			nexts[i] = NODE_NEXT_DROP;
-			return -EINVAL;
-		}
+		struct mnet_fib_lko *lko = mnet_fib_lko_pool_get(lko_pool, lko_idx[i]);
 
-		/* Check if not for local, decrement guard on hop limit; ICMP if 1 or 0 */
-		if (__mos_unlikely(lko->next_type != MNET_FIB_LKO_LOCAL &&
-				   ip6_hdr->hop_limit <= 1)) {
+		if (lko->next_type != MNET_FIB_LKO_LOCAL && hdrs[i]->hop_limit <= 1) {
 			/* TODO: Replace with ICMP write */
-			nexts[i] = NODE_NEXT_DROP;
-			return 0;
+			MLIB_LOG_DEBUG("err: non-local ip6 packet with hop limit <= 1");
+			nexts[pos + i] = NODE_NEXT_DROP;
+			continue;
 		}
 
-		switch (lko->next_type) {
-		case MNET_FIB_LKO_ADJ:
-			scratch->adj_idx = lko->index;
-			nexts[i] = NODE_NEXT_IP6_REWRITE;
-			return 0;
-		case MNET_FIB_LKO_LOCAL:
-		case MNET_FIB_LKO_DROP:
-		case MNET_FIB_LKO_GLEAN:
-		case MNET_FIB_LKO_LB:
-		case MNET_FIB_LKO_LOCALSID:
-			scratch->seg6_idx = lko->index;
-			nexts[i] = NODE_NEXT_SEG6_LOCAL;
-			return 0;
-		case MNET_FIB_LKO_LOCALSID_DECAP:
-			scratch->seg6_idx = lko->index;
-			nexts[i] = NODE_NEXT_SEG6_LOCAL_DECAP;
-			return 0;
-		case MNET_FIB_LKO_SR_POLICY:
-			scratch->seg6_idx = lko->index;
-			nexts[i] = NODE_NEXT_SEG6_ENCAP;
-			return 0;
-		default:
-			MLIB_LOG_DEBUG("err: got unsupported lko object: %d", lko->next_type);
-			nexts[i] = NODE_NEXT_DROP;
-			return 0;
+#ifndef NDEBUG
+		if (lko->next_type >= MNET_FIB_LKO_N_TYPES) {
+			MLIB_LOG_DEBUG("err: unknown LKO next_type");
+			nexts[pos + i] = NODE_NEXT_DROP;
+			continue;
 		}
+#endif
+
+		((struct mnet_scratch *)buf[i]->scratch)->obj_idx = lko->index;
+		nexts[pos + i] = mnet_lko_to_next[lko->next_type];
 	}
-
-	return -ENOENT;
 }
+
 static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this_node_rte_handle,
 			      mlib_frame_handle_t frame_handle)
 {
@@ -118,21 +152,22 @@ static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this
 	}
 #endif
 
-	for (size_t i = 0; i < frame->count; i++) {
-		struct mlib_buffer *buf = mlib_pool_get_buffer(worker->pool, frame->bufs[i]);
-		struct mnet_scratch *scratch = mlib_buffer_get_scratch(buf);
-		struct mnet_ip6_header *ip6_hdr = mlib_buffer_get_data(buf);
+	int n_left = (int)frame->count;
+	int i = 0;
 
-		uint32_t lko_idx = 0;
+	while (n_left >= MNET_FIB_LOOKUP_WIDTH) {
+		mnet_process_pkt_group(worker, route_table, frame, lko_pool, nexts, i,
+				       MNET_FIB_LOOKUP_WIDTH);
 
-		int res =
-			mnet_fib_lookup(route_table, lko_pool, nexts, i, scratch, ip6_hdr, lko_idx);
-		if (res == 0) {
-			continue;
-		}
+		i += MNET_FIB_LOOKUP_WIDTH;
+		n_left -= MNET_FIB_LOOKUP_WIDTH;
+	}
 
-		/* ENOENT means no match found; later send it through default gateway */
-		nexts[i] = NODE_NEXT_DROP;
+	while (n_left > 0) {
+		mnet_process_pkt_group(worker, route_table, frame, lko_pool, nexts, i, 1);
+
+		i += 1;
+		n_left -= 1;
 	}
 
 	return mlib_worker_node_send_to_nexts(worker, this_node_rte_handle, frame->bufs, nexts,

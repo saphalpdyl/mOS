@@ -14,11 +14,11 @@
 #define MNET_FIB_HASH_SEED 0xFFF
 
 static __mos_always_inline __attribute__((target("sse4.2"))) uint32_t
-mnet_fib_hash_gen(uint32_t crc, uint64_t meta, uint64_t hi, uint64_t lo)
+mnet_fib_hash_gen(uint32_t crc, const uint64_t *meta, const uint64_t *hi, const uint64_t *lo)
 {
-	uint32_t next_seed = (uint32_t)__builtin_ia32_crc32di(crc, meta);
-	next_seed = (uint32_t)__builtin_ia32_crc32di(next_seed, hi);
-	return (uint32_t)__builtin_ia32_crc32di(next_seed, lo);
+	uint32_t next_seed = (uint32_t)__builtin_ia32_crc32di(crc, *meta);
+	next_seed = (uint32_t)__builtin_ia32_crc32di(next_seed, *hi);
+	return (uint32_t)__builtin_ia32_crc32di(next_seed, *lo);
 }
 
 #endif // MOS_HASH_H

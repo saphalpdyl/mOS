@@ -335,7 +335,7 @@ static int copy_routes(struct mnet_fib_lpm_hash_table *table, const struct mos_c
 		uint64_t hi, lo;
 		mnet_ip6_mask(&hi, &lo, c->ip6, c->prefix_length);
 		uint64_t meta = mnet_fib_lpm_gen_meta(c->fib_index, c->prefix_length);
-		uint32_t key = mnet_fib_hash_gen(MNET_FIB_HASH_SEED, meta, hi, lo);
+		uint32_t key = mnet_fib_hash_gen(MNET_FIB_HASH_SEED, &meta, &hi, &lo);
 
 		int res = mnet_fib_lpm_insert_into_bucket(table, key, meta, hi, lo, c->lko_index);
 		if (res != 0) {

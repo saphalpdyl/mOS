@@ -37,3 +37,13 @@ benchmark:
 	trap 'sudo sysctl -q kernel.perf_event_paranoid=$$old; echo "perf_event_paranoid restored to $$old" >&2' EXIT; \
 	trap 'exit 130' INT TERM; \
 	bash scripts/benchmark.sh
+
+# Runs perf record on the release build with debug flags (hence the -g)
+# Assumes you have already built the executable
+.PHONY: perf-record
+perf-record:
+	perf record -g -o /tmp/perf.data -- taskset -c 2 ./cmake-build-release-g/bench_fwd tests/data/bench/srv6_encap_1500.pcap 5
+
+.PHONY: perf-report
+perf-report:
+	perf report -i /tmp/perf.data --no-children

@@ -12,19 +12,23 @@
 
 #define MNET_FIB_LKO_MAX_N 8096
 
-#define MNET_FIB_LKO_ADJ	    0x1
-#define MNET_FIB_LKO_LOCALSID	    0x2
-#define MNET_FIB_LKO_LOCALSID_DECAP 0x8
-#define MNET_FIB_LKO_DROP	    0x3
-#define MNET_FIB_LKO_LB		    0x4
-#define MNET_FIB_LKO_GLEAN	    0x5
-#define MNET_FIB_LKO_LOCAL	    0x6
-#define MNET_FIB_LKO_SR_POLICY	    0x7
+typedef enum {
+	MNET_FIB_LKO_DROP,
+	MNET_FIB_LKO_ADJ,
+	MNET_FIB_LKO_LOCALSID,
+	MNET_FIB_LKO_LB,
+	MNET_FIB_LKO_GLEAN,
+	MNET_FIB_LKO_LOCAL,
+	MNET_FIB_LKO_SR_POLICY,
+	MNET_FIB_LKO_LOCALSID_DECAP,
+
+	MNET_FIB_LKO_N_TYPES,
+} mnet_fib_lko_type;
 
 /* Lookup object; similar to next-hop in linux */
 struct mnet_fib_lko {
 	uint32_t index;
-	uint32_t next_type;
+	uint16_t next_type;
 };
 
 MLIB_POOL_DECLARE(mnet_fib_lko_pool, struct mnet_fib_lko, MLIB_POOL_IDX_INVALID)

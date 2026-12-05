@@ -41,33 +41,35 @@ Benchmark runs will be updated here. Currently, the Mpps per core (both 64B and 
 because of the lack of cache miss. I'll build a more robust test harness capable of sending complicated packets with
 numerous FIB routes, enough to make cache miss an issue. *Benchmarking code is AI-assissted and extensively verified.*
 
-**AMD Ryzen 9 7950X 16-Core Processor**, pinned to CPU 2, 3 s per run, commit `55e3bac`, 2026-12-04
+**AMD Ryzen 9 7950X 16-Core Processor**, pinned to CPU 2, 3 s per run, commit `40a92a2`, 2026-12-04
 
-| Traffic | Frame (B) | Mpps | ns/pkt | Gbit/s | p50 (µs) | p99 (µs) | p99.99 (µs) | max (µs) | Drops |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| IPv6 forward | 64 | 46.33 | 21.6 | 23.7 | 5.4 | 8.1 | 17.9 | 52.0 | 0 |
-| IPv6 forward | 1200 | 29.28 | 34.2 | 281.1 | 8.3 | 13.2 | 29.7 | 83.2 | 0 |
-| IPv6 forward | 1500 | 28.39 | 35.2 | 340.7 | 8.9 | 13.1 | 26.5 | 72.0 | 0 |
-| SRv6 End.X | 160 | 41.54 | 24.1 | 53.2 | 6.1 | 8.6 | 21.2 | 53.7 | 0 |
-| SRv6 End.X | 1200 | 29.62 | 33.8 | 284.4 | 8.6 | 11.5 | 24.7 | 49.4 | 0 |
-| SRv6 End.X | 1500 | 26.89 | 37.2 | 322.7 | 9.4 | 13.8 | 27.8 | 48.9 | 0 |
-| SRv6 End | 160 | 31.00 | 32.3 | 39.7 | 8.2 | 11.2 | 23.9 | 77.4 | 0 |
-| SRv6 End | 1200 | 23.83 | 42.0 | 228.8 | 10.5 | 16.2 | 32.0 | 82.0 | 0 |
-| SRv6 End | 1500 | 21.50 | 46.5 | 258.0 | 11.3 | 18.1 | 31.0 | 71.1 | 0 |
-| SRv6 End.DT6 | 160 | 33.03 | 30.3 | 42.3 | 7.7 | 10.3 | 23.4 | 86.5 | 0 |
-| SRv6 End.DT6 | 1200 | 25.05 | 39.9 | 240.5 | 10.1 | 13.7 | 26.6 | 53.4 | 0 |
-| SRv6 End.DT6 | 1500 | 23.63 | 42.3 | 283.6 | 10.7 | 14.2 | 27.3 | 54.4 | 0 |
-| SRv6 H.Encaps (3 SIDs) | 64 | 30.41 | 32.9 | 15.6 | 8.3 | 11.7 | 23.9 | 61.0 | 0 |
-| SRv6 H.Encaps (3 SIDs) | 1200 | 22.29 | 44.9 | 214.0 | 11.3 | 15.6 | 31.9 | 64.0 | 0 |
-| SRv6 H.Encaps (3 SIDs) | 1500 | 21.13 | 47.3 | 253.6 | 11.9 | 18.2 | 31.0 | 65.7 | 0 |
-| SRv6 H.Encaps.Red (3 SIDs) | 64 | 29.77 | 33.6 | 15.2 | 8.5 | 11.5 | 24.7 | 251.8 | 0 |
-| SRv6 H.Encaps.Red (3 SIDs) | 1200 | 22.43 | 44.6 | 215.3 | 11.3 | 15.5 | 29.6 | 64.8 | 0 |
-| SRv6 H.Encaps.Red (3 SIDs) | 1500 | 21.18 | 47.2 | 254.2 | 11.9 | 16.1 | 32.6 | 58.4 | 0 |
-| SRv6 H.Encaps (6 SIDs, slow path) | 64 | 27.60 | 36.2 | 14.1 | 9.0 | 13.5 | 28.3 | 51.9 | 0 |
-| SRv6 H.Encaps (6 SIDs, slow path) | 1200 | 16.11 | 62.1 | 154.7 | 15.5 | 23.4 | 40.1 | 64.8 | 0 |
-| SRv6 H.Encaps (6 SIDs, slow path) | 1500 | 14.93 | 67.0 | 179.2 | 16.6 | 25.5 | 43.1 | 73.8 | 0 |
+| Traffic                           | Frame (B) |  Mpps | ns/pkt | Gbit/s | p50 (µs) | p99 (µs) | p99.99 (µs) | max (µs) | Drops |
+|-----------------------------------|----------:|------:|-------:|-------:|---------:|---------:|------------:|---------:|------:|
+| IPv6 forward                      |        64 | 42.58 |   23.5 |   21.8 |      5.9 |      8.3 |        18.5 |     48.0 |     0 |
+| IPv6 forward                      |      1200 | 28.25 |   35.4 |  271.2 |      9.0 |     11.6 |        26.1 |     67.0 |     0 |
+| IPv6 forward                      |      1500 | 26.86 |   37.2 |  322.3 |      9.4 |     12.4 |        26.0 |     45.8 |     0 |
+| SRv6 End.X                        |       160 | 39.64 |   25.2 |   50.7 |      6.4 |      9.1 |        21.4 |     49.4 |     0 |
+| SRv6 End.X                        |      1200 | 29.11 |   34.3 |  279.5 |      8.7 |     11.8 |        24.7 |     48.0 |     0 |
+| SRv6 End.X                        |      1500 | 27.12 |   36.9 |  325.4 |      9.3 |     12.5 |        24.8 |     57.6 |     0 |
+| SRv6 End                          |       160 | 29.67 |   33.7 |   38.0 |      8.6 |     11.1 |        24.4 |     54.7 |     0 |
+| SRv6 End                          |      1200 | 22.79 |   43.9 |  218.8 |     11.1 |     14.3 |        28.2 |     52.0 |     0 |
+| SRv6 End                          |      1500 | 21.67 |   46.1 |  260.0 |     11.7 |     14.6 |        28.4 |     58.7 |     0 |
+| SRv6 End.DT6                      |       160 | 30.35 |   32.9 |   38.8 |      8.3 |     10.7 |        23.4 |     56.9 |     0 |
+| SRv6 End.DT6                      |      1200 | 24.15 |   41.4 |  231.8 |     10.5 |     13.6 |        26.7 |     64.9 |     0 |
+| SRv6 End.DT6                      |      1500 | 22.43 |   44.6 |  269.2 |     11.2 |     15.0 |        28.2 |     62.1 |     0 |
+| SRv6 H.Encaps (3 SIDs)            |        64 | 28.29 |   35.3 |   14.5 |      9.0 |     11.5 |        25.6 |     59.1 |     0 |
+| SRv6 H.Encaps (3 SIDs)            |      1200 | 20.99 |   47.6 |  201.5 |     12.0 |     15.0 |        27.9 |     52.9 |     0 |
+| SRv6 H.Encaps (3 SIDs)            |      1500 | 19.94 |   50.2 |  239.3 |     12.7 |     15.9 |        30.6 |     60.2 |     0 |
+| SRv6 H.Encaps.Red (3 SIDs)        |        64 | 27.62 |   36.2 |   14.1 |      9.2 |     11.6 |        24.5 |     47.4 |     0 |
+| SRv6 H.Encaps.Red (3 SIDs)        |      1200 | 21.40 |   46.7 |  205.4 |     11.9 |     14.9 |        28.2 |     46.1 |     0 |
+| SRv6 H.Encaps.Red (3 SIDs)        |      1500 | 19.92 |   50.2 |  239.0 |     12.8 |     15.6 |        29.5 |     54.5 |     0 |
+| SRv6 H.Encaps (6 SIDs, slow path) |        64 | 25.90 |   38.6 |   13.3 |      9.8 |     12.1 |        25.0 |     67.6 |     0 |
+| SRv6 H.Encaps (6 SIDs, slow path) |      1200 | 15.67 |   63.8 |  150.4 |     16.2 |     19.8 |        34.8 |     64.9 |     0 |
+| SRv6 H.Encaps (6 SIDs, slow path) |      1500 | 14.51 |   68.9 |  174.1 |     17.4 |     22.5 |        38.7 |     73.2 |     0 |
 
-Null backend, no NIC: Gbit/s is Mpps × frame size, not wire rate. Latency is per 256-packet frame (one `run_once`). Encap frame sizes are before encap.
+Null backend, no NIC: Gbit/s is Mpps × frame size, not wire rate. Latency is per 256-packet frame (one `run_once`).
+Encap frame sizes are before encap.
+
 
 ---
 <p align="left">
