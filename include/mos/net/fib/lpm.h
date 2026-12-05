@@ -12,8 +12,8 @@
 #include "mos/net/fib/lko.h"
 
 /* Needs to be a power-of-two */
-#define MNET_LPM_HASH_BUCKET_N	  524288
-#define MNET_LPM_HASH_BUCKET_SIZE 8   /* Max values per bucket */
+#define MNET_LPM_HASH_BUCKET_N	  131072
+#define MNET_LPM_HASH_BUCKET_SIZE 16  /* Max values per bucket */
 #define MNET_LPM_N_PREFIX_LENS	  129 /* /0 to /128 */
 
 _Static_assert((MNET_LPM_HASH_BUCKET_N & (MNET_LPM_HASH_BUCKET_N - 1)) == 0,
@@ -107,7 +107,7 @@ static __mos_always_inline int mnet_fib_lpm_search_in_bucket(struct mnet_fib_lpm
 	uint32_t want = create_tag_from_key(key);
 
 	// AVX/SSE2
-	uint32_t mask = mlib_u32x8_eq_mask(bucket->tags, want);
+	uint32_t mask = mlib_u32x16_eq_mask(bucket->tags, want);
 	while (mask) {
 		int i = __builtin_ctz(mask);
 

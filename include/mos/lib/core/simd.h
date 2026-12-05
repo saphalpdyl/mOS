@@ -13,8 +13,10 @@
 
 typedef uint32_t mlib_u32x8 __attribute__((vector_size(32)));
 typedef uint32_t mlib_u32x4 __attribute__((vector_size(16)));
+typedef uint32_t mlib_u32x16 __attribute__((vector_size(64)));
 typedef float mlib_f32x8 __attribute__((vector_size(32)));
 typedef float mlib_f32x4 __attribute__((vector_size(16)));
+typedef float mlib_f32x16 __attribute__((vector_size(64)));
 
 static __mos_always_inline uint32_t mlib_u32x8_eq_mask(const uint32_t *v, uint32_t x)
 {
@@ -46,6 +48,23 @@ static __mos_always_inline uint32_t mlib_u32x8_eq_mask(const uint32_t *v, uint32
 	}
 	return m;
 
+#endif
+}
+
+static __mos_always_inline uint32_t mlib_u32x16_eq_mask(const uint32_t *v, uint32_t x)
+{
+#if defined(__AVX512F__) && defined(__AVX512DQ__)
+
+	mlib_u32x16 a;
+	__builtin_memcpy(&a, v, sizeof(a));
+
+	return (uint32_t)__builtin_ia32_cvtd2mask512(a == x);
+
+#else
+	uint32_t lo = mlib_u32x8_eq_mask(v, x);
+	uint32_t hi = mlib_u32x8_eq_mask(v + 8, x);
+
+	return lo | (hi << 8);
 #endif
 }
 
