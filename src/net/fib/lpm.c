@@ -22,7 +22,19 @@ static struct mnet_fib_lpm_hash_table_active_prefix *alloc_active_prefix(void)
 int mnet_fib_lpm_hash_table_init(struct mnet_fib_lpm_hash_table *table)
 {
 	memset(table, 0, sizeof(struct mnet_fib_lpm_hash_table));
+
+	/* Precompute the hi and low mask*/
+	for (int prefix_len = 0; prefix_len < MNET_LPM_N_PREFIX_LENS; prefix_len++) {
+		uint32_t hi_bits = prefix_len > 64 ? 64 : prefix_len;
+		uint32_t lo_bits = prefix_len > 64 ? prefix_len - 64 : 0;
+
+		/* Precompute the network order too */
+		table->hi_mask[prefix_len] = mos_ntohll(mnet_ip6_mask64(hi_bits));
+		table->lo_mask[prefix_len] = mos_ntohll(mnet_ip6_mask64(lo_bits));
+	}
+
 	table->active_prefix = alloc_active_prefix();
+
 	if (!table->active_prefix)
 		return -ENOMEM;
 

@@ -6,7 +6,6 @@
 #ifndef MOS_SIMD_H
 #define MOS_SIMD_H
 
-#include <immintrin.h>
 #include <stdint.h>
 
 #include "mos/common.h"
@@ -16,7 +15,7 @@ typedef uint32_t mlib_u32x4 __attribute__((vector_size(16)));
 typedef uint32_t mlib_u32x16 __attribute__((vector_size(64)));
 typedef float mlib_f32x8 __attribute__((vector_size(32)));
 typedef float mlib_f32x4 __attribute__((vector_size(16)));
-typedef float mlib_f32x16 __attribute__((vector_size(64)));
+typedef int mlib_i32x16 __attribute__((vector_size(64)));
 
 static __mos_always_inline uint32_t mlib_u32x8_eq_mask(const uint32_t *v, uint32_t x)
 {
@@ -53,12 +52,20 @@ static __mos_always_inline uint32_t mlib_u32x8_eq_mask(const uint32_t *v, uint32
 
 static __mos_always_inline uint32_t mlib_u32x16_eq_mask(const uint32_t *v, uint32_t x)
 {
-#if defined(__AVX512F__) && defined(__AVX512DQ__)
+
+#if defined(__AVX512F__) && defined(__AVX512DQ__) && (defined(__GNUC__) || defined(__clang__))
 
 	mlib_u32x16 a;
 	__builtin_memcpy(&a, v, sizeof(a));
 
-	return (uint32_t)__builtin_ia32_cvtd2mask512(a == x);
+#if defined(__clang__)
+	/* 0x0 means the predicate: mmintrin equivalent -> _MM_CMPINT_EQ*/
+	return (uint32_t)__builtin_ia32_cmpd512_mask((mlib_i32x16)a, (mlib_i32x16){0} + (int32_t)x,
+						     0x0, -1);
+#else
+	return (uint32_t)__builtin_ia32_pcmpeqd512_mask((mlib_i32x16)a,
+							(mlib_i32x16){0} + (int32_t)x, -1);
+#endif
 
 #else
 	uint32_t lo = mlib_u32x8_eq_mask(v, x);

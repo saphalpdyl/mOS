@@ -53,19 +53,26 @@ static __mos_always_inline void mnet_fib_lookup_xn(struct mnet_fib_lpm_hash_tabl
 	uint64_t meta[MNET_FIB_LOOKUP_WIDTH];
 	uint32_t key[MNET_FIB_LOOKUP_WIDTH];
 
+	uint64_t da_hi[MNET_FIB_LOOKUP_WIDTH];
+	uint64_t da_lo[MNET_FIB_LOOKUP_WIDTH];
+
 	uint32_t pending = (1u << n) - 1;
 
 	for (int k = 0; k < n; k++) {
 		lko_idx[k] = mnet_fib_lko_pool_IDX_INVALID;
+		mnet_ip6_load(&da_hi[k], &da_lo[k], hdr[k]->da);
 	}
 
 	for (int i = 0; i < route_table->active_prefix->n_active_prefixes; i++) {
 		for (int j = 0; j < n; j++) {
-			meta[j] = mnet_fib_lpm_gen_meta(
-				fib_idx[j], route_table->active_prefix->active_prefixes[i]);
+			const uint8_t prefix_len = route_table->active_prefix->active_prefixes[i];
+			meta[j] = mnet_fib_lpm_gen_meta(fib_idx[j], prefix_len);
 
-			mnet_ip6_mask(&hi[j], &lo[j], hdr[j]->da,
-				      route_table->active_prefix->active_prefixes[i]);
+			const uint64_t hi_mask = route_table->hi_mask[prefix_len];
+			const uint64_t lo_mask = route_table->lo_mask[prefix_len];
+
+			hi[j] = da_hi[j] & hi_mask;
+			lo[j] = da_lo[j] & lo_mask;
 
 			key[j] = mnet_fib_hash_gen(MNET_FIB_HASH_SEED, &meta[j], &hi[j], &lo[j]);
 		}

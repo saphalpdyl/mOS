@@ -62,6 +62,10 @@ struct __attribute__((aligned(MLIB_CACHE_LINE_SIZE))) mnet_fib_lpm_hash_table_ac
 };
 
 struct __attribute__((aligned(MLIB_CACHE_LINE_SIZE))) mnet_fib_lpm_hash_table {
+	/* Precomputed masks for all prefixes in network order */
+	uint64_t hi_mask[MNET_LPM_N_PREFIX_LENS];
+	uint64_t lo_mask[MNET_LPM_N_PREFIX_LENS];
+
 	mnet_fib_lpm_hash_bucket_t buckets[MNET_LPM_HASH_BUCKET_N];
 	/* indexes the prefixes; prefixes with non-zero */
 	uint32_t prefix_counters[MNET_LPM_N_PREFIX_LENS];
@@ -103,7 +107,7 @@ static __mos_always_inline int mnet_fib_lpm_search_in_bucket(struct mnet_fib_lpm
 							     uint64_t meta, uint64_t hi,
 							     uint64_t lo)
 {
-	mnet_fib_lpm_hash_bucket_t *bucket = &table->buckets[key & (MNET_LPM_HASH_BUCKET_N - 1)];
+	mnet_fib_lpm_hash_bucket_t *bucket = &table->buckets[(key & (MNET_LPM_HASH_BUCKET_N - 1))];
 	uint32_t want = create_tag_from_key(key);
 
 	// AVX/SSE2

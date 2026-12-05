@@ -46,4 +46,12 @@ perf-record:
 
 .PHONY: perf-report
 perf-report:
-	perf report -i /tmp/perf.data --no-children
+	perf report -i /tmp/perf.data --no-children -s sym,srcfile
+
+perf-record-stress:
+	perf record -g -o /tmp/perf.data -- taskset -c 2 ./cmake-build-release-g/bench_fwd tests/data/bench/fib/ipv6_64.pcap 5 0 tests/data/bench/fib/routes.txt
+
+# Used to test compiler intrinsics for both compiler
+clang-release:
+	CC=clang cmake -S . -B cmake-build-clang-release -G Ninja -DCMAKE_BUILD_TYPE=Release
+	cmake --build cmake-build-clang-release

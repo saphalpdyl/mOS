@@ -3,12 +3,12 @@
  * Copyright (c) 2026 saphalpdyl.
  */
 
+#include <stdlib.h>
+
 #include "mos/net/fib/hash.h"
 #include "mos/net/fib/lko.h"
 #include "mos/net/fib/lpm.h"
 #include "mos/net/ip6/ip6.h"
-
-#include <stdlib.h>
 
 #include "test_common.h"
 
@@ -138,8 +138,8 @@ TEST(test_bucket_full)
 	/* Same key forces the same bucket */
 	uint32_t key = 42;
 	for (uint32_t i = 0; i < MNET_LPM_HASH_BUCKET_SIZE; i++)
-		CHECK(mnet_fib_lpm_insert_into_bucket(table, key, mnet_fib_lpm_gen_meta(i, 128),
-						      hi, lo, i + 1) == 0);
+		CHECK(mnet_fib_lpm_insert_into_bucket(table, key, mnet_fib_lpm_gen_meta(i, 128), hi,
+						      lo, i + 1) == 0);
 
 	CHECK(mnet_fib_lpm_insert_into_bucket(table, key,
 					      mnet_fib_lpm_gen_meta(MNET_LPM_HASH_BUCKET_SIZE, 128),
@@ -154,8 +154,8 @@ TEST(test_bucket_full)
 
 	/* Neighbouring bucket untouched */
 	uint32_t lko_idx = 0;
-	CHECK(mnet_fib_lpm_search_in_bucket(table, &lko_idx, key + 1,
-					    mnet_fib_lpm_gen_meta(0, 128), hi, lo) < 0);
+	CHECK(mnet_fib_lpm_search_in_bucket(table, &lko_idx, key + 1, mnet_fib_lpm_gen_meta(0, 128),
+					    hi, lo) < 0);
 	table_destroy(table);
 }
 
@@ -259,6 +259,41 @@ TEST(test_duplicate_insert_updates)
 
 	CHECK(mnet_fib_lpm_remove_from_bucket(table, key, meta, hi, lo) == 0);
 	CHECK(mnet_fib_lpm_search_in_bucket(table, &lko_idx, key, meta, hi, lo) < 0);
+
+	table_destroy(table);
+}
+
+/* The precomputed masks must give exactly what insert's mnet_ip6_mask gives */
+TEST(test_precomputed_masks_match_ip6_mask)
+{
+	struct mnet_fib_lpm_hash_table *table = table_alloc();
+	CHECK(mnet_fib_lpm_hash_table_init(table) == 0);
+
+	const mnet_ip6_t addrs[] = {
+		{0x20, 0x01, 0x0d, 0xb8, 0x12, 0x34, 0x56, 0x78, 0x9a, 0xbc, 0xde, 0xf0, 0x11, 0x22,
+		 0x33, 0x44},
+		{0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+		 0xff, 0xff},
+		{0x80, 0, 0, 0, 0, 0, 0, 0x01, 0x80, 0, 0, 0, 0, 0, 0, 0x01},
+	};
+
+	for (size_t a = 0; a < sizeof(addrs) / sizeof(addrs[0]); a++) {
+		uint64_t da_hi, da_lo;
+		mnet_ip6_load(&da_hi, &da_lo, addrs[a]);
+
+		for (int len = 0; len < MNET_LPM_N_PREFIX_LENS; len++) {
+			uint64_t want_hi, want_lo;
+			mnet_ip6_mask(&want_hi, &want_lo, addrs[a], (uint8_t)len);
+
+			CHECK((da_hi & table->hi_mask[len]) == want_hi);
+			CHECK((da_lo & table->lo_mask[len]) == want_lo);
+		}
+	}
+
+	/* Spot checks in wire order: /0 keeps nothing, /128 keeps everything */
+	CHECK(table->hi_mask[0] == 0 && table->lo_mask[0] == 0);
+	CHECK(table->hi_mask[128] == ~0ULL && table->lo_mask[128] == ~0ULL);
+	CHECK(table->lo_mask[64] == 0);
 
 	table_destroy(table);
 }
