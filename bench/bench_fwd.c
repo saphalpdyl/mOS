@@ -5,15 +5,17 @@
 
 /*
  * Forwarding benchmark: pcap-replay-rx -> ... -> interface-tx@null0 (null backend).
- * Usage: bench_fwd [pcap|-] [seconds] [delay]
+ * Usage: bench_fwd [pcap|-] [seconds] [delay] [routes]
  *   pcap   path, or - (or nothing) for the one embedded at build time
  *   delay  seconds to spin before starting, e.g. to pin a VM's vCPU thread first
+ *   routes route file from tools/fibgen; replaces the built-in routes, SIDs and policies
  * Use a Release build and pin it: taskset -c 2 ./bench_fwd
  *
  * Also times every run_once (one full frame through the graph) with the TSC and
  * prints its latency percentiles: the tail (p99.9, max) shows the OS interrupting us.
  */
 
+#include <inttypes.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -81,6 +83,97 @@ static void print_latency(uint32_t *cyc, uint32_t n, double ns_per_cycle, uint32
 	       100.0 * spikes / n, (double)cyc[n - 1] / p50);
 }
 
+/* Route file tables; owned until exit */
+struct fib_file {
+	struct mnet_fib_lko_config_static *lkos;
+	struct mnet_fib_adj_config_static *adjs;
+	struct mnet_fib_route_config_static *routes;
+	uint32_t n_adjs, n_routes;
+};
+
+static void free_fib_file(struct fib_file *ff)
+{
+	free(ff->lkos);
+	free(ff->adjs);
+	free(ff->routes);
+}
+
+/* Format in tools/fibgen/gen.py. Returns 0 or -1 */
+static int load_fib_file(const char *path, struct fib_file *ff)
+{
+	FILE *f = fopen(path, "r");
+	if (!f) {
+		fprintf(stderr, "cannot open %s\n", path);
+		return -1;
+	}
+
+	uint32_t cap = 0;
+	char line[128];
+	int res = 0;
+	for (uint32_t ln = 1; fgets(line, sizeof(line), f); ln++) {
+		uint64_t hi, lo;
+		unsigned plen, lko;
+		if (line[0] == '#' || line[0] == '\n')
+			continue;
+
+		if (sscanf(line, "adjs %" SCNu32, &ff->n_adjs) == 1) {
+			uint32_t n_lkos = ff->n_adjs + 1; /* + the End localsid */
+			ff->lkos = calloc(n_lkos, sizeof(*ff->lkos));
+			ff->adjs = calloc(ff->n_adjs, sizeof(*ff->adjs));
+			if (!ff->lkos || !ff->adjs) {
+				res = -1;
+				break;
+			}
+			for (uint32_t i = 0; i < ff->n_adjs; i++) {
+				ff->lkos[i] = (struct mnet_fib_lko_config_static){
+					.index = i + 1, .next_type = MNET_FIB_LKO_ADJ};
+				ff->adjs[i] = (struct mnet_fib_adj_config_static){
+					.lko_index = i + 1,
+					.ether_type = mos_htons(0x86DD),
+					.tx_if = 0,
+					.is_static_da = 1,
+					.far_da = {0x02, 0x00, 0x00, 0x00, 0x00, 0x01},
+				};
+			}
+			ff->lkos[ff->n_adjs] = (struct mnet_fib_lko_config_static){
+				.index = 1, .next_type = MNET_FIB_LKO_LOCALSID};
+			continue;
+		}
+
+		if (sscanf(line, "r %16" SCNx64 "%16" SCNx64 " %u %u", &hi, &lo, &plen, &lko) != 4 ||
+		    plen > 128) {
+			fprintf(stderr, "%s:%" PRIu32 ": bad line\n", path, ln);
+			res = -1;
+			break;
+		}
+
+		if (ff->n_routes == cap) {
+			cap = cap ? cap * 2 : 1024;
+			void *nr = realloc(ff->routes, cap * sizeof(*ff->routes));
+			if (!nr) {
+				res = -1;
+				break;
+			}
+			ff->routes = nr;
+		}
+
+		struct mnet_fib_route_config_static *r = &ff->routes[ff->n_routes++];
+		*r = (struct mnet_fib_route_config_static){.prefix_length = (uint8_t)plen,
+							   .lko_index = lko};
+		for (int b = 0; b < 8; b++) {
+			r->ip6[b] = (uint8_t)(hi >> (56 - 8 * b));
+			r->ip6[8 + b] = (uint8_t)(lo >> (56 - 8 * b));
+		}
+	}
+	fclose(f);
+
+	if (res == 0 && !ff->lkos) {
+		fprintf(stderr, "%s: missing 'adjs' line\n", path);
+		res = -1;
+	}
+	return res;
+}
+
 static double now_s(void)
 {
 	struct timespec ts;
@@ -94,6 +187,7 @@ int main(int argc, char **argv)
 	const char *pcap = argc > 1 && strcmp(argv[1], "-") != 0 ? argv[1] : NULL;
 	double seconds = argc > 2 ? atof(argv[2]) : 5.0;
 	double delay = argc > 3 ? atof(argv[3]) : 0.0;
+	const char *fib_path = argc > 4 ? argv[4] : NULL;
 
 #ifndef NDEBUG
 	fprintf(stderr, "warning: debug build; numbers are meaningless. Use Release.\n");
@@ -184,6 +278,28 @@ int main(int argc, char **argv)
 	config.n_static_seg6_routes = 3;
 	config.static_seg6_encap_routes = encaps;
 	config.n_static_seg6_encap_routes = 3;
+
+	/* Large FIB: tools/fibgen routes + one End localsid, nothing else */
+	static struct fib_file ff;
+	static struct mnet_fib_seg6_config_static fib_seg6[] = {{.behavior = MNET_SEG6_LOCAL_END}};
+	if (fib_path) {
+		if (load_fib_file(fib_path, &ff) != 0) {
+			free_fib_file(&ff);
+			return 1;
+		}
+		config.static_lkos = ff.lkos;
+		config.n_static_lkos = ff.n_adjs + 1;
+		config.static_adjs = ff.adjs;
+		config.n_static_adjs = ff.n_adjs;
+		config.static_routes = ff.routes;
+		config.n_static_routes = ff.n_routes;
+		config.static_seg6_routes = fib_seg6;
+		config.n_static_seg6_routes = 1;
+		config.static_seg6_encap_routes = NULL;
+		config.n_static_seg6_encap_routes = 0;
+		printf("%s: %" PRIu32 " routes\n", fib_path, ff.n_routes);
+	}
+
 	config.pcap_rx.pcap_file_path = pcap;
 	config.pcap_rx.ifindex = 0;
 
@@ -269,5 +385,6 @@ int main(int argc, char **argv)
 
 	mlib_worker_free(&worker);
 	mlib_pool_destroy(&pool);
+	free_fib_file(&ff);
 	return 0;
 }

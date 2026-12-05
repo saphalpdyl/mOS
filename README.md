@@ -37,9 +37,22 @@ What the current node graph looks like.
 
 ## Benchmark
 
-Benchmark runs will be updated here. Currently, the Mpps per core (both 64B and 1500B packets) is unrealistically high
-because of the lack of cache miss. I'll build a more robust test harness capable of sending complicated packets with
-numerous FIB routes, enough to make cache miss an issue. *Benchmarking code is AI-assissted and extensively verified.*
+Benchmark runs will be updated here. *Benchmarking code is AI-assissted and extensively verified.*
+
+### Stressed-case benchmark
+
+Stress-run with 1000000 64B packets each with 281K IPv6 routes and 21K SRv6 SIDs installed with 8 unique prefix length.
+
+**AMD Ryzen 9 7950X 16-Core Processor**, CPU 2, 3 s per run, commit `b4e09b8`
+
+| Traffic  | Mpps | ns/pkt | p50 (µs) | p99 (µs) | p99.99 (µs) | max (µs) | Drops |
+|----------|-----:|-------:|---------:|---------:|------------:|---------:|------:|
+| ipv6_64  | 7.77 |  128.8 |     32.4 |     43.7 |        76.5 |     84.6 |     0 |
+| mixed_64 | 6.83 |  146.4 |     36.7 |     53.4 |        82.9 |     91.4 |     0 | 
+
+### General Benchmark
+
+The Mpps per core (both 64B and 1500B packets) is unrealistically high because everything in L1, L2, and L3 caches.
 
 **AMD Ryzen 9 7950X 16-Core Processor**, pinned to CPU 2, 3 s per run, commit `40a92a2`, 2026-12-04
 

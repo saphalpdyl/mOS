@@ -10,7 +10,7 @@
 
 #include "mos/lib/core/pool.h"
 
-#define MNET_FIB_LKO_MAX_N 8096
+#define MNET_FIB_LKO_MAX_N 131072
 
 typedef enum {
 	MNET_FIB_LKO_DROP,

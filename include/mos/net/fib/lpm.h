@@ -12,7 +12,7 @@
 #include "mos/net/fib/lko.h"
 
 /* Needs to be a power-of-two */
-#define MNET_LPM_HASH_BUCKET_N	  128
+#define MNET_LPM_HASH_BUCKET_N	  524288
 #define MNET_LPM_HASH_BUCKET_SIZE 8   /* Max values per bucket */
 #define MNET_LPM_N_PREFIX_LENS	  129 /* /0 to /128 */
 
