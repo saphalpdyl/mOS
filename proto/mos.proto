@@ -1,0 +1,165 @@
+// mOS control messages (mosctl, the Maeto agent <-> mctrl).
+//
+// -> ctrl, names are identifiers
+// <- ctrl, indices are identifiers
+//
+// See why here:
+// https://git.saphal.me/saphalpdyl/Maeto/src/branch/main/libs/dataplane/dataplane_netlink.go
+
+syntax = "proto3";
+
+package mos;
+
+enum interface_type {
+  INTERFACE_TYPE_UNSPEC = 0;
+  INTERFACE_TYPE_PORT = 1;
+  INTERFACE_TYPE_SUB = 2;
+  INTERFACE_TYPE_TUN = 3;
+  INTERFACE_TYPE_LO = 4;
+}
+
+// Same values as mnet_fib_lko_type
+enum lko_type {
+  LKO_DROP = 0;
+  LKO_ADJ = 1;
+  LKO_LOCALSID = 2;
+  LKO_LB = 3;
+  LKO_GLEAN = 4;
+  LKO_LOCAL = 5;
+  LKO_SR_POLICY = 6;
+  LKO_LOCALSID_DECAP = 7;
+}
+
+// Same values as MNET_SEG6_LOCAL_*
+enum seg6_local_behavior {
+  SEG6_LOCAL_UNSPEC = 0;
+  SEG6_LOCAL_END = 1;
+  SEG6_LOCAL_END_X = 5;
+  SEG6_LOCAL_END_DT6 = 18;
+  SEG6_LOCAL_END_DT4 = 19;
+}
+
+// Same values as MNET_SEG6_ENCAPS_*
+enum seg6_encap_behavior {
+  SEG6_ENCAP_UNSPEC = 0;
+  SEG6_ENCAP_H = 1;
+  SEG6_ENCAP_H_RED = 2;
+  SEG6_ENCAP_H_L2 = 3;
+  SEG6_ENCAP_H_L2_RED = 4;
+}
+
+enum object_type {
+  OBJECT_UNSPEC = 0;
+  OBJECT_INTERFACE = 1;
+  OBJECT_ADJ = 2;
+  OBJECT_LKO = 3;
+  OBJECT_ROUTE = 4;
+  OBJECT_SEG6_LOCAL = 5;
+  OBJECT_SEG6_ENCAP = 6;
+}
+
+message ip6_prefix {
+  bytes addr = 1;
+  uint32 len = 2;
+}
+
+message interface {
+  string name = 1;
+  uint32 index = 2;
+  interface_type type = 3;
+  uint32 mtu = 4;
+  bytes mac = 5;
+  repeated ip6_prefix addrs = 6;
+  // PORT only
+  string backend = 7;
+  string backend_args = 8;
+}
+
+message adj {
+  string name = 1;
+  uint32 index = 2;
+  string iface_name = 3;
+  uint32 iface_index = 4;
+  uint32 ether_type = 5;
+  bool is_static_da = 6;
+  bytes far_da = 7;
+}
+
+message lko {
+  string name = 1;
+  uint32 index = 2;
+  lko_type type = 3;
+  // The adj, seg6 local or seg6 encap entry, by type; empty for types that point nowhere
+  string target_name = 4;
+  uint32 target_index = 5;
+}
+
+// Keyed by fib_index + prefix, no name
+message route {
+  uint32 fib_index = 1;
+  ip6_prefix prefix = 2;
+  string lko_name = 3;
+  uint32 lko_index = 4;
+}
+
+message seg6_local {
+  string name = 1;
+  uint32 index = 2;
+  seg6_local_behavior behavior = 3;
+  // End.X only
+  string adj_name = 4;
+  uint32 adj_index = 5;
+  // Decap behaviors only
+  uint32 vrf_index = 6;
+}
+
+message seg6_encap {
+  string name = 1;
+  uint32 index = 2;
+  seg6_encap_behavior behavior = 3;
+  bytes encap_sa = 4;
+  repeated bytes sids = 5;
+}
+
+// list returns up to a page of objects starting at cursor; reply.next_cursor 0 means done
+message list {
+  object_type type = 1;
+  uint32 cursor = 2;
+}
+
+message request {
+  uint32 id = 1;
+
+  oneof op {
+    interface iface_set = 10;
+    string iface_del = 11;
+    adj adj_set = 12;
+    string adj_del = 13;
+    lko lko_set = 14;
+    string lko_del = 15;
+    route route_add = 16;
+    route route_del = 17;
+    seg6_local seg6_local_set = 18;
+    string seg6_local_del = 19;
+    seg6_encap seg6_encap_set = 20;
+    string seg6_encap_del = 21;
+    list list = 22;
+  }
+}
+
+message reply {
+  uint32 id = 1;
+  // 0 or a negative errno
+  int32 err = 2;
+  // _set: the object's index
+  uint32 index = 3;
+
+  // list only: one of these is filled, by the requested type
+  uint32 next_cursor = 4;
+  repeated interface ifaces = 10;
+  repeated adj adjs = 11;
+  repeated lko lkos = 12;
+  repeated route routes = 13;
+  repeated seg6_local seg6_locals = 14;
+  repeated seg6_encap seg6_encaps = 15;
+}

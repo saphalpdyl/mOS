@@ -1,0 +1,35 @@
+# Names; 31 chars + NUL
+mos.interface.name max_size:32
+mos.adj.name max_size:32
+mos.adj.iface_name max_size:32
+mos.lko.name max_size:32
+mos.lko.target_name max_size:32
+mos.route.lko_name max_size:32
+mos.seg6_local.name max_size:32
+mos.seg6_local.adj_name max_size:32
+mos.seg6_encap.name max_size:32
+mos.request.iface_del max_size:32
+mos.request.adj_del max_size:32
+mos.request.lko_del max_size:32
+mos.request.seg6_local_del max_size:32
+mos.request.seg6_encap_del max_size:32
+
+# Addresses
+mos.ip6_prefix.addr max_size:16 fixed_length:true
+mos.interface.mac max_size:6 fixed_length:true
+mos.adj.far_da max_size:6 fixed_length:true
+mos.seg6_encap.encap_sa max_size:16 fixed_length:true
+# The SRH rewrite fits 8 SIDs (MNET_SEG6_ENCAP_REWRITE_MAX_SIZE)
+mos.seg6_encap.sids max_count:8 max_size:16 fixed_length:true
+
+mos.interface.addrs max_count:8
+mos.interface.backend max_size:16
+mos.interface.backend_args max_size:128
+
+# Objects per list page
+mos.reply.ifaces max_count:16
+mos.reply.adjs max_count:16
+mos.reply.lkos max_count:16
+mos.reply.routes max_count:16
+mos.reply.seg6_locals max_count:16
+mos.reply.seg6_encaps max_count:16

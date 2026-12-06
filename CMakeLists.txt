@@ -15,6 +15,15 @@ else ()
 endif ()
 option(MOS_SANITIZE "Build with ASan/UBSan" ${MOS_SANITIZE_DEFAULT})
 
+list(APPEND CMAKE_MODULE_PATH ${CMAKE_SOURCE_DIR}/cmake)
+set(NANOPB_SRC_ROOT_FOLDER ${CMAKE_SOURCE_DIR}/third_party/nanopb)
+find_package(Nanopb REQUIRED)
+
+#[[nanopb runtime + the C code `make proto` generates]]
+file(GLOB MPROTO_SRCS CONFIGURE_DEPENDS src/mctrl/proto/*.pb.c)
+add_library(mproto OBJECT ${MPROTO_SRCS} ${NANOPB_SRCS})
+target_include_directories(mproto PUBLIC src/mctrl/proto ${NANOPB_INCLUDE_DIRS})
+
 #[[Main library that defines the processing logic]]
 add_library(mlib OBJECT
         include/mos/mlib/core/buffer.h

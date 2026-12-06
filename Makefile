@@ -20,6 +20,18 @@ pa:
 pcaps:
 	uv run --project tools/pcapgen tools/pcapgen/gen.py
 
+PROTO_DIR  := proto
+PROTO_OUT  := src/mctrl/proto
+NANOPB_GEN := third_party/nanopb/generator/nanopb_generator.py
+
+# nanopb C code for every proto/*.proto (and its .options) into src/mctrl/proto/
+.PHONY: proto
+proto:
+	@command -v protoc >/dev/null || { echo "protoc not found: sudo apt install protobuf-compiler"; exit 1; }
+	@ls $(PROTO_DIR)/*.proto >/dev/null 2>&1 || { echo "no .proto files in $(PROTO_DIR)/"; exit 1; }
+	@mkdir -p $(PROTO_OUT)
+	uv run --quiet --no-project --with protobuf python3 $(NANOPB_GEN) -I $(PROTO_DIR) -D $(PROTO_OUT) $(PROTO_DIR)/*.proto
+
 GRAPH_DOT ?= tests/data/out/mos_graph.dot
 
 .PHONY: graph
