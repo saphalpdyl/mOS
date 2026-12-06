@@ -89,6 +89,8 @@ add_library(mio_host OBJECT
         include/mos/io/pcap.h
         src/io/host/pcap.c
         src/io/host/pcap_driver.c
+        include/mos/io/argparse.h
+        src/io/argparse.c
 )
 target_link_libraries(mio_host PUBLIC mlib)
 
@@ -156,8 +158,22 @@ add_executable(bench_fwd
         bench/pcap_embed.S
         src/io/host/pcap.c
         tests/nodes/null_tx.c
+        src/io/argparse.c
 )
 target_link_libraries(bench_fwd PRIVATE mlib mnet)
 target_compile_definitions(bench_fwd PRIVATE BENCH_EMBED_PCAP="${BENCH_PCAP}")
 set_source_files_properties(bench/pcap_embed.S PROPERTIES OBJECT_DEPENDS ${BENCH_PCAP})
 
+
+#[[ Editor-only: indexes unikraft's headers ]]
+set(UK_IDE_FLAGS ${CMAKE_SOURCE_DIR}/unikraft/.unikraft/build/ide_flags.cmake)
+if (EXISTS ${UK_IDE_FLAGS})
+    include(${UK_IDE_FLAGS})
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${UK_IDE_FLAGS})
+    file(GLOB UK_IDE_SOURCES CONFIGURE_DEPENDS unikraft/*.c src/io/unikr
+            aft/*.c)
+    add_library(unikraft_ide OBJECT EXCLUDE_FROM_ALL ${UK_IDE_SOURCES})
+    target_include_directories(unikraft_ide PRIVATE ${UK_IDE_INCLUDES})
+    target_compile_definitions(unikraft_ide PRIVATE ${UK_IDE_DEFINES})
+    target_compile_options(unikraft_ide PRIVATE ${UK_IDE_OPTIONS})
+endif ()

@@ -18,10 +18,7 @@
 #define TEST_STATIC_CAP 4
 
 /* Default route: 2001:db8::/32 -> lko 1 -> adj 1, back out if0 to the pcap sender */
-#define TEST_NEIGH_MAC                             \
-	{                                          \
-		0x02, 0x00, 0x00, 0x00, 0x00, 0x01 \
-	}
+#define TEST_NEIGH_MAC {0x02, 0x00, 0x00, 0x00, 0x00, 0x01}
 
 /*
  * Config only; tests may edit config / lkos / adjs / routes (capacity TEST_STATIC_CAP)
@@ -45,8 +42,8 @@
 	config.interfaces[0].ifindex = 0;                                                    \
 	config.interfaces[0].mtu = 1500;                                                     \
 	memcpy(config.interfaces[0].mac, if0_mac, MNET_MAC_ADDR_SIZE);                       \
-	config.interfaces[0].ip6_addrs = if0_ip6_addrs;                                      \
-	config.interfaces[0].n_ip6_addrs = 2;                                                \
+	config.interfaces[1].ip6_addrs = if0_ip6_addrs;                                      \
+	config.interfaces[1].n_ip6_addrs = 2;                                                \
 	config.n_interfaces = 1;                                                             \
 	struct mnet_fib_lko_config_static lkos[TEST_STATIC_CAP] = {                          \
 		{.index = 1, .next_type = MNET_FIB_LKO_ADJ},                                 \

@@ -7,8 +7,10 @@
 #include "mos/lib/core/log.h"
 #include "mos/net/interface.h"
 
-static int pcap_port_open(struct mnet_interface *iface, const char *args, void **port)
+static int pcap_port_open(struct mnet_interface *iface, const char *args,
+			  struct mlib_pool *pool, void **port)
 {
+	(void)pool;
 	(void)args;
 	(void)port;
 

@@ -32,7 +32,7 @@ static uint32_t copy_pcap(const char *args, struct mlib_pool *pool)
 {
 	const struct mnet_interface_backend *b = pcap_backend();
 	void *port = NULL;
-	if (!b || b->port_open(NULL, args, &port) != 0)
+	if (!b || b->port_open(NULL, args, NULL, &port) != 0)
 		return UINT32_MAX;
 
 	uint32_t bufs[MLIB_FRAME_MAX_SIZE], total = 0, n;
@@ -69,7 +69,7 @@ TEST(test_pcap_rx_bursts)
 
 	const struct mnet_interface_backend *b = pcap_backend();
 	void *port = NULL;
-	CHECK(b && b->port_open(NULL, "rx=" IN("ipv6_300.pcap"), &port) == 0);
+	CHECK(b && b->port_open(NULL, "rx=" IN("ipv6_300.pcap"), NULL, &port) == 0);
 
 	uint32_t bufs[MLIB_FRAME_MAX_SIZE];
 	CHECK(b->rx(port, &pool, bufs, MLIB_FRAME_MAX_SIZE) == MLIB_FRAME_MAX_SIZE);

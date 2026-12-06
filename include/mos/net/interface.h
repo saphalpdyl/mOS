@@ -32,8 +32,12 @@ struct __attribute__((aligned(64))) mnet_interface_backend {
 	uint32_t (*tx)(void *port, struct mlib_pool *pool, const uint32_t *bufs, uint32_t n);
 	/* Fills up to max fresh buffers into bufs; returns how many. Caller sets rx_if */
 	uint32_t (*rx)(void *port, struct mlib_pool *pool, uint32_t *bufs, uint32_t max);
-	/* args: backend-specific "key=value,..." string; iface may be written back (e.g. MAC) */
-	int (*port_open)(struct mnet_interface *iface, const char *args, void **port);
+	/*
+	 * args: backend-specific "key=value,..." string; iface may be written back (e.g. MAC).
+	 * pool: buffers the port may hold for its whole life (e.g. NIC rx rings)
+	 */
+	int (*port_open)(struct mnet_interface *iface, const char *args, struct mlib_pool *pool,
+			 void **port);
 	int (*port_close)(void *port);
 };
 

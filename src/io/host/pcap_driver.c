@@ -8,6 +8,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "mos/io/argparse.h"
 #include "mos/io/pcap.h"
 #include "mos/lib/core/buffer_pool.h"
 #include "mos/lib/core/log.h"
@@ -17,31 +18,6 @@ struct pcap_port {
 	FILE *tx;
 	FILE *rx;
 };
-
-/* Copies the value of `key` from "k1=v1,k2=v2" into a malloc'd string; NULL if absent */
-static char *arg_dup(const char *args, const char *key)
-{
-	size_t key_len = strlen(key);
-
-	for (const char *p = args; p && *p;) {
-		const char *end = strchr(p, ',');
-		size_t len = end ? (size_t)(end - p) : strlen(p);
-
-		if (len > key_len && strncmp(p, key, key_len) == 0 && p[key_len] == '=') {
-			size_t val_len = len - key_len - 1;
-			char *val = malloc(val_len + 1);
-			if (!val)
-				return NULL;
-			memcpy(val, p + key_len + 1, val_len);
-			val[val_len] = '\0';
-			return val;
-		}
-
-		p = end ? end + 1 : NULL;
-	}
-
-	return NULL;
-}
 
 static int open_tx(struct pcap_port *p, const char *path)
 {
@@ -102,11 +78,13 @@ static int pcap_port_close(void *port)
 }
 
 /* args: "rx=<path>,tx=<path>"; either may be left out, not both */
-static int pcap_port_open(struct mnet_interface *iface, const char *args, void **port)
+static int pcap_port_open(struct mnet_interface *iface, const char *args,
+			  struct mlib_pool *pool, void **port)
 {
+	(void)pool; /* rx allocates per call */
 
-	char *rx_path = arg_dup(args, "rx");
-	char *tx_path = arg_dup(args, "tx");
+	char *rx_path = mio_arg_get(args, "rx");
+	char *tx_path = mio_arg_get(args, "tx");
 	if (!rx_path && !tx_path) {
 		MLIB_LOG_ERR("pcap backend needs args \"rx=<path>\" and/or \"tx=<path>\"");
 		return -EINVAL;

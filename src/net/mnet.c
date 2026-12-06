@@ -67,7 +67,8 @@ static void close_ports(struct mnet_interface_pool *pool)
 	}
 }
 
-static int copy_interfaces(struct mnet_interface_pool *pool, const struct mos_config *config)
+static int copy_interfaces(struct mnet_interface_pool *pool, struct mlib_pool *buf_pool,
+			   const struct mos_config *config)
 {
 	for (uint32_t i = 0; i < config->n_interfaces; i++) {
 		const struct mlib_interface_config *c = &config->interfaces[i];
@@ -105,7 +106,8 @@ static int copy_interfaces(struct mnet_interface_pool *pool, const struct mos_co
 			return -ENOENT;
 		}
 
-		int res = iface->backend->port_open(iface, c->backend_args, &iface->port);
+		int res = iface->backend->port_open(iface, c->backend_args, buf_pool,
+						   &iface->port);
 		if (res != 0) {
 			MLIB_LOG_ERR("interface %u: %s port_open failed: %d", c->ifindex,
 				     iface->backend->name, res);
@@ -415,7 +417,7 @@ static int init(struct mlib_worker *worker)
 	    (res = mnet_fib_seg6_encap_pool_init(seg6_encap_pool, MNET_FIB_SEG6_MAX_N)) != 0)
 		goto fail;
 
-	if ((res = copy_interfaces(iface_pool, config)) != 0 ||
+	if ((res = copy_interfaces(iface_pool, worker->pool, config)) != 0 ||
 	    (res = copy_lkos(lko_pool, config)) != 0 ||
 	    (res = copy_adjs(adj_pool, lko_pool, iface_pool, config)) != 0 ||
 	    (res = copy_routes(hash_table, config)) != 0 ||

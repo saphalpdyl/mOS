@@ -43,3 +43,5 @@ __pycache__/
 
 # -- temps ---
 .temps/**
+# Unikraft compile database (symlink to the generated one)
+unikraft/compile_commands.json

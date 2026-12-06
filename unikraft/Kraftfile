@@ -1,6 +1,14 @@
 spec: v0.6
-name: mos
-unikraft: stable
+name: mos-kernel
+
+unikraft:
+  version: stable
+  kconfig:
+    CONFIG_LIBUKNETDEV: 'y'
+    CONFIG_LIBUKBUS_PCI: 'y'
+    CONFIG_LIBVIRTIO_PCI: 'y'
+    CONFIG_LIBVIRTIO_NET: 'y'
+
 libraries:
   musl: stable
 targets:
