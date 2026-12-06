@@ -6,9 +6,9 @@
 #include <string.h>
 
 #include "mos/config.h"
-#include "mos/lib/core/buffer_pool.h"
-#include "mos/lib/graph/frame.h"
-#include "mos/lib/graph/worker.h"
+#include "mos/mlib/core/buffer_pool.h"
+#include "mos/mlib/graph/frame.h"
+#include "mos/mlib/graph/worker.h"
 
 #include "test_common.h"
 

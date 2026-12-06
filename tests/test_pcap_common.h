@@ -10,10 +10,10 @@
 #include <string.h>
 
 #include "mos/config.h"
-#include "mos/lib/core/buffer_pool.h"
-#include "mos/lib/graph/worker.h"
-#include "mos/net/endian.h"
-#include "mos/net/fib/lko.h"
+#include "mos/mlib/core/buffer_pool.h"
+#include "mos/mlib/graph/worker.h"
+#include "mos/mnet/endian.h"
+#include "mos/mnet/fib/lko.h"
 
 #define TEST_STATIC_CAP 4
 

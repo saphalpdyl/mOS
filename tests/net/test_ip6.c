@@ -3,7 +3,7 @@
  * Copyright (c) 2026 saphalpdyl.
  */
 
-#include "mos/net/ip6/ip6.h"
+#include "mos/mnet/ip6/ip6.h"
 
 #include "test_common.h"
 

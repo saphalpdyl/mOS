@@ -3,7 +3,7 @@
  * Copyright (c) 2026 saphalpdyl.
  */
 
-#include "mos/net/ethernet/mac.h"
+#include "mos/mnet/ethernet/mac.h"
 
 #include "test_common.h"
 

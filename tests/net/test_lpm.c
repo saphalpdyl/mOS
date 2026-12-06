@@ -5,10 +5,10 @@
 
 #include <stdlib.h>
 
-#include "mos/net/fib/hash.h"
-#include "mos/net/fib/lko.h"
-#include "mos/net/fib/lpm.h"
-#include "mos/net/ip6/ip6.h"
+#include "mos/mnet/fib/hash.h"
+#include "mos/mnet/fib/lko.h"
+#include "mos/mnet/fib/lpm.h"
+#include "mos/mnet/ip6/ip6.h"
 
 #include "test_common.h"
 

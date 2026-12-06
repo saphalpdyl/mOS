@@ -3,8 +3,8 @@
  * Copyright (c) 2026 saphalpdyl.
  */
 
-#include "mos/lib/core/buffer_pool.h"
-#include "mos/lib/graph/worker.h"
+#include "mos/mlib/core/buffer_pool.h"
+#include "mos/mlib/graph/worker.h"
 
 #include "test_common.h"
 #include "test_pcap_common.h"

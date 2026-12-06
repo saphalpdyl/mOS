@@ -18,11 +18,11 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "mos/lib/core/log.h"
-#include "mos/net/endian.h"
-#include "mos/net/fib/lko.h"
-#include "mos/net/interface.h"
-#include "mos/net/srv6/seg6.h"
+#include "mos/mlib/core/log.h"
+#include "mos/mnet/endian.h"
+#include "mos/mnet/fib/lko.h"
+#include "mos/mnet/interface.h"
+#include "mos/mnet/srv6/seg6.h"
 
 static struct mos_config *cfg;
 

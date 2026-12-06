@@ -7,7 +7,7 @@
 #include <stdint.h>
 #include <string.h>
 
-#include "mos/lib/core/pool.h"
+#include "mos/mlib/core/pool.h"
 
 #include "test_common.h"
 

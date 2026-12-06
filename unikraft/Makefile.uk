@@ -12,12 +12,12 @@ CINCLUDES-y += -I$(MOS_ROOT)/tests
 APPMOS_SRCS-y += $(APPMOS_BASE)/aligned_alloc.c
 
 # mlib; graph_dot.c is a host debug aid (writes a file)
-APPMOS_SRCS-y += $(wildcard $(MOS_ROOT)/src/lib/core/*.c)
-APPMOS_SRCS-y += $(filter-out %/graph_dot.c,$(wildcard $(MOS_ROOT)/src/lib/graph/*.c))
+APPMOS_SRCS-y += $(wildcard $(MOS_ROOT)/src/mlib/core/*.c)
+APPMOS_SRCS-y += $(filter-out %/graph_dot.c,$(wildcard $(MOS_ROOT)/src/mlib/graph/*.c))
 
 # mnet: all portable, includes subdirectories
-APPMOS_SRCS-y += $(shell find $(MOS_ROOT)/src/net -name '*.c')
-APPMOS_SRCS-y += $(MOS_ROOT)/src/api/mapi.c
+APPMOS_SRCS-y += $(shell find $(MOS_ROOT)/src/mnet -name '*.c')
+APPMOS_SRCS-y += $(MOS_ROOT)/src/mapi/mapi.c
 # fib hash uses CRC32 instructions
 APPMOS_CFLAGS-y += -msse4.2
 APPMOS_CFLAGS-y += -DNDEBUG
@@ -28,12 +28,12 @@ BENCH_PCAP := $(MOS_ROOT)/tests/data/bench/ipv6_64.pcap
 #APPMOS_SRCS-y += $(MOS_ROOT)/bench/bench_fwd.c
 #APPMOS_SRCS-y += $(MOS_ROOT)/bench/pcap_replay_rx.c
 #APPMOS_SRCS-y += $(MOS_ROOT)/bench/pcap_embed.S
-APPMOS_SRCS-y += $(MOS_ROOT)/src/io/host/pcap.c
+APPMOS_SRCS-y += $(MOS_ROOT)/src/mio/host/pcap.c
 APPMOS_SRCS-y += $(MOS_ROOT)/tests/nodes/null_tx.c
 
 # MNET Backend
-APPMOS_SRCS-y += $(MOS_ROOT)/src/io/argparse.c
-APPMOS_SRCS-y += $(MOS_ROOT)/src/io/unikraft/uknetdev.c
+APPMOS_SRCS-y += $(MOS_ROOT)/src/mio/argparse.c
+APPMOS_SRCS-y += $(MOS_ROOT)/src/mio/unikraft/uknetdev.c
 APPMOS_SRCS-y += $(MOS_ROOT)/tests/uktest/scenarios.c
 
 # Routes for the "fib" stress scenario, embedded when present (tools/uktest/stress.sh)

@@ -5,10 +5,10 @@
 
 #include <string.h>
 
-#include "mos/lib/core/buffer.h"
-#include "mos/lib/graph/worker.h"
-#include "mos/net/ethernet/ethernet.h"
-#include "mos/net/ip6/ip6_hdr.h"
+#include "mos/mlib/core/buffer.h"
+#include "mos/mlib/graph/worker.h"
+#include "mos/mnet/ethernet/ethernet.h"
+#include "mos/mnet/ip6/ip6_hdr.h"
 
 #include "test_common.h"
 #include "test_pcap_common.h"

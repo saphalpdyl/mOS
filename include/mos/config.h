@@ -9,11 +9,11 @@
 #include <stdint.h>
 #include <string.h>
 
-#include "mos/lib/core/buffer.h"
-#include "mos/net/ethernet/mac.h"
-#include "mos/net/fib/lko.h"
-#include "mos/net/interface.h"
-#include "mos/net/ip6/ip6.h"
+#include "mos/mlib/core/buffer.h"
+#include "mos/mnet/ethernet/mac.h"
+#include "mos/mnet/fib/lko.h"
+#include "mos/mnet/interface.h"
+#include "mos/mnet/ip6/ip6.h"
 
 struct mio_pcap_rx_config {
 	const char *pcap_file_path;

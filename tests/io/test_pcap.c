@@ -5,8 +5,8 @@
 
 #include <string.h>
 
-#include "mos/lib/core/buffer_pool.h"
-#include "mos/net/interface.h"
+#include "mos/mlib/core/buffer_pool.h"
+#include "mos/mnet/interface.h"
 
 #include "test_common.h"
 #include "test_pcap_common.h"

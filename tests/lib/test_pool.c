@@ -8,7 +8,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "mos/lib/core/buffer_pool.h"
+#include "mos/mlib/core/buffer_pool.h"
 
 #include "test_common.h"
 

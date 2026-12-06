@@ -14,11 +14,11 @@
 #include <string.h>
 
 #include "mos/config.h"
-#include "mos/io/pcap.h"
-#include "mos/lib/core/buffer_pool.h"
-#include "mos/lib/core/log.h"
-#include "mos/lib/graph/node.h"
-#include "mos/lib/graph/worker.h"
+#include "mos/mio/pcap.h"
+#include "mos/mlib/core/buffer_pool.h"
+#include "mos/mlib/core/log.h"
+#include "mos/mlib/graph/node.h"
+#include "mos/mlib/graph/worker.h"
 
 extern const uint8_t bench_pcap_start[], bench_pcap_end[];
 

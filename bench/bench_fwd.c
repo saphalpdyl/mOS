@@ -23,12 +23,12 @@
 #include <time.h>
 
 #include "mos/config.h"
-#include "mos/lib/core/buffer_pool.h"
-#include "mos/lib/graph/worker.h"
-#include "mos/net/endian.h"
-#include "mos/net/fib/lko.h"
+#include "mos/mlib/core/buffer_pool.h"
+#include "mos/mlib/graph/worker.h"
+#include "mos/mnet/endian.h"
+#include "mos/mnet/fib/lko.h"
 
-#include "mos/net/srv6/seg6.h"
+#include "mos/mnet/srv6/seg6.h"
 
 #define BATCH 1024 /* run_once calls between clock reads */
 #define MAX_SAMPLES (1u << 22) /* ~25 s of frames at ~40 Mpps */

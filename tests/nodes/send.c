@@ -5,10 +5,10 @@
 
 #include <stdio.h>
 
-#include "mos/lib/core/buffer_pool.h"
-#include "mos/lib/graph/frame.h"
-#include "mos/lib/graph/node.h"
-#include "mos/lib/graph/worker.h"
+#include "mos/mlib/core/buffer_pool.h"
+#include "mos/mlib/graph/frame.h"
+#include "mos/mlib/graph/node.h"
+#include "mos/mlib/graph/worker.h"
 
 static uint32_t send_process_frame(struct mlib_worker *, mlib_rte_handle_t, mlib_frame_handle_t);
 

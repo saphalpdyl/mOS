@@ -5,8 +5,8 @@
 #include <uk/netdev.h>
 
 #include "mos/config.h"
-#include "mos/lib/core/buffer_pool.h"
-#include "mos/lib/graph/worker.h"
+#include "mos/mlib/core/buffer_pool.h"
+#include "mos/mlib/graph/worker.h"
 #include "uktest/scenarios.h"
 
 #define MACSTR	   "%02x:%02x:%02x:%02x:%02x:%02x"

@@ -9,7 +9,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "mos/io/pcap.h"
+#include "mos/mio/pcap.h"
 
 #include "test_common.h"
 

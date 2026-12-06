@@ -8,8 +8,8 @@
 
 #include <stdio.h>
 
-#include "mos/lib/graph/node.h"
-#include "mos/lib/graph/worker.h"
+#include "mos/mlib/graph/node.h"
+#include "mos/mlib/graph/worker.h"
 
 extern int failures;
 

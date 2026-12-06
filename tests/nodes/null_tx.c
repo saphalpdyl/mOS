@@ -3,9 +3,9 @@
  * Copyright (c) 2026 saphalpdyl.
  */
 
-#include "mos/lib/core/buffer_pool.h"
-#include "mos/lib/core/log.h"
-#include "mos/net/interface.h"
+#include "mos/mlib/core/buffer_pool.h"
+#include "mos/mlib/core/log.h"
+#include "mos/mnet/interface.h"
 
 static int pcap_port_open(struct mnet_interface *iface, const char *args,
 			  struct mlib_pool *pool, void **port)
