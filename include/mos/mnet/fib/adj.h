@@ -6,7 +6,7 @@
 #ifndef MOS_ADJ_H
 #define MOS_ADJ_H
 
-#include "mos/mlib/core/pool.h"
+#include "mos/mlib/core/table.h"
 #include "mos/mnet/ethernet/ethernet.h"
 #include "mos/mnet/ethernet/mac.h"
 #include "mos/mnet/fib/lko.h"
@@ -24,6 +24,6 @@ struct __attribute__((aligned(32))) mnet_fib_adj {
 
 _Static_assert(sizeof(struct mnet_fib_adj) == 32, "");
 
-MLIB_POOL_DECLARE(mnet_fib_adj_pool, struct mnet_fib_adj, MLIB_POOL_IDX_INVALID)
+MLIB_GLT_DECLARE(mnet_fib_adj_table, mnet_fib_adj, MNET_FIB_ADJ_MAX_N)
 
 #endif // MOS_ADJ_H

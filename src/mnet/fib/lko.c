@@ -5,6 +5,6 @@
 
 #include "mos/mnet/fib/lko.h"
 
-#include "mos/mlib/core/pool.h"
+#include "mos/mlib/core/table.h"
 
-MLIB_POOL_DEFINE(mnet_fib_lko_pool, struct mnet_fib_lko)
+MLIB_GLT_DEFINE(mnet_fib_lko_table, mnet_fib_lko, MNET_FIB_LKO_MAX_N)

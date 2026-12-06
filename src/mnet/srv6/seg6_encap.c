@@ -6,6 +6,8 @@
  *
  */
 
+#include <stdlib.h>
+
 #include "mos/common.h"
 #include "mos/mlib/core/buffer_pool.h"
 #include "mos/mlib/core/log.h"
@@ -26,8 +28,8 @@ enum {
 };
 
 struct seg6_encap_data {
-	struct mnet_fib_seg6_encap_pool *pool;
-	struct mnet_fib_adj_pool *adj_pool;
+	struct mnet_fib_seg6_encap_table *table;
+	struct mnet_fib_adj_table *adj_table;
 };
 
 static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this_node_rte_handle,
@@ -42,7 +44,7 @@ static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this
 		struct mlib_buffer *buf = mlib_pool_get_buffer(worker->pool, frame->bufs[i]);
 		struct mnet_scratch *scr = (struct mnet_scratch *)buf->scratch;
 		struct mnet_fib_seg6_encap_entry *entry =
-			mnet_fib_seg6_encap_pool_get(data->pool, scr->seg6_idx);
+			mnet_fib_seg6_encap_table_get(data->table, scr->seg6_idx);
 
 		if (__mos_unlikely(!entry)) {
 			MLIB_LOG_ERR("got encap without corresponding entry");
@@ -79,10 +81,10 @@ static int init(struct mlib_worker *worker, mlib_rte_handle_t this_node_rte_hand
 	if (!data)
 		return -ENOMEM;
 
-	data->pool = worker->modules[MNET_WM_SEG6_ENCAP_TABLE];
-	data->adj_pool = worker->modules[MNET_WM_ADJ_TABLE];
+	data->table = worker->modules[MNET_WM_SEG6_ENCAP_TABLE];
+	data->adj_table = worker->modules[MNET_WM_ADJ_TABLE];
 
-	if (!data->pool || !data->adj_pool) {
+	if (!data->table || !data->adj_table) {
 		MLIB_LOG_ERR("either one of the GLT is not inited");
 		return -EINVAL;
 	}

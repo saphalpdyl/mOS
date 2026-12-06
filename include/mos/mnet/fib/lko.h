@@ -8,7 +8,7 @@
 
 #include <stdint.h>
 
-#include "mos/mlib/core/pool.h"
+#include "mos/mlib/core/table.h"
 
 #define MNET_FIB_LKO_MAX_N 131072
 
@@ -31,6 +31,6 @@ struct mnet_fib_lko {
 	uint16_t next_type;
 };
 
-MLIB_POOL_DECLARE(mnet_fib_lko_pool, struct mnet_fib_lko, MLIB_POOL_IDX_INVALID)
+MLIB_GLT_DECLARE(mnet_fib_lko_table, mnet_fib_lko, MNET_FIB_LKO_MAX_N)
 
 #endif // MOS_LKR_H

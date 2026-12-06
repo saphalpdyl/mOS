@@ -3,6 +3,8 @@
  * Copyright (c) 2026 saphalpdyl.
  */
 
+#include <stdlib.h>
+
 #include "mos/common.h"
 #include "mos/mlib/core/buffer_pool.h"
 #include "mos/mlib/core/log.h"
@@ -25,8 +27,8 @@ enum {
 };
 
 struct seg6_encap_data {
-	struct mnet_fib_seg6_local_pool *pool;
-	struct mnet_fib_adj_pool *adj_pool;
+	struct mnet_fib_seg6_local_table *table;
+	struct mnet_fib_adj_table *adj_table;
 };
 
 static __mos_always_inline int seg6_advance(struct mnet_ip6_hdr_ext_srh *srh_hdr,
@@ -105,9 +107,14 @@ static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this
 #endif
 
 		struct seg6_encap_data *data = rte->data;
-		struct mnet_fib_seg6_local_entry *s_entry = mnet_fib_seg6_local_pool_get(
-			data->pool, ((struct mnet_scratch *)buf->scratch)->seg6_idx);
+		struct mnet_fib_seg6_local_entry *s_entry = mnet_fib_seg6_local_table_get(
+			data->table, ((struct mnet_scratch *)buf->scratch)->seg6_idx);
 		struct mnet_ip6_header *hdr = mlib_buffer_get_data(buf);
+		if (__mos_unlikely(!s_entry)) {
+			MLIB_LOG_ERR("got a localsid without corresponding entry");
+			nexts[i] = NODE_NEXT_DROP;
+			continue;
+		}
 
 		switch (s_entry->behavior) {
 		case MNET_SEG6_LOCAL_END:
@@ -150,10 +157,10 @@ static int init(struct mlib_worker *worker, mlib_rte_handle_t this_node_rte_hand
 	if (!data)
 		return -ENOMEM;
 
-	data->pool = worker->modules[MNET_WM_SEG6_LOCAL_TABLE];
-	data->adj_pool = worker->modules[MNET_WM_ADJ_TABLE];
+	data->table = worker->modules[MNET_WM_SEG6_LOCAL_TABLE];
+	data->adj_table = worker->modules[MNET_WM_ADJ_TABLE];
 
-	if (!data->pool || !data->adj_pool) {
+	if (!data->table || !data->adj_table) {
 		MLIB_LOG_ERR("either one of the GLT is not inited");
 		return -EINVAL;
 	}

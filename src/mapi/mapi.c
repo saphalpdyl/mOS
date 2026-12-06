@@ -28,15 +28,12 @@ extern const struct mnet_interface_backend
 	__attribute__((weak));
 
 /*
- * Config indexes are pool indexes: the pools are fresh, so the i-th add returns
- * _IDX_FIRST + i. lko/adj indexes start at 1 (0 is invalid).
- *
- * References to other pools are only checked against the pool size, since the target
- * may be added later (an lko and its adj point at each other).
+ * References to other tables are only range checked, since the target may be set
+ * later (an lko and its adj point at each other).
  */
-static int idx_in_pool(uint32_t idx, uint32_t first, uint32_t n_total)
+static int idx_in_table(uint32_t idx, uint32_t first, uint32_t n_max)
 {
-	return idx >= first && idx < n_total;
+	return idx >= first && idx < n_max;
 }
 
 static const struct mnet_interface_backend *find_backend(const char *name)
@@ -98,77 +95,72 @@ int mapi_iface_set(struct mlib_worker *worker, const struct mlib_interface_confi
 	return 0;
 }
 
-int mapi_lko_add(struct mlib_worker *worker, const struct mnet_fib_lko_config_static *c)
+int mapi_lko_set(struct mlib_worker *worker, uint32_t slot,
+		 const struct mnet_fib_lko_config_static *c)
 {
-	struct mnet_fib_lko_pool *pool = worker->modules[MNET_WM_LKO_TABLE];
-	struct mnet_fib_adj_pool *adj_pool = worker->modules[MNET_WM_ADJ_TABLE];
+	struct mnet_fib_lko_table *table = worker->modules[MNET_WM_LKO_TABLE];
 
 	if (c->next_type == MNET_FIB_LKO_ADJ &&
-	    !idx_in_pool(c->index, mnet_fib_adj_pool_IDX_FIRST, adj_pool->n_total)) {
-		MLIB_LOG_ERR("lko: adj index %u out of range", c->index);
+	    !idx_in_table(c->index, mnet_fib_adj_table_IDX_FIRST, MNET_FIB_ADJ_MAX_N)) {
+		MLIB_LOG_ERR("lko %u: adj index %u out of range", slot, c->index);
 		return -EINVAL;
 	}
 
-	int idx = mnet_fib_lko_pool_alloc(pool);
-	if (idx < 0)
-		return idx;
+	struct mnet_fib_lko lko = {
+		.index = c->index,
+		.next_type = c->next_type,
+	};
 
-	struct mnet_fib_lko *lko = mnet_fib_lko_pool_get(pool, (uint32_t)idx);
-	lko->index = c->index;
-	lko->next_type = c->next_type;
-
-	return idx;
+	return mnet_fib_lko_table_set(table, slot, lko);
 }
 
-/* After the lko is added: parent_lko is a copy, so the lko must be final */
-int mapi_adj_add(struct mlib_worker *worker, const struct mnet_fib_adj_config_static *c)
+/* After its lko is set: this rewrites the lko's next_type */
+int mapi_adj_set(struct mlib_worker *worker, uint32_t slot,
+		 const struct mnet_fib_adj_config_static *c)
 {
-	struct mnet_fib_adj_pool *pool = worker->modules[MNET_WM_ADJ_TABLE];
-	struct mnet_fib_lko_pool *lko_pool = worker->modules[MNET_WM_LKO_TABLE];
+	struct mnet_fib_adj_table *table = worker->modules[MNET_WM_ADJ_TABLE];
+	struct mnet_fib_lko_table *lko_table = worker->modules[MNET_WM_LKO_TABLE];
 	struct mnet_interface_table *iface_table = worker->modules[MNET_WM_IFACE_TABLE];
 
-	if (!idx_in_pool(c->lko_index, mnet_fib_lko_pool_IDX_FIRST, lko_pool->n_total)) {
-		MLIB_LOG_ERR("adj: lko_index %u out of range", c->lko_index);
+	struct mnet_fib_lko *lko = mnet_fib_lko_table_get(lko_table, c->lko_index);
+	if (!lko) {
+		MLIB_LOG_ERR("adj %u: no lko at lko_index %u", slot, c->lko_index);
 		return -EINVAL;
 	}
 
 	struct mnet_interface *iface = mnet_interface_table_get(iface_table, c->tx_if);
 	if (!iface) {
-		MLIB_LOG_ERR("adj: no interface with tx_if %u", c->tx_if);
+		MLIB_LOG_ERR("adj %u: no interface with tx_if %u", slot, c->tx_if);
 		return -EINVAL;
 	}
 
-	int idx = mnet_fib_adj_pool_alloc(pool);
-	if (idx < 0)
-		return idx;
-
-	struct mnet_fib_adj *adj = mnet_fib_adj_pool_get(pool, (uint32_t)idx);
-	struct mnet_fib_lko *lko = mnet_fib_lko_pool_get(lko_pool, c->lko_index);
+	struct mnet_fib_adj adj = {
+		.tx_if = c->tx_if,
+		.parent_lko = c->lko_index,
+		.ref_count = c->ref_count,
+	};
 
 	struct mnet_ethernet_header hdr = {.ether_type = c->ether_type};
 	memcpy(&hdr.sa, iface->mac, sizeof(mnet_ether_mac_t));
 	if (c->is_static_da) {
-		lko->next_type = MNET_FIB_LKO_ADJ;
 		memcpy(&hdr.da, c->far_da, sizeof(mnet_ether_mac_t));
-		memcpy(adj->dst_mac, c->far_da, sizeof(mnet_ether_mac_t));
-	} else {
-		lko->next_type = MNET_FIB_LKO_GLEAN;
+		memcpy(adj.dst_mac, c->far_da, sizeof(mnet_ether_mac_t));
 	}
+	adj.rewrite = hdr;
 
-	adj->tx_if = c->tx_if;
-	adj->parent_lko = c->lko_index;
-	adj->ref_count = c->ref_count;
-	adj->rewrite = hdr;
+	int res = mnet_fib_adj_table_set(table, slot, adj);
+	if (res != 0)
+		return res;
 
-	return idx;
+	lko->next_type = c->is_static_da ? MNET_FIB_LKO_ADJ : MNET_FIB_LKO_GLEAN;
+	return 0;
 }
 
 int mapi_route_add(struct mlib_worker *worker, const struct mnet_fib_route_config_static *c)
 {
 	struct mnet_fib_lpm_hash_table *table = worker->modules[MNET_WM_ROUTE_TABLE];
-	struct mnet_fib_lko_pool *lko_pool = worker->modules[MNET_WM_LKO_TABLE];
 
-	if (!idx_in_pool(c->lko_index, mnet_fib_lko_pool_IDX_FIRST, lko_pool->n_total)) {
+	if (!idx_in_table(c->lko_index, mnet_fib_lko_table_IDX_FIRST, MNET_FIB_LKO_MAX_N)) {
 		MLIB_LOG_ERR("route: lko_index %u out of range", c->lko_index);
 		return -EINVAL;
 	}
@@ -191,27 +183,24 @@ int mapi_route_add(struct mlib_worker *worker, const struct mnet_fib_route_confi
 	return 0;
 }
 
-int mapi_seg6_local_add(struct mlib_worker *worker, const struct mnet_fib_seg6_config_static *c)
+int mapi_seg6_local_set(struct mlib_worker *worker, uint32_t slot,
+			const struct mnet_fib_seg6_config_static *c)
 {
-	struct mnet_fib_seg6_local_pool *pool = worker->modules[MNET_WM_SEG6_LOCAL_TABLE];
-	struct mnet_fib_adj_pool *adj_pool = worker->modules[MNET_WM_ADJ_TABLE];
+	struct mnet_fib_seg6_local_table *table = worker->modules[MNET_WM_SEG6_LOCAL_TABLE];
 
 	if (c->behavior == MNET_SEG6_LOCAL_END_X &&
-	    !idx_in_pool(c->adj_index, mnet_fib_adj_pool_IDX_FIRST, adj_pool->n_total)) {
-		MLIB_LOG_ERR("seg6 local: adj_index %u out of range", c->adj_index);
+	    !idx_in_table(c->adj_index, mnet_fib_adj_table_IDX_FIRST, MNET_FIB_ADJ_MAX_N)) {
+		MLIB_LOG_ERR("seg6 local %u: adj_index %u out of range", slot, c->adj_index);
 		return -EINVAL;
 	}
 
-	int idx = mnet_fib_seg6_local_pool_alloc(pool);
-	if (idx < 0)
-		return idx;
+	struct mnet_fib_seg6_local_entry s_entry = {
+		.behavior = c->behavior,
+		.adj_idx = c->adj_index,
+		.vrf_idx = c->vrf_index,
+	};
 
-	struct mnet_fib_seg6_local_entry *s_entry = mnet_fib_seg6_local_pool_get(pool, idx);
-	s_entry->behavior = c->behavior;
-	s_entry->adj_idx = c->adj_index;
-	s_entry->vrf_idx = c->vrf_index;
-
-	return idx;
+	return mnet_fib_seg6_local_table_set(table, slot, s_entry);
 }
 
 static void configure_srh_for_encap(struct mnet_ip6_hdr_ext_srh *srh_hdr,
@@ -244,10 +233,10 @@ static void configure_srh_for_encap(struct mnet_ip6_hdr_ext_srh *srh_hdr,
 		sizeof(struct mnet_ip6_hdr_ext_srh) + sizeof(mnet_ip6_t) * (c->n_sids - red);
 }
 
-int mapi_seg6_encap_add(struct mlib_worker *worker,
+int mapi_seg6_encap_set(struct mlib_worker *worker, uint32_t slot,
 			const struct mnet_fib_seg6_encap_config_static *c)
 {
-	struct mnet_fib_seg6_encap_pool *pool = worker->modules[MNET_WM_SEG6_ENCAP_TABLE];
+	struct mnet_fib_seg6_encap_table *table = worker->modules[MNET_WM_SEG6_ENCAP_TABLE];
 
 	if (c->n_sids < 1) {
 		MLIB_LOG_ERR("encap route must have at least one segment");
@@ -260,11 +249,8 @@ int mapi_seg6_encap_add(struct mlib_worker *worker,
 		return -EINVAL;
 	}
 
-	int idx = mnet_fib_seg6_encap_pool_alloc(pool);
-	if (idx < 0)
-		return idx;
-
-	struct mnet_fib_seg6_encap_entry *e = mnet_fib_seg6_encap_pool_get(pool, idx);
+	struct mnet_fib_seg6_encap_entry entry = {0};
+	struct mnet_fib_seg6_encap_entry *e = &entry;
 	e->behavior = c->behavior;
 	e->n_sids = c->n_sids;
 
@@ -305,7 +291,7 @@ int mapi_seg6_encap_add(struct mlib_worker *worker,
 
 	memcpy(&e->rewrite_hdr, &ip6_hdr, sizeof(struct mnet_ip6_header));
 
-	return idx;
+	return mnet_fib_seg6_encap_table_set(table, slot, entry);
 }
 
 static int apply_config(struct mlib_worker *worker)
@@ -316,7 +302,6 @@ static int apply_config(struct mlib_worker *worker)
 		return -EINVAL;
 	}
 
-	/* A failed hook doesn't stop the worker, so mnet's tables may be missing */
 	if (!worker->modules[MNET_WM_LKO_TABLE] || !worker->modules[MNET_WM_ADJ_TABLE] ||
 	    !worker->modules[MNET_WM_ROUTE_TABLE] || !worker->modules[MNET_WM_IFACE_TABLE] ||
 	    !worker->modules[MNET_WM_SEG6_LOCAL_TABLE] ||
@@ -325,17 +310,20 @@ static int apply_config(struct mlib_worker *worker)
 		return -EINVAL;
 	}
 
+	/* Config entry i goes in slot _IDX_FIRST + i */
 	int res;
 	for (uint32_t i = 0; i < config->n_interfaces; i++) {
 		if ((res = mapi_iface_set(worker, &config->interfaces[i])) < 0)
 			return res;
 	}
 	for (uint32_t i = 0; i < config->n_static_lkos; i++) {
-		if ((res = mapi_lko_add(worker, &config->static_lkos[i])) < 0)
+		if ((res = mapi_lko_set(worker, mnet_fib_lko_table_IDX_FIRST + i,
+					  &config->static_lkos[i])) < 0)
 			return res;
 	}
 	for (uint32_t i = 0; i < config->n_static_adjs; i++) {
-		if ((res = mapi_adj_add(worker, &config->static_adjs[i])) < 0)
+		if ((res = mapi_adj_set(worker, mnet_fib_adj_table_IDX_FIRST + i,
+					  &config->static_adjs[i])) < 0)
 			return res;
 	}
 	for (uint32_t i = 0; i < config->n_static_routes; i++) {
@@ -343,11 +331,13 @@ static int apply_config(struct mlib_worker *worker)
 			return res;
 	}
 	for (uint32_t i = 0; i < config->n_static_seg6_routes; i++) {
-		if ((res = mapi_seg6_local_add(worker, &config->static_seg6_routes[i])) < 0)
+		if ((res = mapi_seg6_local_set(worker, mnet_fib_seg6_local_table_IDX_FIRST + i,
+					  &config->static_seg6_routes[i])) < 0)
 			return res;
 	}
 	for (uint32_t i = 0; i < config->n_static_seg6_encap_routes; i++) {
-		if ((res = mapi_seg6_encap_add(worker, &config->static_seg6_encap_routes[i])) < 0)
+		if ((res = mapi_seg6_encap_set(worker, mnet_fib_seg6_encap_table_IDX_FIRST + i,
+					  &config->static_seg6_encap_routes[i])) < 0)
 			return res;
 	}
 

@@ -3,7 +3,7 @@
 
 #include <stdint.h>
 
-#include "mos/mlib/core/pool.h"
+#include "mos/mlib/core/table.h"
 #include "mos/mnet/fib/lko.h"
 #include "mos/mnet/ip6/ip6_hdr.h"
 
@@ -42,7 +42,7 @@ struct __attribute__((aligned(64))) mnet_fib_seg6_encap_entry {
 	uint16_t rewrite_hdr_size;
 };
 
-MLIB_POOL_DECLARE(mnet_fib_seg6_local_pool, struct mnet_fib_seg6_local_entry, MLIB_POOL_IDX_INVALID)
-MLIB_POOL_DECLARE(mnet_fib_seg6_encap_pool, struct mnet_fib_seg6_encap_entry, MLIB_POOL_IDX_INVALID)
+MLIB_GLT_DECLARE(mnet_fib_seg6_local_table, mnet_fib_seg6_local_entry, MNET_FIB_SEG6_MAX_N)
+MLIB_GLT_DECLARE(mnet_fib_seg6_encap_table, mnet_fib_seg6_encap_entry, MNET_FIB_SEG6_MAX_N)
 
 #endif // MOS_SEG6_H

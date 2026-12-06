@@ -132,7 +132,7 @@ static __mos_always_inline int mnet_fib_lpm_search_in_bucket(struct mnet_fib_lpm
 		mask &= mask - 1;
 	}
 
-	*lko_idx = mnet_fib_lko_pool_IDX_INVALID;
+	*lko_idx = mnet_fib_lko_table_IDX_INVALID;
 	return -1;
 }
 

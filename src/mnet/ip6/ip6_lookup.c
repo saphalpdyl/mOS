@@ -59,7 +59,7 @@ static __mos_always_inline void mnet_fib_lookup_xn(struct mnet_fib_lpm_hash_tabl
 	uint32_t pending = (1u << n) - 1;
 
 	for (int k = 0; k < n; k++) {
-		lko_idx[k] = mnet_fib_lko_pool_IDX_INVALID;
+		lko_idx[k] = mnet_fib_lko_table_IDX_INVALID;
 		mnet_ip6_load(&da_hi[k], &da_lo[k], hdr[k]->da);
 	}
 
@@ -82,10 +82,10 @@ static __mos_always_inline void mnet_fib_lookup_xn(struct mnet_fib_lpm_hash_tabl
 			mnet_fib_lpm_search_in_bucket(route_table, &found, key[j], meta[j], hi[j],
 						      lo[j]);
 			lko_idx[j] =
-				lko_idx[j] == mnet_fib_lko_pool_IDX_INVALID ? found : lko_idx[j];
+				lko_idx[j] == mnet_fib_lko_table_IDX_INVALID ? found : lko_idx[j];
 
 			/* On hit: set j bit on complete to 0 */
-			pending &= ~((uint32_t)(found != mnet_fib_lko_pool_IDX_INVALID) << j);
+			pending &= ~((uint32_t)(found != mnet_fib_lko_table_IDX_INVALID) << j);
 		}
 
 		if (pending == 0)
@@ -96,7 +96,7 @@ static __mos_always_inline void mnet_fib_lookup_xn(struct mnet_fib_lpm_hash_tabl
 static __mos_always_inline void mnet_process_pkt_group(struct mlib_worker *worker,
 						       struct mnet_fib_lpm_hash_table *route_table,
 						       struct mlib_frame *frame,
-						       struct mnet_fib_lko_pool *lko_pool,
+						       struct mnet_fib_lko_table *lko_table,
 						       uint16_t *nexts, int pos, int n)
 {
 	struct mlib_buffer *buf[MNET_FIB_LOOKUP_WIDTH];
@@ -115,12 +115,17 @@ static __mos_always_inline void mnet_process_pkt_group(struct mlib_worker *worke
 	mnet_fib_lookup_xn(route_table, fib_idx, hdrs, lko_idx, n);
 
 	for (int i = 0; i < n; i++) {
-		if (lko_idx[i] == mnet_fib_lko_pool_IDX_INVALID) {
+		if (lko_idx[i] == mnet_fib_lko_table_IDX_INVALID) {
 			nexts[pos + i] = NODE_NEXT_DROP;
 			continue;
 		}
 
-		struct mnet_fib_lko *lko = mnet_fib_lko_pool_get(lko_pool, lko_idx[i]);
+		struct mnet_fib_lko *lko = mnet_fib_lko_table_get(lko_table, lko_idx[i]);
+		if (__mos_unlikely(!lko)) {
+			MLIB_LOG_DEBUG("err: route points at an unset lko %u", lko_idx[i]);
+			nexts[pos + i] = NODE_NEXT_DROP;
+			continue;
+		}
 
 		if (lko->next_type != MNET_FIB_LKO_LOCAL && hdrs[i]->hop_limit <= 1) {
 			/* TODO: Replace with ICMP write */
@@ -148,7 +153,7 @@ static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this
 	struct mlib_frame *frame = mlib_get_frame(frame_handle);
 
 	struct mnet_fib_lpm_hash_table *route_table = get_route_table(worker);
-	struct mnet_fib_lko_pool *lko_pool = worker->modules[MNET_WM_LKO_TABLE];
+	struct mnet_fib_lko_table *lko_table = worker->modules[MNET_WM_LKO_TABLE];
 
 	uint16_t nexts[MLIB_FRAME_MAX_SIZE];
 #ifndef NDEBUG
@@ -163,7 +168,7 @@ static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this
 	int i = 0;
 
 	while (n_left >= MNET_FIB_LOOKUP_WIDTH) {
-		mnet_process_pkt_group(worker, route_table, frame, lko_pool, nexts, i,
+		mnet_process_pkt_group(worker, route_table, frame, lko_table, nexts, i,
 				       MNET_FIB_LOOKUP_WIDTH);
 
 		i += MNET_FIB_LOOKUP_WIDTH;
@@ -171,7 +176,7 @@ static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this
 	}
 
 	while (n_left > 0) {
-		mnet_process_pkt_group(worker, route_table, frame, lko_pool, nexts, i, 1);
+		mnet_process_pkt_group(worker, route_table, frame, lko_table, nexts, i, 1);
 
 		i += 1;
 		n_left -= 1;

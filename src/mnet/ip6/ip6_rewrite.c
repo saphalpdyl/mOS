@@ -25,7 +25,7 @@ enum {
 };
 
 struct ip6_rewrite_node_data {
-	struct mnet_fib_adj_pool *adj_pool;
+	struct mnet_fib_adj_table *adj_table;
 	struct mnet_interface_table *interface_table;
 	struct tx_edge_map edge_map;
 };
@@ -49,14 +49,14 @@ static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this
 
 		struct mnet_scratch *scratch = mlib_buffer_get_scratch(buf);
 
-		if (scratch->adj_idx == mnet_fib_adj_pool_IDX_INVALID) {
+		if (scratch->adj_idx == mnet_fib_adj_table_IDX_INVALID) {
 			MLIB_LOG_WARN("buffer has no adj_idx, dropping...");
 			nexts[i] = NODE_NEXT_DROP;
 			continue;
 		}
 
 		struct mnet_fib_adj *adj =
-			mnet_fib_adj_pool_get(get_node_data(rte->data)->adj_pool, scratch->adj_idx);
+			mnet_fib_adj_table_get(get_node_data(rte->data)->adj_table, scratch->adj_idx);
 
 		if (__mos_unlikely(!adj)) {
 			MLIB_LOG_DEBUG("err: adj_idx specified but no corresponding adj found");
@@ -99,11 +99,11 @@ static int init(struct mlib_worker *worker, mlib_rte_handle_t this_node_rte_hand
 		return -ENOMEM;
 	}
 
-	data->adj_pool = worker->modules[MNET_WM_ADJ_TABLE];
+	data->adj_table = worker->modules[MNET_WM_ADJ_TABLE];
 	data->interface_table = worker->modules[MNET_WM_IFACE_TABLE];
 
-	if (!data->adj_pool) {
-		MLIB_LOG_ERR("adj_pool is null during init");
+	if (!data->adj_table) {
+		MLIB_LOG_ERR("adj_table is null during init");
 		free(data);
 		return -EINVAL;
 	}
