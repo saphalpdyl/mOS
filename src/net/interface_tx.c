@@ -72,9 +72,9 @@ static int deinit(struct mlib_worker *worker, mlib_rte_handle_t this_node_rte_ha
 static int interface_registration_instances(struct mlib_worker *worker,
 					    mlib_node_handle_t this_node_handle)
 {
-	struct mnet_interface_pool *iface_pool = worker->modules[MNET_WM_IFACE_TABLE];
-	if (!iface_pool) {
-		MLIB_LOG_ERR("interface pool is NULL");
+	struct mnet_interface_table *iface_table = worker->modules[MNET_WM_IFACE_TABLE];
+	if (!iface_table) {
+		MLIB_LOG_ERR("interface table is NULL");
 		return -EINVAL;
 	}
 
@@ -83,9 +83,10 @@ static int interface_registration_instances(struct mlib_worker *worker,
 		return -EINVAL;
 	}
 
-	/* TODO: change this to a more concrete impl */
-	for (uint32_t idx = 0; idx < iface_pool->n_total - iface_pool->n_free; idx++) {
-		struct mnet_interface *iface = &iface_pool->elts[idx];
+	for (uint32_t ifindex = 0; ifindex < MNET_MAX_INTERFACES; ifindex++) {
+		struct mnet_interface *iface = mnet_interface_table_get(iface_table, ifindex);
+		if (!iface)
+			continue;
 		if (iface->type != MNET_INTERFACE_TYPE_PORT || !(iface->caps & MNET_IF_CAP_TX)) {
 			continue;
 		}
@@ -131,24 +132,20 @@ int mnet_if_tx_edges_init(struct mlib_worker *worker, mlib_rte_handle_t self,
 	if (!worker || self == MLIB_RTE_HANDLE_NONE || !map)
 		return -EINVAL;
 
-	struct mnet_interface_pool *iface_pool = worker->modules[MNET_WM_IFACE_TABLE];
-	if (!iface_pool) {
-		MLIB_LOG_ERR("interface pool is NULL");
+	struct mnet_interface_table *iface_table = worker->modules[MNET_WM_IFACE_TABLE];
+	if (!iface_table) {
+		MLIB_LOG_ERR("interface table is NULL");
 		return -EINVAL;
 	}
 
 	tx_edge_map_init(map, drop_edge);
 
-	/* Same in-use range the instances callback walks */
-	for (uint32_t idx = 0; idx < iface_pool->n_total - iface_pool->n_free; idx++) {
-		const struct mnet_interface *iface = mnet_interface_pool_get(iface_pool, idx);
+	for (uint32_t ifindex = 0; ifindex < MNET_MAX_INTERFACES; ifindex++) {
+		const struct mnet_interface *iface = mnet_interface_table_get(iface_table, ifindex);
+		if (!iface)
+			continue;
 		if (iface->type != MNET_INTERFACE_TYPE_PORT || !(iface->caps & MNET_IF_CAP_TX))
 			continue;
-
-		if (iface->ifindex >= MNET_MAX_INTERFACES) {
-			MLIB_LOG_ERR("ifindex %u out of range for the tx edge map", iface->ifindex);
-			return -ERANGE;
-		}
 
 		char name[sizeof(MNET_INTERFACE_TX_PREFIX) + sizeof(iface->name)];
 		snprintf(name, sizeof(name), MNET_INTERFACE_TX_PREFIX "%.*s",

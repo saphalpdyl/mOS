@@ -17,6 +17,7 @@ APPMOS_SRCS-y += $(filter-out %/graph_dot.c,$(wildcard $(MOS_ROOT)/src/lib/graph
 
 # mnet: all portable, includes subdirectories
 APPMOS_SRCS-y += $(shell find $(MOS_ROOT)/src/net -name '*.c')
+APPMOS_SRCS-y += $(MOS_ROOT)/src/api/mapi.c
 # fib hash uses CRC32 instructions
 APPMOS_CFLAGS-y += -msse4.2
 APPMOS_CFLAGS-y += -DNDEBUG

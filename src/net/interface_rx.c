@@ -74,9 +74,9 @@ static int deinit(struct mlib_worker *worker, mlib_rte_handle_t this_node_rte_ha
 static int interface_registration_instances(struct mlib_worker *worker,
 					    mlib_node_handle_t this_node_handle)
 {
-	struct mnet_interface_pool *iface_pool = worker->modules[MNET_WM_IFACE_TABLE];
-	if (!iface_pool) {
-		MLIB_LOG_ERR("interface pool is NULL");
+	struct mnet_interface_table *iface_table = worker->modules[MNET_WM_IFACE_TABLE];
+	if (!iface_table) {
+		MLIB_LOG_ERR("interface table is NULL");
 		return -EINVAL;
 	}
 
@@ -85,9 +85,10 @@ static int interface_registration_instances(struct mlib_worker *worker,
 		return -EINVAL;
 	}
 
-	/* TODO: change this to a more concrete impl */
-	for (uint32_t idx = 0; idx < iface_pool->n_total - iface_pool->n_free; idx++) {
-		struct mnet_interface *iface = &iface_pool->elts[idx];
+	for (uint32_t ifindex = 0; ifindex < MNET_MAX_INTERFACES; ifindex++) {
+		struct mnet_interface *iface = mnet_interface_table_get(iface_table, ifindex);
+		if (!iface)
+			continue;
 		/* Only ports opened for rx get polled */
 		if (iface->type != MNET_INTERFACE_TYPE_PORT || !(iface->caps & MNET_IF_CAP_RX)) {
 			continue;

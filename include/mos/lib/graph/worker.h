@@ -18,6 +18,7 @@
 #define MLIB_WORKER_INIT_HOOK_POST_LINK_PASS 0x2
 #define MLIB_WORKER_INIT_HOOK_POST_INIT	     0x3 /* After all nodes have ran init */
 #define MLIB_WORKER_DEINIT_HOOK_POST_FREE    0x4
+#define MLIB_WORKER_INIT_HOOK_PRE_PASS_EARLY 0x5 /* Before PRE_PASS */
 
 struct mlib_pending_entry {
 	mlib_frame_handle_t frame;
@@ -74,19 +75,6 @@ struct __attribute__((aligned(32))) mlib_worker_init_function {
 #define MLIB_WORKER_INIT_FUNCTION(name)                       \
 	__attribute__((section("mlib_worker_init_functions"), \
 		       __used__)) static const struct mlib_worker_init_function name##_init
-
-#define MLIB_WORKER_INIT_HOOK_HANDLE(hook_value)                                                \
-	for (const struct mlib_worker_init_function *func = __start_mlib_worker_init_functions; \
-	     func < __stop_mlib_worker_init_functions; func++) {                                \
-		if (func->hook == hook_value) {                                                 \
-			int res = func->init(worker);                                           \
-			if (res != 0) {                                                         \
-				MLIB_LOG_ERR("%s failed at hook point: %d", func->name,         \
-					     hook_value);                                       \
-				break;                                                          \
-			}                                                                       \
-		}                                                                               \
-	}
 
 mlib_rte_handle_t mlib_worker_find_rte_by_name(struct mlib_worker *worker, const char *name);
 int mlib_worker_init(struct mlib_worker *worker, struct mlib_pool *pool, void *config);

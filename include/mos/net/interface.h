@@ -13,13 +13,15 @@
 #define MNET_INTERFACE_TYPE_TUN	 0x3
 #define MNET_INTERFACE_TYPE_LO	 0x4
 
+#define MNET_INTERFACE_FLAG_USED 0x1
+
 /* Port capabilties for. eg. null driver is purely tx*/
 #define MNET_IF_CAP_RX (1u << 0)
 #define MNET_IF_CAP_TX (1u << 1)
 
+#include "mos/common.h"
 #include "mos/lib/core/buffer.h"
 #include "mos/lib/core/buffer_pool.h"
-#include "mos/lib/core/pool.h"
 #include "mos/net/ethernet/mac.h"
 
 #include "ip6/ip6.h"
@@ -42,6 +44,7 @@ struct __attribute__((aligned(64))) mnet_interface_backend {
 };
 
 struct __attribute__((aligned(MLIB_CACHE_LINE_SIZE))) mnet_interface {
+	uint8_t flags;
 	char name[16];
 	uint32_t ifindex;
 	uint32_t mtu;
@@ -64,11 +67,32 @@ struct __attribute__((aligned(MLIB_CACHE_LINE_SIZE))) mnet_interface {
 		       __used__)) static const struct mnet_interface_backend \
 		mnet_interface_backend_##name
 
-/*
- * Zero-based: pool index == ifindex
- * TODO: move off the pool into a static array[MNET_MAX_INTERFACES] indexed by ifindex,
- * with a valid flag per slot (allows gaps). Fill it from the GLT setup, not from config.
- */
-MLIB_POOL_DECLARE(mnet_interface_pool, struct mnet_interface, IFINDEX_UNSET)
+/* Indexed by ifindex; zeroed means every slot is free */
+struct mnet_interface_table {
+	struct mnet_interface ifaces[MNET_MAX_INTERFACES];
+
+	/* The array is expected to have gaps; n_interfaces should not be used to loop through */
+	uint16_t n_interfaces;
+};
+
+/* NULL if ifindex is out of range or the slot is free */
+static __mos_always_inline struct mnet_interface *
+mnet_interface_table_get(struct mnet_interface_table *table, uint32_t ifindex)
+{
+	if (ifindex >= MNET_MAX_INTERFACES)
+		return NULL;
+
+	struct mnet_interface *iface = &table->ifaces[ifindex];
+	if (!(iface->flags & MNET_INTERFACE_FLAG_USED))
+		return NULL;
+
+	return iface;
+}
+
+/* Copies iface into slot ifindex. -EINVAL out of range, -EEXIST if the slot is used */
+int mnet_interface_table_set(struct mnet_interface_table *table, uint32_t ifindex,
+			     const struct mnet_interface *iface);
+/* Closes the port, if any, and frees the slot */
+int mnet_interface_table_clear(struct mnet_interface_table *table, uint32_t ifindex);
 
 #endif // MOS_INTERFACE_H

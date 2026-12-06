@@ -84,6 +84,12 @@ add_library(mnet OBJECT
 )
 target_link_libraries(mnet PUBLIC mlib)
 
+add_library(mapi OBJECT
+        include/mos/api/mapi.h
+        src/api/mapi.c
+)
+target_link_libraries(mapi PUBLIC mlib mnet)
+
 #[[Contains pcap-related definitions not applicable to unikraft build]]
 add_library(mio_host OBJECT
         include/mos/io/pcap.h
@@ -96,7 +102,7 @@ target_link_libraries(mio_host PUBLIC mlib)
 
 #[[Main executable]]
 add_executable(mos main.c)
-target_link_libraries(mos PRIVATE mlib mnet)
+target_link_libraries(mos PRIVATE mlib mnet mapi)
 
 #[[Tests]]
 add_library(mtest_common OBJECT
@@ -146,7 +152,7 @@ add_executable(net_tests
         tests/net/test_ip6_rewrite.c
         tests/nodes/null_tx.c
 )
-target_link_libraries(net_tests PRIVATE mtest_common mtest_pcap_common mlib mnet mio_host)
+target_link_libraries(net_tests PRIVATE mtest_common mtest_pcap_common mlib mnet mapi mio_host)
 target_compile_definitions(net_tests PRIVATE MOS_TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/tests/data")
 add_test(NAME net_tests COMMAND net_tests)
 
@@ -160,7 +166,7 @@ add_executable(bench_fwd
         tests/nodes/null_tx.c
         src/io/argparse.c
 )
-target_link_libraries(bench_fwd PRIVATE mlib mnet)
+target_link_libraries(bench_fwd PRIVATE mlib mnet mapi)
 target_compile_definitions(bench_fwd PRIVATE BENCH_EMBED_PCAP="${BENCH_PCAP}")
 set_source_files_properties(bench/pcap_embed.S PROPERTIES OBJECT_DEPENDS ${BENCH_PCAP})
 

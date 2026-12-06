@@ -26,7 +26,7 @@ enum {
 
 struct ip6_rewrite_node_data {
 	struct mnet_fib_adj_pool *adj_pool;
-	struct mnet_interface_pool *interface_pool;
+	struct mnet_interface_table *interface_table;
 	struct tx_edge_map edge_map;
 };
 
@@ -64,8 +64,8 @@ static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this
 			continue;
 		}
 
-		struct mnet_interface *iface = mnet_interface_pool_get(
-			get_node_data(rte->data)->interface_pool, adj->tx_if);
+		struct mnet_interface *iface = mnet_interface_table_get(
+			get_node_data(rte->data)->interface_table, adj->tx_if);
 
 		if (__mos_unlikely(!iface)) {
 			MLIB_LOG_DEBUG("err: tx_if specified but no corresponding interface found");
@@ -100,24 +100,23 @@ static int init(struct mlib_worker *worker, mlib_rte_handle_t this_node_rte_hand
 	}
 
 	data->adj_pool = worker->modules[MNET_WM_ADJ_TABLE];
-	data->interface_pool = worker->modules[MNET_WM_IFACE_TABLE];
+	data->interface_table = worker->modules[MNET_WM_IFACE_TABLE];
 
 	if (!data->adj_pool) {
 		MLIB_LOG_ERR("adj_pool is null during init");
-		free(data->interface_pool);
+		free(data);
 		return -EINVAL;
 	}
 
-	if (!data->interface_pool) {
-		free(data->adj_pool);
-		MLIB_LOG_ERR("interface_pool is null during init");
+	if (!data->interface_table) {
+		MLIB_LOG_ERR("interface_table is null during init");
+		free(data);
 		return -EINVAL;
 	}
 
 	if (mnet_if_tx_edges_init(worker, this_node_rte_handle, &data->edge_map, NODE_NEXT_DROP) !=
 	    0) {
-		free(data->interface_pool);
-		free(data->adj_pool);
+		free(data);
 		return -EINVAL;
 	}
 

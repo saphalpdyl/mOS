@@ -26,6 +26,24 @@ extern const struct mlib_worker_init_function
 	__stop_mlib_worker_init_functions[] // NOLINT(bugprone-reserved-identifier)
 	__attribute__((weak));
 
+/* Runs every init function registered for hook; stops at the first error */
+static int run_hook(struct mlib_worker *worker, uint8_t hook)
+{
+	for (const struct mlib_worker_init_function *func = __start_mlib_worker_init_functions;
+	     func < __stop_mlib_worker_init_functions; func++) {
+		if (func->hook != hook)
+			continue;
+
+		int res = func->init(worker);
+		if (res != 0) {
+			MLIB_LOG_ERR("%s failed at hook point %u: %d", func->name, hook, res);
+			return res;
+		}
+	}
+
+	return 0;
+}
+
 /* Linear search; only used at init, so speed doesn't matter */
 mlib_rte_handle_t mlib_worker_find_rte_by_name(struct mlib_worker *worker, const char *name)
 {
@@ -47,7 +65,14 @@ int mlib_worker_init(struct mlib_worker *worker, struct mlib_pool *pool, void *c
 	worker->pool = pool;
 	worker->config = config;
 
-	MLIB_WORKER_INIT_HOOK_HANDLE(MLIB_WORKER_INIT_HOOK_PRE_PASS)
+	int res;
+	if ((res = run_hook(worker, MLIB_WORKER_INIT_HOOK_PRE_PASS_EARLY)) != 0)
+		return res;
+	if ((res = run_hook(worker, MLIB_WORKER_INIT_HOOK_PRE_PASS)) != 0) {
+		/* Undo PRE_PASS_EARLY, e.g. mnet's tables */
+		run_hook(worker, MLIB_WORKER_DEINIT_HOOK_POST_FREE);
+		return res;
+	}
 
 	/* Pass 1: one runtime per registered node, built in place in worker->rtes. */
 	for (const struct mlib_node *reg = __start_mlib_nodes; reg < __stop_mlib_nodes; reg++) {
@@ -89,7 +114,7 @@ int mlib_worker_init(struct mlib_worker *worker, struct mlib_pool *pool, void *c
 			}
 
 			uint32_t first = worker->n_rtes;
-			int res = reg->instances(worker, mlib_worker_create_node_handle(reg));
+			res = reg->instances(worker, mlib_worker_create_node_handle(reg));
 			if (res != 0) {
 				MLIB_LOG_ERR("dynamic node '%s': instances failed: %d", reg->name,
 					     res);
@@ -115,7 +140,8 @@ int mlib_worker_init(struct mlib_worker *worker, struct mlib_pool *pool, void *c
 		worker->n_rtes++;
 	}
 
-	MLIB_WORKER_INIT_HOOK_HANDLE(MLIB_WORKER_INIT_HOOK_POST_PASS)
+	if ((res = run_hook(worker, MLIB_WORKER_INIT_HOOK_POST_PASS)) != 0)
+		return res;
 
 	/*
 	 * Link pass
@@ -139,7 +165,8 @@ int mlib_worker_init(struct mlib_worker *worker, struct mlib_pool *pool, void *c
 		}
 	}
 
-	MLIB_WORKER_INIT_HOOK_HANDLE(MLIB_WORKER_INIT_HOOK_POST_LINK_PASS)
+	if ((res = run_hook(worker, MLIB_WORKER_INIT_HOOK_POST_LINK_PASS)) != 0)
+		return res;
 
 	if (mlib_worker_find_rte_by_name(worker, "drop") == MLIB_RTE_HANDLE_NONE) {
 		MLIB_LOG_ERR("no 'drop' node registered");
@@ -159,7 +186,8 @@ int mlib_worker_init(struct mlib_worker *worker, struct mlib_pool *pool, void *c
 		}
 	}
 
-	MLIB_WORKER_INIT_HOOK_HANDLE(MLIB_WORKER_INIT_HOOK_POST_INIT)
+	if ((res = run_hook(worker, MLIB_WORKER_INIT_HOOK_POST_INIT)) != 0)
+		return res;
 
 	return 0;
 }
@@ -183,7 +211,7 @@ void mlib_worker_free(struct mlib_worker *worker)
 	while (worker_pending_entries_pop(&worker->pending_entries, &e) == 0)
 		mlib_frame_free(&e.frame);
 
-	MLIB_WORKER_INIT_HOOK_HANDLE(MLIB_WORKER_DEINIT_HOOK_POST_FREE);
+	run_hook(worker, MLIB_WORKER_DEINIT_HOOK_POST_FREE);
 
 	for (uint32_t i = 0; i < worker->n_rtes; i++) {
 		struct mlib_rte *rte = &worker->rtes[i];
