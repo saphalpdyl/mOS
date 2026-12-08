@@ -32,33 +32,49 @@ func listCmd() *cobra.Command {
 				return fmt.Errorf("unknown type %q (iface, adj, lko, route, seg6-local, seg6-encap)", args[0])
 			}
 
-			client, err := mosclient.Dial(addr)
+			all, err := listAll(objType)
 			if err != nil {
 				return err
 			}
-			defer client.Close()
 
 			out := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
-			defer out.Flush()
 			printHeader(out, objType)
-
-			// mOS replies one page at a time; next_cursor 0 means that was the last page
-			var cursor uint32
-			for {
-				req := &mospb.Request{Op: &mospb.Request_List{List: &mospb.List{Type: objType, Cursor: cursor}}}
-				reply, err := client.Do(req)
-				if err != nil {
-					return err
-				}
-
-				printRows(out, reply)
-
-				if reply.NextCursor == 0 {
-					return nil
-				}
-				cursor = reply.NextCursor
-			}
+			printRows(out, all)
+			return out.Flush()
 		},
+	}
+}
+
+// listAll fetches every page of one object type and puts them all in one reply
+func listAll(objType mospb.ObjectType) (*mospb.Reply, error) {
+	client, err := mosclient.Dial(addr)
+	if err != nil {
+		return nil, err
+	}
+	defer client.Close()
+
+	all := &mospb.Reply{}
+
+	// mOS replies one page at a time; next_cursor 0 means that was the last page
+	var cursor uint32
+	for {
+		req := &mospb.Request{Op: &mospb.Request_List{List: &mospb.List{Type: objType, Cursor: cursor}}}
+		reply, err := client.Do(req)
+		if err != nil {
+			return nil, err
+		}
+
+		all.Ifaces = append(all.Ifaces, reply.Ifaces...)
+		all.Adjs = append(all.Adjs, reply.Adjs...)
+		all.Lkos = append(all.Lkos, reply.Lkos...)
+		all.Routes = append(all.Routes, reply.Routes...)
+		all.Seg6Locals = append(all.Seg6Locals, reply.Seg6Locals...)
+		all.Seg6Encaps = append(all.Seg6Encaps, reply.Seg6Encaps...)
+
+		if reply.NextCursor == 0 {
+			return all, nil
+		}
+		cursor = reply.NextCursor
 	}
 }
 

@@ -3,6 +3,9 @@ cmake-build-*/
 build/
 /compile_commands.json
 
+# --- Go binaries ---
+go/bin/
+
 # --- IDE ---
 .idea/
 .vscode/

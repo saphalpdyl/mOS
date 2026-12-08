@@ -71,11 +71,11 @@
 	config.n_static_routes = 1;
 
 /* Tables first, then the worker on top of them. worker_res is the first failure, or 0 */
-#define START_WORKER()                                                                \
-	mlib_pool_init(&pool, MLIB_POOL_N);                                           \
-	struct mctrl_glts_store glts = {0};                                           \
-	int worker_res = mctrl_lifecycle_init(&glts);                                 \
-	if (worker_res == 0)                                                          \
+#define START_WORKER()                                \
+	mlib_pool_init(&pool, MLIB_POOL_N);           \
+	struct mctrl_glts_store glts = {0};           \
+	int worker_res = mctrl_lifecycle_init(&glts); \
+	if (worker_res == 0)                          \
 		worker_res = mlib_worker_init(&worker, &pool, &config, glts.modules);
 
 #define SETUP_WORKER(pcap_data)  \

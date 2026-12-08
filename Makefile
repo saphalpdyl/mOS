@@ -35,6 +35,14 @@ proto:
 	@mkdir -p $(PROTO_OUT_GO)
 	protoc -I $(PROTO_DIR) --go_out=$(PROTO_OUT_GO) --go_opt=paths=source_relative $(PROTO_DIR)/*.proto
 
+# mosctl, the Go CLI for mctrl; binary in go/bin/
+.PHONY: mosctl-build mosctl
+mosctl-build:
+	cd go && go build -o bin/mosctl ./cmd/mosctl
+
+mosctl: mosctl-build
+	go/bin/mosctl $(if $(ADDR),--addr $(ADDR)) $(ARGS)
+
 GRAPH_DOT ?= tests/data/out/mos_graph.dot
 
 .PHONY: graph

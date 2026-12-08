@@ -35,10 +35,15 @@ int mctrl_handle_request(uint8_t *buf, uint32_t len, uint8_t *reply, uint32_t re
 	switch (req.which_op) {
 	case mos_request_adj_del_tag:
 		MLIB_LOG_DEBUG("got adj del request! :)");
+
+	case mos_request_adj_set_tag:
+		MLIB_LOG_DEBUG("got adj add request! :)");
 		break;
 	default:
 		rep.err = -EOPNOTSUPP;
 	}
+
+	rep.id = req.id;
 
 	pb_ostream_t os = pb_ostream_from_buffer(reply, reply_len);
 	if (!pb_encode(&os, mos_reply_fields, &rep)) {
