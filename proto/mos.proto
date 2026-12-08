@@ -8,6 +8,8 @@
 
 syntax = "proto3";
 
+option go_package = "github.com/saphalpdyl/mos/go/mospb";
+
 package mos;
 
 enum interface_type {
