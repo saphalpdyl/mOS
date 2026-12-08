@@ -77,7 +77,9 @@ struct __attribute__((aligned(32))) mlib_worker_init_function {
 		       __used__)) static const struct mlib_worker_init_function name##_init
 
 mlib_rte_handle_t mlib_worker_find_rte_by_name(struct mlib_worker *worker, const char *name);
-int mlib_worker_init(struct mlib_worker *worker, struct mlib_pool *pool, void *config);
+/* modules: table pointers copied into worker->modules before any hook runs; NULL for none */
+int mlib_worker_init(struct mlib_worker *worker, struct mlib_pool *pool, void *config,
+		     void **modules);
 int mlib_worker_node_send(struct mlib_worker *worker, mlib_rte_handle_t rte, uint32_t next_index,
 			  uint32_t buf_idx);
 int mlib_worker_node_send_to_nexts(struct mlib_worker *worker, mlib_rte_handle_t rte_handle,

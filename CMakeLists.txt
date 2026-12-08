@@ -26,23 +26,14 @@ target_include_directories(mproto PUBLIC src/mctrl/proto ${NANOPB_INCLUDE_DIRS})
 
 #[[Main library that defines the processing logic]]
 add_library(mlib OBJECT
-        include/mos/mlib/core/buffer.h
-        include/mos/mlib/core/buffer_pool.h
-        include/mos/mlib/core/fifo.h
-        include/mos/mlib/core/log.h
         src/mlib/core/buffer.c
         src/mlib/core/buffer_pool.c
         src/mlib/core/log.c
-        include/mos/mlib/graph/frame.h
-        include/mos/mlib/graph/node.h
-        include/mos/mlib/graph/worker.h
         src/mlib/graph/frame.c
         src/mlib/graph/node.c
         src/mlib/graph/worker.c
         src/mlib/graph/graph_dot.c
         src/mlib/graph/drop.c
-        include/mos/mlib/core/pool.h
-        include/mos/mlib/core/simd.h
 )
 target_include_directories(mlib PUBLIC include)
 # -g stays on in Release so perf can resolve symbols
@@ -59,33 +50,19 @@ target_compile_definitions(mlib PRIVATE MLIB_GRAPH_DOT_PATH="${CMAKE_SOURCE_DIR}
 
 #[[Network nodes; MUST stay portable (no host-only code)]]
 add_library(mnet OBJECT
-        include/mos/mnet/ethernet/ethernet.h
         src/mnet/ethernet/ethernet_input.c
         src/mnet/ethernet/ethernet.c
-        include/mos/mnet/ip6/ip6.h
-        include/mos/mnet/ethernet/mac.h
-        include/mos/mnet/interface.h
-        include/mos/mnet/scratch/scratch.h
-        include/mos/mnet/ip6/ip6_hdr.h
         src/mnet/ip6/ip6_input.c
-        include/mos/mnet/endian.h
-        include/mos/mnet/scratch/ip6_scratch.h
         src/mnet/ip6/ip6_lookup.c
-        include/mos/mnet/fib/lpm.h
-        include/mos/mnet/fib/hash.h
         src/mnet/fib/lpm.c
-        include/mos/mnet/fib/lko.h
         src/mnet/fib/lko.c
-        include/mos/mnet/fib/adj.h
         src/mnet/fib/adj.c
         src/mnet/mnet.c
-        include/mos/mnet/mnet.h
         src/mnet/interface.c
         src/mnet/ip6/ip6_rewrite.c
         src/mnet/ip6/ip6_hdr.c
         src/mnet/interface_tx.c
         src/mnet/interface_rx.c
-        include/mos/mnet/srv6/seg6.h
         src/mnet/fib/seg6.c
         src/mnet/srv6/seg6_local.c
         src/mnet/srv6/seg6_decap.c
@@ -94,24 +71,24 @@ add_library(mnet OBJECT
 target_link_libraries(mnet PUBLIC mlib)
 
 add_library(mapi OBJECT
-        include/mos/mapi/mapi.h
         src/mapi/mapi.c
 )
 target_link_libraries(mapi PUBLIC mlib mnet)
 
 #[[Contains pcap-related definitions not applicable to unikraft build]]
 add_library(mio_host OBJECT
-        include/mos/mio/pcap.h
         src/mio/host/pcap.c
         src/mio/host/pcap_driver.c
-        include/mos/mio/argparse.h
         src/mio/argparse.c
 )
 target_link_libraries(mio_host PUBLIC mlib)
 
-#[[Main executable]]
-add_executable(mos main.c)
-target_link_libraries(mos PRIVATE mlib mnet mapi)
+#[[mctrl executable]]
+add_library(mctrl OBJECT
+        src/mctrl/lifecycle.c
+        src/mctrl/mctrl.c
+)
+target_link_libraries(mctrl PRIVATE mlib mnet mapi mproto)
 
 #[[Tests]]
 add_library(mtest_common OBJECT
@@ -161,7 +138,7 @@ add_executable(net_tests
         tests/net/test_ip6_rewrite.c
         tests/nodes/null_tx.c
 )
-target_link_libraries(net_tests PRIVATE mtest_common mtest_pcap_common mlib mnet mapi mio_host)
+target_link_libraries(net_tests PRIVATE mtest_common mtest_pcap_common mlib mnet mapi mio_host mctrl mproto)
 target_compile_definitions(net_tests PRIVATE MOS_TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/tests/data")
 add_test(NAME net_tests COMMAND net_tests)
 
@@ -174,8 +151,9 @@ add_executable(bench_fwd
         src/mio/host/pcap.c
         tests/nodes/null_tx.c
         src/mio/argparse.c
+        include/mos/mctrl/net_stack.h
 )
-target_link_libraries(bench_fwd PRIVATE mlib mnet mapi)
+target_link_libraries(bench_fwd PRIVATE mlib mnet mapi mctrl mproto)
 target_compile_definitions(bench_fwd PRIVATE BENCH_EMBED_PCAP="${BENCH_PCAP}")
 set_source_files_properties(bench/pcap_embed.S PROPERTIES OBJECT_DEPENDS ${BENCH_PCAP})
 
@@ -185,8 +163,11 @@ set(UK_IDE_FLAGS ${CMAKE_SOURCE_DIR}/unikraft/.unikraft/build/ide_flags.cmake)
 if (EXISTS ${UK_IDE_FLAGS})
     include(${UK_IDE_FLAGS})
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${UK_IDE_FLAGS})
-    file(GLOB UK_IDE_SOURCES CONFIGURE_DEPENDS unikraft/*.c src/mio/unikr
-            aft/*.c)
+    file(GLOB UK_IDE_SOURCES CONFIGURE_DEPENDS
+            unikraft/*.c
+            src/mio/unikraft/*.c
+            src/mctrl/unikraft/*.c
+    )
     add_library(unikraft_ide OBJECT EXCLUDE_FROM_ALL ${UK_IDE_SOURCES})
     target_include_directories(unikraft_ide PRIVATE ${UK_IDE_INCLUDES})
     target_compile_definitions(unikraft_ide PRIVATE ${UK_IDE_DEFINES})

@@ -23,6 +23,7 @@
 #include <time.h>
 
 #include "mos/config.h"
+#include "mos/mctrl/lifecycle.h"
 #include "mos/mlib/core/buffer_pool.h"
 #include "mos/mlib/graph/worker.h"
 #include "mos/mnet/endian.h"
@@ -305,8 +306,9 @@ int main(int argc, char **argv)
 
 	static struct mlib_pool pool;
 	static struct mlib_worker worker;
-	if (mlib_pool_init(&pool, MLIB_POOL_N) != 0 ||
-	    mlib_worker_init(&worker, &pool, &config) != 0) {
+	static struct mctrl_glts_store glts;
+	if (mlib_pool_init(&pool, MLIB_POOL_N) != 0 || mctrl_lifecycle_init(&glts) != 0 ||
+	    mlib_worker_init(&worker, &pool, &config, glts.modules) != 0) {
 		fprintf(stderr, "init failed\n");
 		return 1;
 	}
@@ -384,6 +386,7 @@ int main(int argc, char **argv)
 	free(lat);
 
 	mlib_worker_free(&worker);
+	mctrl_lifecycle_deinit(&glts);
 	mlib_pool_destroy(&pool);
 	free_fib_file(&ff);
 	return 0;

@@ -8,8 +8,16 @@ unikraft:
     CONFIG_LIBUKBUS_PCI: 'y'
     CONFIG_LIBVIRTIO_PCI: 'y'
     CONFIG_LIBVIRTIO_NET: 'y'
+    CONFIG_LIBLWIP: 'y'
+    CONFIG_LWIP_UKNETDEV: 'y'
+    CONFIG_LWIP_NOTHREADS: 'y'
+    CONFIG_LWIP_AUTOIFACE: 'n'
+    CONFIG_LWIP_TCP: 'y'
+    CONFIG_LWIP_IPV4: 'y'
+    CONFIG_LWIP_ICMP: 'y'
 
 libraries:
   musl: stable
+  lwip: stable
 targets:
   - qemu/x86_64

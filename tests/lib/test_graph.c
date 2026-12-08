@@ -23,7 +23,7 @@ TEST(test_graph_run_once_with_send)
 	struct mos_config config = {0};
 
 	struct mlib_worker worker;
-	res = mlib_worker_init(&worker, &pool, &config);
+	res = mlib_worker_init(&worker, &pool, &config, NULL);
 
 	CHECK(res == 0);
 

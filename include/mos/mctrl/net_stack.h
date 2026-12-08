@@ -1,0 +1,14 @@
+/* SPDX-License-Identifier: BSD-3-Clause */
+/*
+ * Copyright (c) 2026 saphalpdyl.
+ */
+
+#ifndef MOS_NET_STACK_H
+#define MOS_NET_STACK_H
+
+int mctrl_net_setup_listener(void);
+int mctrl_net_init(unsigned int dev_id);
+
+void mctrl_net_poll(void);
+
+#endif // MOS_NET_STACK_H

@@ -50,6 +50,10 @@ APPMOS_SRCS-y += $(MOS_ROOT)/tests/uktest/fib_embed.S
 APPMOS_ASFLAGS-y += -DUKTEST_FIB_ROUTES='"$(UKTEST_FIB_ROUTES)"'
 endif
 
+# MCTRl
+APPMOS_SRCS-y += $(wildcard $(MOS_ROOT)/src/mctrl/*.c)
+APPMOS_SRCS-y += $(wildcard $(MOS_ROOT)/src/mctrl/unikraft/*.c)
+
 # Main
 APPMOS_SRCS-y += $(MOS_ROOT)/unikraft/main.c
 

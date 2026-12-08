@@ -55,7 +55,8 @@ mlib_rte_handle_t mlib_worker_find_rte_by_name(struct mlib_worker *worker, const
 	return MLIB_RTE_HANDLE_NONE;
 }
 
-int mlib_worker_init(struct mlib_worker *worker, struct mlib_pool *pool, void *config)
+int mlib_worker_init(struct mlib_worker *worker, struct mlib_pool *pool, void *config,
+		     void **modules)
 {
 	if (!worker)
 		return -EINVAL;
@@ -64,6 +65,8 @@ int mlib_worker_init(struct mlib_worker *worker, struct mlib_pool *pool, void *c
 
 	worker->pool = pool;
 	worker->config = config;
+	if (modules)
+		memcpy(worker->modules, modules, sizeof(worker->modules));
 
 	int res;
 	if ((res = run_hook(worker, MLIB_WORKER_INIT_HOOK_PRE_PASS_EARLY)) != 0)
