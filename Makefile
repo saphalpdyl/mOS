@@ -37,8 +37,9 @@ proto:
 
 # mosctl, the Go CLI for mctrl; binary in go/bin/
 .PHONY: mosctl-build mosctl
+# go/Makefile does the build, with the git version baked in
 mosctl-build:
-	cd go && go build -o bin/mosctl ./cmd/mosctl
+	$(MAKE) -s -C go mosctl
 
 mosctl: mosctl-build
 	go/bin/mosctl $(if $(ADDR),--addr $(ADDR)) $(ARGS)

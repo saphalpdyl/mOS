@@ -8,13 +8,48 @@
 
 #include <errno.h>
 
+#include "mos/mctrl/hashmap.h"
+#include "mos/mlib/core/log.h"
 #include "mos/mlib/graph/worker.h"
+
+#define MCTRL_MAX_WORKERS 16
+
+#define MCTRL_NAME_SIZE 32 /* max_size in proto/mos.options */
+
+struct mctrl_object_map_entry {
+	char key[MCTRL_NAME_SIZE];
+	void *data;
+};
+
+/* api speaks in indicies and pointers, CLI speaks names. Map keys point into entries[slot] */
+struct mctrl_object_map {
+	struct hashmap_s *maps[MLIB_WORKER_MAX_MODULES];
+	struct mctrl_object_map_entry *entries[MLIB_WORKER_MAX_MODULES];
+	uint32_t n_entries[MLIB_WORKER_MAX_MODULES];
+};
 
 struct mctrl_glts_store {
 	void *modules[MLIB_WORKER_MAX_MODULES];
 };
 
-int mctrl_lifecycle_init(struct mctrl_glts_store *glts_store);
-int mctrl_lifecycle_deinit(struct mctrl_glts_store *glts_store);
+/* Global state of a mctrl instance*/
+struct mctrl_instance {
+	struct mlib_worker *workers;
+	uint8_t n_workers;
+
+	struct mctrl_object_map obj_map;
+
+	struct mctrl_glts_store glts_store;
+};
+
+/* 0 if no slot has that name */
+uint32_t mctrl_name_to_slot(struct mctrl_instance *instance, uint8_t glt_mod_id, const char *key);
+const char *mctrl_slot_to_name(struct mctrl_instance *instance, uint8_t glt_mod_id, uint32_t slot);
+int mctrl_name_set(struct mctrl_instance *instance, uint8_t glt_mod_id, uint32_t slot,
+		   const char *key);
+void mctrl_name_clear(struct mctrl_instance *instance, uint8_t glt_mod_id, uint32_t slot);
+
+int mctrl_lifecycle_init(struct mctrl_instance *instance);
+int mctrl_lifecycle_deinit(struct mctrl_instance *instance);
 
 #endif // MOS_LIFECYCLE_H

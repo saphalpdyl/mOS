@@ -6,7 +6,9 @@
 #ifndef MOS_TEST_PCAP_COMMON_H
 #define MOS_TEST_PCAP_COMMON_H
 
+#include <errno.h>
 #include <stdint.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "mos/config.h"
@@ -71,12 +73,14 @@
 	config.n_static_routes = 1;
 
 /* Tables first, then the worker on top of them. worker_res is the first failure, or 0 */
-#define START_WORKER()                                \
-	mlib_pool_init(&pool, MLIB_POOL_N);           \
-	struct mctrl_glts_store glts = {0};           \
-	int worker_res = mctrl_lifecycle_init(&glts); \
-	if (worker_res == 0)                          \
-		worker_res = mlib_worker_init(&worker, &pool, &config, glts.modules);
+#define START_WORKER()                                                                \
+	mlib_pool_init(&pool, MLIB_POOL_N);                                           \
+	/* Too big for the stack: it holds every worker */                            \
+	struct mctrl_instance *mctrl = calloc(1, sizeof(*mctrl));                     \
+	int worker_res = mctrl ? mctrl_lifecycle_init(mctrl) : -ENOMEM;              \
+	if (worker_res == 0)                                                          \
+		worker_res = mlib_worker_init(&worker, &pool, &config,                \
+					      mctrl->glts_store.modules);
 
 #define SETUP_WORKER(pcap_data)  \
 	SETUP_CONFIG(pcap_data); \
@@ -86,7 +90,8 @@
 /* Worker, then the tables (closes the ports), then the pool their buffers came from */
 #define CLEANUP_WORKER()               \
 	mlib_worker_free(&worker);     \
-	mctrl_lifecycle_deinit(&glts); \
+	mctrl_lifecycle_deinit(mctrl); \
+	free(mctrl);                   \
 	mlib_pool_destroy(&pool)
 
 uint32_t compare_pcaps(const char *in_path, const char *out_path);

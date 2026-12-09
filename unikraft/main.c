@@ -10,11 +10,12 @@
 
 #define MCTRL_CONTROL_DEV_ID 0x2
 
+struct mctrl_instance instance;
+
 int main(void)
 {
-	struct mctrl_glts_store glts = {0};
 	int res = 0;
-	if ((res = mctrl_lifecycle_init(&glts)) < 0) {
+	if ((res = mctrl_lifecycle_init(&instance)) < 0) {
 		MLIB_LOG_ERR("mctrl failed to initialize global tables: err = %d", res);
 		return res;
 	}
@@ -25,7 +26,7 @@ int main(void)
 		goto cleanup;
 	}
 
-	if ((res = mctrl_net_setup_listener()) < 0) {
+	if ((res = mctrl_net_setup_listener(&instance)) < 0) {
 		MLIB_LOG_ERR("mctrl: failed to setup TCP listener: err=%d", res);
 		goto cleanup;
 	}
@@ -40,7 +41,7 @@ int main(void)
 	}
 
 cleanup:
-	if ((res = mctrl_lifecycle_deinit(&glts)) < 0) {
+	if ((res = mctrl_lifecycle_deinit(&instance)) < 0) {
 		MLIB_LOG_ERR("mctrl failed to deinit global tables: err = %d", res);
 		return res;
 	}

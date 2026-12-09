@@ -10,7 +10,52 @@ import (
 
 	"github.com/chzyer/readline"
 	"github.com/spf13/cobra"
+
+	"github.com/saphalpdyl/mos/go/mosclient"
 )
+
+// Set at build time by go/Makefile from `git describe`; "dev" for a plain `go build`
+var version = "dev"
+
+// Terminal colors; emptied by noColor() when the output is not a terminal
+var (
+	accent = "\x1b[38;5;45m"
+	green  = "\x1b[38;5;42m"
+	red    = "\x1b[38;5;203m"
+	bold   = "\x1b[1m"
+	dim    = "\x1b[2m"
+	reset  = "\x1b[0m"
+)
+
+func noColor() {
+	accent, green, red, bold, dim, reset = "", "", "", "", "", ""
+}
+
+// printBanner shows where mosctl will send commands and whether mctrl answers there
+func printBanner(addr string, reachErr error) {
+	bar := accent + "▍" + reset
+
+	fmt.Printf("\n  %s%smOS%s  %s%s%s\n", bar, bold, reset, dim, version, reset)
+	fmt.Printf("  %s%ssrv6 dataplane%s\n\n", bar, dim, reset)
+	fmt.Printf("  %saddress%s  %s\n", dim, reset, addr)
+
+	if reachErr == nil {
+		fmt.Printf("  %sstatus%s   %s●%s reachable\n", dim, reset, green, reset)
+	} else {
+		fmt.Printf("  %sstatus%s   %s●%s unreachable %s(%v)%s\n", dim, reset, red, reset, dim, reachErr, reset)
+	}
+
+	fmt.Printf("\n  %s\"help\" lists commands, \"exit\" or Ctrl+D quits%s\n\n", dim, reset)
+}
+
+// checkReachable opens and closes one connection, without sending a request
+func checkReachable(addr string) error {
+	client, err := mosclient.Dial(addr)
+	if err != nil {
+		return err
+	}
+	return client.Close()
+}
 
 // runShell reads one line at a time and runs it as if it were typed after "mosctl"
 func runShell(shellAddr string) error {
@@ -26,7 +71,10 @@ func runShell(shellAddr string) error {
 	}
 	defer rl.Close()
 
-	fmt.Printf("connected to %s; \"help\" lists commands, \"exit\" or Ctrl+D quits\n", shellAddr)
+	if !readline.DefaultIsTerminal() {
+		noColor()
+	}
+	printBanner(shellAddr, checkReachable(shellAddr))
 
 	for {
 		line, err := rl.Readline()

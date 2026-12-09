@@ -6,7 +6,10 @@
 #ifndef MOS_NET_STACK_H
 #define MOS_NET_STACK_H
 
-int mctrl_net_setup_listener(void);
+#include "mos/mctrl/lifecycle.h"
+
+/* Requests on this listener are handled against instance */
+int mctrl_net_setup_listener(struct mctrl_instance *instance);
 int mctrl_net_init(unsigned int dev_id);
 
 void mctrl_net_poll(void);

@@ -30,6 +30,7 @@ struct mctrl_conn {
 
 static struct netif *ctrl_nif;
 static struct mctrl_conn conn;
+static struct mctrl_instance *mctrl;
 static uint8_t reply[MCTRL_REPLY_BUF];
 
 static void conn_close(struct mctrl_conn *c)
@@ -77,7 +78,7 @@ static int process_buffer(struct mctrl_conn *c)
 			return 0;
 		}
 
-		int reply_len = mctrl_handle_request(c->buf + 4, n, reply, sizeof(reply));
+		int reply_len = mctrl_handle_request(mctrl, c->buf + 4, n, reply, sizeof(reply));
 		if (reply_len < 0)
 			return reply_len;
 
@@ -184,8 +185,12 @@ int mctrl_net_init(unsigned int dev_id)
 	return 0;
 }
 
-int mctrl_net_setup_listener(void)
+int mctrl_net_setup_listener(struct mctrl_instance *instance)
 {
+	if (!instance)
+		return -EINVAL;
+	mctrl = instance;
+
 	struct tcp_pcb *pcb = tcp_new();
 	if (!pcb)
 		return -ENOMEM;

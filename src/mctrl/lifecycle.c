@@ -8,11 +8,74 @@
 #include <stdlib.h>
 
 #include "mos/common.h"
+#include "mos/mctrl/hashmap.h"
 #include "mos/mnet/fib/adj.h"
 #include "mos/mnet/fib/lpm.h"
 #include "mos/mnet/interface.h"
 #include "mos/mnet/mnet.h"
 #include "mos/mnet/srv6/seg6.h"
+
+uint32_t mctrl_name_to_slot(struct mctrl_instance *instance, uint8_t glt_mod_id, const char *key)
+{
+	struct hashmap_s *map = instance->obj_map.maps[glt_mod_id];
+	if (!map || key[0] == '\0')
+		return 0;
+
+	struct mctrl_object_map_entry *entry = hashmap_get(map, key, strlen(key));
+	if (!entry)
+		return 0;
+
+	return (uint32_t)(entry - instance->obj_map.entries[glt_mod_id]);
+}
+
+const char *mctrl_slot_to_name(struct mctrl_instance *instance, uint8_t glt_mod_id, uint32_t slot)
+{
+	struct mctrl_object_map_entry *entries = instance->obj_map.entries[glt_mod_id];
+	if (!entries || slot >= instance->obj_map.n_entries[glt_mod_id])
+		return "";
+
+	return entries[slot].key;
+}
+
+int mctrl_name_set(struct mctrl_instance *instance, uint8_t glt_mod_id, uint32_t slot,
+		   const char *key)
+{
+	struct hashmap_s *map = instance->obj_map.maps[glt_mod_id];
+	struct mctrl_object_map_entry *entries = instance->obj_map.entries[glt_mod_id];
+	if (!map || !entries || slot == 0 || slot >= instance->obj_map.n_entries[glt_mod_id])
+		return -EINVAL;
+
+	size_t len = strlen(key);
+	if (len == 0 || len >= MCTRL_NAME_SIZE)
+		return -EINVAL;
+
+	mctrl_name_clear(instance, glt_mod_id, slot);
+
+	struct mctrl_object_map_entry *entry = &entries[slot];
+	memcpy(entry->key, key, len + 1);
+
+	if (hashmap_put(map, entry->key, (hashmap_uint32_t)len, entry) != 0) {
+		entry->key[0] = '\0';
+		return -ENOMEM;
+	}
+
+	return 0;
+}
+
+void mctrl_name_clear(struct mctrl_instance *instance, uint8_t glt_mod_id, uint32_t slot)
+{
+	struct hashmap_s *map = instance->obj_map.maps[glt_mod_id];
+	struct mctrl_object_map_entry *entries = instance->obj_map.entries[glt_mod_id];
+	if (!map || !entries || slot >= instance->obj_map.n_entries[glt_mod_id])
+		return;
+
+	struct mctrl_object_map_entry *entry = &entries[slot];
+	if (entry->key[0] == '\0')
+		return;
+
+	hashmap_remove(map, entry->key, (hashmap_uint32_t)strlen(entry->key));
+	memset(entry, 0, sizeof(*entry));
+}
 
 void clear_interfaces(struct mnet_interface_table *table)
 {
@@ -50,8 +113,38 @@ static void *alloc_table(size_t size)
 	return table;
 }
 
-int mctrl_lifecycle_init(struct mctrl_glts_store *glts_store)
+/* n_entries: 0 for tables without names */
+static void create_hmap_and_assign_module(struct mctrl_instance *instance, uint32_t mod_id,
+					  void *mod_obj, uint32_t n_entries)
 {
+	/* The table is kept even without a map, so deinit still frees it */
+	instance->glts_store.modules[mod_id] = mod_obj;
+
+	struct hashmap_s *hmap = malloc(sizeof(struct hashmap_s));
+	if (!hmap || hashmap_create(64, hmap) != 0) {
+		MLIB_LOG_ERR("mctrl: couldn't init hashmap for module %d", mod_id);
+		free(hmap);
+		return;
+	}
+
+	if (n_entries > 0) {
+		struct mctrl_object_map_entry *entries = calloc(n_entries, sizeof(*entries));
+		if (!entries) {
+			MLIB_LOG_ERR("mctrl: couldn't allocate names for module %d", mod_id);
+			hashmap_destroy(hmap);
+			free(hmap);
+			return;
+		}
+		instance->obj_map.entries[mod_id] = entries;
+		instance->obj_map.n_entries[mod_id] = n_entries;
+	}
+
+	instance->obj_map.maps[mod_id] = hmap;
+}
+
+int mctrl_lifecycle_init(struct mctrl_instance *instance)
+{
+
 	struct mnet_fib_lko_table *lko_table = alloc_table(sizeof(*lko_table));
 	struct mnet_fib_adj_table *adj_table = alloc_table(sizeof(*adj_table));
 	struct mnet_interface_table *iface_table = alloc_table(sizeof(*iface_table));
@@ -73,12 +166,12 @@ int mctrl_lifecycle_init(struct mctrl_glts_store *glts_store)
 	if ((res = mnet_fib_lpm_hash_table_init(hash_table)) != 0)
 		goto fail;
 
-	glts_store->modules[MNET_WM_LKO_TABLE] = lko_table;
-	glts_store->modules[MNET_WM_ADJ_TABLE] = adj_table;
-	glts_store->modules[MNET_WM_ROUTE_TABLE] = hash_table;
-	glts_store->modules[MNET_WM_IFACE_TABLE] = iface_table;
-	glts_store->modules[MNET_WM_SEG6_LOCAL_TABLE] = seg6_local_table;
-	glts_store->modules[MNET_WM_SEG6_ENCAP_TABLE] = seg6_encap_table;
+	create_hmap_and_assign_module(instance, MNET_WM_LKO_TABLE, lko_table, MNET_FIB_LKO_MAX_N);
+	create_hmap_and_assign_module(instance, MNET_WM_ADJ_TABLE, adj_table, MNET_FIB_ADJ_MAX_N);
+	create_hmap_and_assign_module(instance, MNET_WM_ROUTE_TABLE, hash_table, 0);
+	create_hmap_and_assign_module(instance, MNET_WM_IFACE_TABLE, iface_table, 0);
+	create_hmap_and_assign_module(instance, MNET_WM_SEG6_LOCAL_TABLE, seg6_local_table, MNET_FIB_SEG6_MAX_N);
+	create_hmap_and_assign_module(instance, MNET_WM_SEG6_ENCAP_TABLE, seg6_encap_table, MNET_FIB_SEG6_MAX_N);
 
 	return 0;
 
@@ -89,8 +182,31 @@ fail:
 	return res;
 }
 
-int mctrl_lifecycle_deinit(struct mctrl_glts_store *glts_store)
+static void free_mod_in_map(struct mctrl_instance *instance, uint32_t mod_id)
 {
+	struct hashmap_s *hmap = instance->obj_map.maps[mod_id];
+	if (!hmap)
+		return;
+
+	hashmap_destroy(hmap);
+	free(hmap);
+	instance->obj_map.maps[mod_id] = NULL;
+
+	free(instance->obj_map.entries[mod_id]);
+	instance->obj_map.entries[mod_id] = NULL;
+	instance->obj_map.n_entries[mod_id] = 0;
+}
+
+int mctrl_lifecycle_deinit(struct mctrl_instance *instance)
+{
+	free_mod_in_map(instance, MNET_WM_LKO_TABLE);
+	free_mod_in_map(instance, MNET_WM_ADJ_TABLE);
+	free_mod_in_map(instance, MNET_WM_ROUTE_TABLE);
+	free_mod_in_map(instance, MNET_WM_IFACE_TABLE);
+	free_mod_in_map(instance, MNET_WM_SEG6_LOCAL_TABLE);
+	free_mod_in_map(instance, MNET_WM_SEG6_ENCAP_TABLE);
+
+	struct mctrl_glts_store *glts_store = &instance->glts_store;
 	struct mnet_fib_lko_table *lko_table = glts_store->modules[MNET_WM_LKO_TABLE];
 	struct mnet_fib_adj_table *adj_table = glts_store->modules[MNET_WM_ADJ_TABLE];
 	struct mnet_fib_lpm_hash_table *route_table = glts_store->modules[MNET_WM_ROUTE_TABLE];
