@@ -48,3 +48,6 @@ __pycache__/
 .temps/**
 # Unikraft compile database (symlink to the generated one)
 unikraft/compile_commands.json
+
+# Datasheets
+*_datasheet.txt

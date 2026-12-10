@@ -83,6 +83,15 @@ add_library(mio_host OBJECT
 )
 target_link_libraries(mio_host PUBLIC mlib)
 
+#[[moxy]]
+file(GLOB MOXY_SOURCES CONFIGURE_DEPENDS
+        "${CMAKE_CURRENT_SOURCE_DIR}/drivers/net/moxy/*.c"
+)
+add_library(moxy OBJECT
+        ${MOXY_SOURCES}
+)
+target_include_directories(moxy PUBLIC drivers/net/moxy/include/)
+
 #[[mctrl executable]]
 add_library(mctrl OBJECT
         src/mctrl/lifecycle.c
@@ -168,9 +177,12 @@ if (EXISTS ${UK_IDE_FLAGS})
             unikraft/*.c
             src/mio/unikraft/*.c
             src/mctrl/unikraft/*.c
+            drivers/net/moxy/*.c
+            drivers/net/moxy/unikraft/*.c
     )
+
     add_library(unikraft_ide OBJECT EXCLUDE_FROM_ALL ${UK_IDE_SOURCES})
-    target_include_directories(unikraft_ide PRIVATE ${UK_IDE_INCLUDES})
+    target_include_directories(unikraft_ide PRIVATE ${UK_IDE_INCLUDES} drivers/net/moxy/include)
     target_compile_definitions(unikraft_ide PRIVATE ${UK_IDE_DEFINES})
     target_compile_options(unikraft_ide PRIVATE ${UK_IDE_OPTIONS})
 endif ()

@@ -5,6 +5,7 @@ MOS_ROOT := $(APPMOS_BASE)/..
 
 CINCLUDES-y += -I$(MOS_ROOT)/include
 CINCLUDES-y += -I$(MOS_ROOT)/tests
+CINCLUDES-y += -I$(MOS_ROOT)/drivers/net/moxy/include
 
 # nanopb runtime (third_party/nanopb submodule)
 NANOPB_DIR := $(MOS_ROOT)/third_party/nanopb
@@ -41,7 +42,12 @@ APPMOS_SRCS-y += $(MOS_ROOT)/tests/nodes/null_tx.c
 # MNET Backend
 APPMOS_SRCS-y += $(MOS_ROOT)/src/mio/argparse.c
 APPMOS_SRCS-y += $(MOS_ROOT)/src/mio/unikraft/uknetdev.c
+#APPMOS_SRCS-y += $(MOS_ROOT)/src/mio/unikraft/ixgbe.c
 APPMOS_SRCS-y += $(MOS_ROOT)/tests/uktest/scenarios.c
+
+# Drivers
+APPMOS_SRCS-y += $(wildcard $(MOS_ROOT)/drivers/net/moxy/*.c)
+APPMOS_SRCS-y += $(wildcard $(MOS_ROOT)/drivers/net/moxy/unikraft/*.c)
 
 # Routes for the "fib" stress scenario, embedded when present (tools/uktest/stress.sh)
 UKTEST_FIB_ROUTES := $(MOS_ROOT)/tests/data/bench/fib/routes.txt

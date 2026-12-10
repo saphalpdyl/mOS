@@ -21,7 +21,8 @@ qemu:
 	  -netdev tap,id=n1,ifname=tap1,script=no,downscript=no,vhost=on \
 	  -device virtio-net-pci,netdev=n1,mac=02:00:00:00:00:03 \
 	  -netdev tap,id=n2,ifname=tap2ctrl,script=no,downscript=no,vhost=on \
-	  -device virtio-net-pci,netdev=n2,mac=03:00:00:00:00:01
+	  -device virtio-net-pci,netdev=n2,mac=03:00:00:00:00:01 \
+	  -device vfio-pci,host=0000:01:00.1,rombar=0
 
 ap: build qemu
 
