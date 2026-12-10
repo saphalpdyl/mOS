@@ -9,6 +9,8 @@
 #include "mos/common.h"
 #include "mos/mlib/graph/worker.h"
 
+#define MNET_WORKER_MAX_QUEUES 16
+
 /* These define globally recognized indices to access global modules referenced in worker->modules
  */
 enum MNET_WORKER_MODULE {

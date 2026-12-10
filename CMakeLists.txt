@@ -91,6 +91,7 @@ add_library(moxy OBJECT
         ${MOXY_SOURCES}
 )
 target_include_directories(moxy PUBLIC drivers/net/moxy/include/)
+target_link_libraries(moxy PRIVATE mlib)
 
 #[[mctrl executable]]
 add_library(mctrl OBJECT
@@ -177,6 +178,7 @@ if (EXISTS ${UK_IDE_FLAGS})
             unikraft/*.c
             src/mio/unikraft/*.c
             src/mctrl/unikraft/*.c
+            src/mio/moxy/*.c
             drivers/net/moxy/*.c
             drivers/net/moxy/unikraft/*.c
     )

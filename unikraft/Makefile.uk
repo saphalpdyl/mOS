@@ -39,10 +39,10 @@ BENCH_PCAP := $(MOS_ROOT)/tests/data/bench/ipv6_64.pcap
 APPMOS_SRCS-y += $(MOS_ROOT)/src/mio/host/pcap.c
 APPMOS_SRCS-y += $(MOS_ROOT)/tests/nodes/null_tx.c
 
-# MNET Backend
+# MNET Backends
 APPMOS_SRCS-y += $(MOS_ROOT)/src/mio/argparse.c
 APPMOS_SRCS-y += $(MOS_ROOT)/src/mio/unikraft/uknetdev.c
-#APPMOS_SRCS-y += $(MOS_ROOT)/src/mio/unikraft/ixgbe.c
+APPMOS_SRCS-y += $(MOS_ROOT)/src/mio/moxy/moxy_backend.c # Moxy backend interface
 APPMOS_SRCS-y += $(MOS_ROOT)/tests/uktest/scenarios.c
 
 # Drivers

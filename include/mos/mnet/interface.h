@@ -16,8 +16,10 @@
 #define MNET_INTERFACE_FLAG_USED 0x1
 
 /* Port capabilties for. eg. null driver is purely tx*/
-#define MNET_IF_CAP_RX (1u << 0)
-#define MNET_IF_CAP_TX (1u << 1)
+#define MNET_IF_CAP_RX	  (1u << 0)
+#define MNET_IF_CAP_TX	  (1u << 1)
+#define MNET_IF_CAP_RX_MQ (1u << 2)
+#define MNET_IF_CAP_TX_MQ (1u << 3)
 
 #include "mos/common.h"
 #include "mos/mlib/core/buffer.h"

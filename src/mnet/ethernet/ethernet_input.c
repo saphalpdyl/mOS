@@ -5,7 +5,6 @@
 
 #include <stdint.h>
 
-#include "mos/config.h"
 #include "mos/mlib/core/buffer.h"
 #include "mos/mlib/core/buffer_pool.h"
 #include "mos/mlib/core/log.h"
@@ -13,6 +12,8 @@
 #include "mos/mlib/graph/worker.h"
 #include "mos/mnet/endian.h"
 #include "mos/mnet/ethernet/ethernet.h"
+#include "mos/mnet/interface.h"
+#include "mos/mnet/mnet.h"
 #include "mos/mnet/scratch/scratch.h"
 
 enum {
@@ -45,34 +46,30 @@ uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this_node_r
 			continue;
 		}
 
-		if (!!worker->config) {
-			/* Try get interface */
-			struct mos_config *config = worker->config;
+		struct mnet_interface_table *table = worker->modules[MNET_WM_IFACE_TABLE];
+
 #ifndef NDEBUG
-			if (__mos_unlikely(buf->rx_if >= config->n_interfaces)) {
-				MLIB_LOG_ERR("rx_if should not be more than n_interfaces; rx node "
-					     "is inserting the wrong if indexes");
+		if (__mos_unlikely(buf->rx_if >= table->n_interfaces)) {
+			MLIB_LOG_ERR("rx_if should not be more than n_interfaces; rx node "
+				     "is inserting the wrong if indexes");
+			nexts[i] = NODE_NEXT_DROP;
+			continue;
+		}
+#endif
+
+		if (!mnet_ether_is_mac_equal(ether_hdr->da, table->ifaces[buf->rx_if].mac)) {
+			// Frame is not for this router: drop it.
+			if (mnet_ether_is_mac_broadcast(ether_hdr->da)) {
+				scratch->l2_flag = MNET_L2_TYPE_BROADCAST;
+			} else if (mnet_ether_is_mac_multicast(ether_hdr->da)) {
+				scratch->l2_flag = MNET_L2_TYPE_MULTICAST;
+			} else {
 				nexts[i] = NODE_NEXT_DROP;
 				continue;
 			}
-#endif
 
-			if (!mnet_ether_is_mac_equal(ether_hdr->da,
-						     config->interfaces[buf->rx_if].mac)) {
-
-				// Frame is not for this router: drop it.
-				if (mnet_ether_is_mac_broadcast(ether_hdr->da)) {
-					scratch->l2_flag = MNET_L2_TYPE_BROADCAST;
-				} else if (mnet_ether_is_mac_multicast(ether_hdr->da)) {
-					scratch->l2_flag = MNET_L2_TYPE_MULTICAST;
-				} else {
-					nexts[i] = NODE_NEXT_DROP;
-					continue;
-				}
-
-			} else {
-				scratch->l2_flag = MNET_L2_TYPE_UNICAST;
-			}
+		} else {
+			scratch->l2_flag = MNET_L2_TYPE_UNICAST;
 		}
 
 		switch (mos_ntohs(ether_hdr->ether_type)) {
@@ -102,9 +99,23 @@ uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this_node_r
 					      frame->count);
 }
 
+static int init(struct mlib_worker *worker, mlib_rte_handle_t this_node_rte_handle)
+{
+	(void)this_node_rte_handle;
+
+	struct mnet_interface_table *interface_table = worker->modules[MNET_WM_IFACE_TABLE];
+	if (!interface_table) {
+		MLIB_LOG_ERR("interface_table is required to be initialized for ethernet_input");
+		return -EINVAL;
+	}
+
+	return 0;
+}
+
 MLIB_NODE_REGISTER(ip6_ethernet) = {.name = "ethernet-input",
 				    .type = MLIB_NODE_TYPE_INTERNAL,
 				    .process_frame = process_frame,
+				    .init = init,
 				    .nexts = {
 					    [NODE_NEXT_DROP] = "drop",
 					    [NODE_NEXT_IP6_INPUT] = "ip6-input",

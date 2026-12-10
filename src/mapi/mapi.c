@@ -446,10 +446,8 @@ int mapi_route_del(void **modules, const struct mnet_fib_route_config_static *c)
 static int apply_config(struct mlib_worker *worker)
 {
 	const struct mos_config *config = worker->config;
-	if (!config) {
-		MLIB_LOG_ERR("config is NULL");
-		return -EINVAL;
-	}
+	if (!config)
+		return 0; /* no boot config; tables come from mctrl */
 
 	if (!worker->modules[MNET_WM_LKO_TABLE] || !worker->modules[MNET_WM_ADJ_TABLE] ||
 	    !worker->modules[MNET_WM_ROUTE_TABLE] || !worker->modules[MNET_WM_IFACE_TABLE] ||

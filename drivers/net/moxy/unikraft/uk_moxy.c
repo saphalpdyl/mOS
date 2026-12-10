@@ -5,8 +5,11 @@
 
 #include "uk_moxy.h"
 
+#include <stdarg.h>
+#include <stdio.h>
 #include <uk/bus/pci.h>
 #include <uk/netdev.h>
+#include <uk/paging.h>
 
 #include "mos/mnet/endian.h"
 
@@ -14,6 +17,18 @@
 
 static struct moxy_dev devs[MOXY_MAX_DEVS_N] = {0};
 static size_t n_devs = 0;
+
+void moxy_log(const char *fmt, ...)
+{
+	char buf[256];
+	va_list ap;
+
+	va_start(ap, fmt);
+	vsnprintf(buf, sizeof(buf), fmt, ap);
+	va_end(ap);
+
+	uk_pr_err("moxy: %s\n", buf);
+}
 
 static uint32_t pci_read32(struct pci_device *dev, uint8_t offset)
 {
@@ -23,6 +38,17 @@ static uint32_t pci_read32(struct pci_device *dev, uint8_t offset)
 
 	uk_arch_x86_64_outl(PCI_CONFIG_ADDR, where);
 	return uk_arch_x86_64_inl(PCI_CONFIG_DATA);
+}
+
+static void pci_write32(struct pci_device *dev, uint8_t offset, uint32_t value)
+{
+
+	uint32_t where = PCI_ENABLE_BIT | ((uint32_t)dev->addr.bus << PCI_BUS_SHIFT) |
+			 ((uint32_t)dev->addr.devid << PCI_DEVICE_SHIFT) |
+			 ((uint32_t)dev->addr.function << PCI_FUNCTION_SHIFT) | (offset & 0xfc);
+
+	uk_arch_x86_64_outl(PCI_CONFIG_ADDR, where);
+	uk_arch_x86_64_outl(PCI_CONFIG_DATA, value);
 }
 
 static int moxy_add_dev(struct pci_device *dev)
@@ -40,6 +66,12 @@ static int moxy_add_dev(struct pci_device *dev)
 			  class_code);
 		return 0;
 	}
+
+	uint32_t stacon_id = pci_read32(dev, 0x4);
+	uint16_t control_reg = (uint16_t)((stacon_id & MOXY_MASK_32_LO));
+
+	uk_pr_err("moxy: got control_reg=0x%x\n\n", control_reg);
+	pci_write32(dev, 0x4, stacon_id | 0x4);
 
 	uint32_t devven_id = pci_read32(dev, 0x0);
 	uint16_t dev_id = (uint16_t)((devven_id & MOXY_MASK_32_HI) >> 16);
@@ -84,6 +116,11 @@ int moxy_get_pci_device(size_t device_idx, struct moxy_dev *out_dev)
 
 	*out_dev = devs[device_idx];
 	return 0;
+}
+
+uint64_t moxy_to_physmem(void *p)
+{
+	return uk_paging_virt_to_phys((__vaddr_t)p);
 }
 
 static const struct pci_device_id moxy_ids[] = {{PCI_DEVICE_ID(0x8086, 0x10fb)},

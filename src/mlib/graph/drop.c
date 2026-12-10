@@ -19,6 +19,9 @@ MLIB_NODE_REGISTER(drop) = {
 	.process_frame = drop_process_frame,
 };
 
+/* BENCH: read and reset once a second by main */
+uint64_t mos_bench_drop_pkts;
+
 static uint32_t drop_process_frame(struct mlib_worker *worker,
 				   mlib_rte_handle_t this_node_rte_handle,
 				   mlib_frame_handle_t frame_handle)
@@ -26,6 +29,7 @@ static uint32_t drop_process_frame(struct mlib_worker *worker,
 	(void)this_node_rte_handle;
 
 	const struct mlib_frame *frame = mlib_get_frame(frame_handle);
+	mos_bench_drop_pkts += frame->count;
 	int failures = mlib_pool_free_batch(worker->pool, frame->bufs, frame->count);
 
 	if (failures > 0)

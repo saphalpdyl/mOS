@@ -28,9 +28,14 @@ static int pcap_port_close(void *port)
 	return 0;
 }
 
+/* BENCH: read and reset once a second by main */
+uint64_t mos_bench_null_tx_pkts;
+
 static uint32_t tx(void *port, struct mlib_pool *pool, const uint32_t *bufs, uint32_t n)
 {
 	(void)port;
+
+	mos_bench_null_tx_pkts += n;
 
 	/* Takes everything; a free failure is a double free, not a refusal */
 	if (__mos_unlikely(mlib_pool_free_batch(pool, bufs, n) != 0))

@@ -14,7 +14,7 @@ configure:
 
 qemu:
 	sudo qemu-system-x86_64 \
-	  -enable-kvm -cpu host -m 512M -nographic \
+	  -enable-kvm -cpu host -m 2G -nographic \
 	  -kernel .unikraft/build/mos-kernel_qemu-x86_64 \
 	  -netdev tap,id=n0,ifname=tap0,script=no,downscript=no,vhost=on \
 	  -device virtio-net-pci,netdev=n0,mac=02:00:00:00:00:02 \

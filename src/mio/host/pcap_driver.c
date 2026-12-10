@@ -78,8 +78,8 @@ static int pcap_port_close(void *port)
 }
 
 /* args: "rx=<path>,tx=<path>"; either may be left out, not both */
-static int pcap_port_open(struct mnet_interface *iface, const char *args,
-			  struct mlib_pool *pool, void **port)
+static int pcap_port_open(struct mnet_interface *iface, const char *args, struct mlib_pool *pool,
+			  void **port)
 {
 	(void)pool; /* rx allocates per call */
 
@@ -122,7 +122,7 @@ static int pcap_port_open(struct mnet_interface *iface, const char *args,
  * Reads up to max packets into fresh buffers; returns how many. 0 at end of file.
  * The caller sets rx_if: the port doesn't know its interface.
  */
-static uint32_t pcap_rx(void *port, struct mlib_pool *pool, uint32_t *bufs, uint32_t max)
+static uint32_t pcap_rx(void *port, struct mlib_pool *pool, uint32_t *out_bufs, uint32_t max)
 {
 	struct pcap_port *p = port;
 	if (!p->rx)
@@ -145,7 +145,7 @@ static uint32_t pcap_rx(void *port, struct mlib_pool *pool, uint32_t *bufs, uint
 			break;
 		}
 
-		bufs[n++] = (uint32_t)idx;
+		out_bufs[n++] = (uint32_t)idx;
 	}
 
 	return n;
