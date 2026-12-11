@@ -143,6 +143,10 @@
 #define MOXY_ILLERRC 0x04004
 #define MOXY_ERRBC   0x04008
 #define MOXY_MPRC    0x0407C
+
+/* TX Statistic Registers Section 8.2.3.23 */
+#define MOXY_GPTC    0x04080
+#define MOXY_QPTC(n) (0x08680 + 0x4 * (n))
 #define MOXY_RUC     0x040A4
 #define MOXY_RFC     0x040A8
 #define MOXY_ROC     0x040AC
@@ -166,6 +170,63 @@
 
 /*======================================================================*/
 
+/*======================================================================*/
+
+/* MAC Core Control 0 Register Section 8.2.3.22.8 */
+#define MOXY_HLREG0		 0x04240
+#define MOXY_HLREG0_RXCRCSTRP	 0x2
+#define MOXY_HLREG0_TXPADEN	 0x400
+#define MOXY_HLREG0_LPBK	 0x8000
+#define MOXY_HLREG0_MDCSPD	 0x10000
+#define MOXY_HLREG0_CONTMDC	 0x20000
+#define MOXY_HLREG0_PREPEND	 0xF00000
+#define MOXY_HLREG0_RXLNGTHERREN 0x8000000
+#define MOXY_HLREG0_RXPADSTRIPEN 0x10000000
+
+/* DMA Tx Control Section 8.2.3.9.2 */
+#define MOXY_DMATXCTL	 0x04A80
+#define MOXY_DMATXCTL_TE 0x1
+
+#define MOXY_DTXTCPFLGH 0x04A8C
+#define MOXY_DTXTCPFLGL 0x04A88
+
+/* DCB Transmit Descriptor Plan Control and Status Section 8.2.3.10.2 */
+#define MOXY_RTTDCS	    0x04900
+#define MOXY_RTTDCS_TDPAC   0x1
+#define MOXY_RTTDCS_VMPAC   0x2
+#define MOXY_RTTDCS_ARBDIS  0x40
+#define MOXY_RTTDCS_LTTDESC 0xE0000
+
+/* Transmit Registers Section 8.2.3.9 */
+#define MOXY_TDBAL(n) (0x06000 + 0x40 * (n))
+#define MOXY_TDBAH(n) (0x06004 + 0x40 * (n))
+#define MOXY_TDLEN(n) (0x06008 + 0x40 * (n))
+#define MOXY_TDH(n)   (0x06010 + 0x40 * (n))
+#define MOXY_TDH_MASK 0xFFFF
+#define MOXY_TDT(n)   (0x06018 + 0x40 * (n))
+#define MOXY_TDT_MASK 0xFFFF
+
+#define MOXY_TXDCTL(n)	    (0x06028 + 0x40 * (n))
+#define MOXY_TXDCTL_PTHRESH 0x7F
+#define MOXY_TXDCTL_HTHRESH 0x7F00
+#define MOXY_TXDCTL_WTHRESH 0x7F0000
+#define MOXY_TXDCTL_ENABLE  0x2000000
+#define MOXY_TXDCTL_SWFLSH  0x4000000
+
+#define MOXY_TDWBAL(n)	       (0x06038 + 0x40 * (n))
+#define MOXY_TDWBAL_HEAD_WB_EN 0x1
+#define MOXY_TDWBAL_HEADWB_LOW 0xFFFFFFFC
+
+#define MOXY_TDWBAH(n) (0x0603C + 0x40 * (n))
+
+#define MOXY_TXPBSIZE(n)   (0x0CC00 + 0x40 * (n)) /* Units of KB */
+#define MOXY_TXPBSIZE_SIZE 0xFFC00
+
+#define MOXY_DTXMXSZRQ	    0x08100
+#define MOXY_DTXMXSZRQ_MASK 0xFFF
+
+/*======================================================================*/
+
 #define __moxy_always_inline inline __attribute__((__always_inline__))
 
 typedef uint8_t moxy_mac_t[MOXY_HWADDR_SIZE_BYTES];
@@ -173,6 +234,7 @@ typedef uint8_t moxy_mac_t[MOXY_HWADDR_SIZE_BYTES];
 /* This acts as the metadata and the payload container for bring in new buffers and describing
  * existing ones */
 #define MOXY_RX_BURST_MAX 256
+#define MOXY_TX_BURST_MAX 256
 
 struct moxy_rx_pkt {
 	void *data;
@@ -180,8 +242,16 @@ struct moxy_rx_pkt {
 	uint16_t len;	 /* Only populated after the descriptor is read */
 };
 
-typedef int (*moxy_alloc_refill)(void *argp, uint32_t requested_count,
-				 struct moxy_rx_pkt *buf_idxs);
+struct moxy_tx_pkt {
+	void *data;
+	uint32_t cookie; /* Used to derive buf_id after write back to free */
+	uint32_t len;
+};
+
+typedef int (*moxy_alloc_refill_t)(void *argp, uint32_t requested_count,
+				   struct moxy_rx_pkt *rx_pkts);
+
+typedef int (*moxy_tx_free_buffer_t)(void *argp, uint32_t requested_count, void *tx_pkts_idx);
 
 struct moxy_rx_queue {
 	uint8_t is_used;
@@ -192,14 +262,28 @@ struct moxy_rx_queue {
 	struct moxy_rx_pkt *rx_pkts;
 	union descriptor_rx *desc_rx_q;
 
-	moxy_alloc_refill alloc_refill_rx;
+	moxy_alloc_refill_t alloc_refill_rx;
 	void *alloc_refill_rx_argp;
+};
+
+struct moxy_tx_queue {
+	uint8_t is_used;
+	uint32_t n_desc;
+	uint32_t tx_next;
+	uint32_t tx_next_last_dd; /* The last DD=0 that we know of; oldest slot yet to be freed */
+
+	struct moxy_tx_pkt *tx_pkts;
+	union descriptor_tx *desc_tx_q;
+
+	moxy_tx_free_buffer_t free_buffer;
+	void *tx_free_buffer_argp;
 };
 
 struct moxy_dev {
 	uint8_t *regs;
 
 	struct moxy_rx_queue rx_qs[MOXY_MAX_QUEUES_N];
+	struct moxy_tx_queue tx_qs[MOXY_MAX_QUEUES_N];
 
 	uint16_t device_id;
 	uint16_t vendor_id;
@@ -267,17 +351,59 @@ union descriptor_rx {
 	} wb; /* Write back*/
 };
 
+/* Advanced Transmit Descriptor Section 7.2.3.2.4 */
+#define MOXY_DESC_TX_DCMD_RS   0x08
+#define MOXY_DESC_TX_DCMD_DEXT 0x20
+#define MOXY_DESC_TX_DCMD_EOP  0x1
+#define MOXY_DESC_TX_DCMD_IFCS 0x2
+
+#define MOXY_DESC_TX_STA_DD 0x1
+
+union descriptor_tx {
+	struct __attribute__((packed)) {
+		uint64_t buffer_addr;
+		uint16_t dta_len;
+		uint8_t rsv : 2;
+		uint8_t mac : 2;
+		uint8_t dtyp : 4;
+		uint8_t dcmd; /* MOXY_DESC_TX_DCMD_* */
+		uint8_t sta : 4;
+		uint8_t idx : 3;
+		uint8_t cc : 1;
+		uint8_t popts : 6;
+		uint32_t paylen : 18;
+	} read;
+
+	struct __attribute__((packed)) {
+		uint64_t _rsv;
+		uint32_t _rsv_;
+		uint8_t sta : 4;
+		uint32_t _rsv__ : 28;
+	} wb;
+};
+
 _Static_assert(sizeof(union descriptor_rx) == 16, "bad RX descriptor size");
+_Static_assert(sizeof(union descriptor_tx) == 16, "bad TX descriptor size");
 
 struct moxy_rxq_conf {
-	moxy_alloc_refill alloc_refill_rx;
+	moxy_alloc_refill_t alloc_refill_rx;
 	void *alloc_refill_rx_argp;
 };
 
+struct moxy_txq_conf {
+	moxy_tx_free_buffer_t tx_free_buffer;
+	void *tx_free_buffer_argp;
+};
+
 int moxy_rx_fetch(struct moxy_dev *dev, uint32_t qid, struct moxy_rx_pkt *got, uint32_t max);
+int moxy_tx_send(struct moxy_dev *dev, uint32_t qid, struct moxy_tx_pkt *to_send, uint32_t n);
 
 int moxy_init_rx(struct moxy_dev *dev);
 int moxy_setup_rx_queue(struct moxy_dev *dev, int qid, uint32_t n_desc, struct moxy_rxq_conf *conf);
 int moxy_start_rx(struct moxy_dev *dev);
+
+int moxy_init_tx(struct moxy_dev *dev);
+int moxy_setup_tx_queue(struct moxy_dev *dev, int qid, uint32_t n_desc, struct moxy_txq_conf *conf);
+int moxy_start_tx(struct moxy_dev *dev);
 
 #endif // MOS_MOXY_H

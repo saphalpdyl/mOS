@@ -5,6 +5,7 @@
 /* Empty tables; mapi fills them in PRE_PASS */
 
 #include <stdlib.h>
+#include <string.h>
 #include <time.h>
 
 #include "mos/mapi/mapi.h"
@@ -16,14 +17,13 @@
 
 #include "moxy.h"
 #include "uk_moxy.h"
-#include "unistd.h"
 #include "uktest/scenarios.h"
+#include "unistd.h"
 
 #define MCTRL_CONTROL_DEV_ID 0x2
 
 struct mctrl_instance instance;
 
-extern uint64_t mos_bench_null_tx_pkts;
 extern uint64_t mos_bench_drop_pkts;
 
 int main(void)
@@ -64,23 +64,14 @@ int main(void)
 			.name = "moxy0",
 			.ifindex = 0,
 		},
-		{
-			.type = MNET_INTERFACE_TYPE_PORT,
-			.mtu = 0,
-			.mac = {0x02, 0x0, 0x0, 0x0, 0x0, 0x03},
-			.backend = "null",
-			.backend_args = "",
-			.name = "null0",
-			.ifindex = 1,
-		},
 	};
-	for (uint32_t i = 0; i < 2; i++) {
+	for (uint32_t i = 0; i < 1; i++) {
 		if ((res = mapi_iface_set(instance.glts_store.modules, &buf_pool,
 					  &mock_ifaces[i])) < 0)
 			MLIB_LOG_ERR("mock: iface %u failed: err=%d", i, res);
 	}
 
-	/* 260K routes from tests/data/bench/fib/routes.txt; all adjs go out ifindex 1 (null) */
+	/* 260K routes from tests/data/bench/fib/routes.txt; hairpin every adj back out moxy0 to TRex */
 	static struct mos_config fib_cfg;
 	mos_config_init(&fib_cfg);
 	if ((res = mos_uktest_config(&fib_cfg, "fib")) < 0) {
@@ -88,6 +79,11 @@ int main(void)
 		goto cleanup;
 	}
 	fib_cfg.n_interfaces = 0;
+	const uint8_t trex_mac[6] = {0x90, 0xe2, 0xba, 0xeb, 0x01, 0x88};
+	for (uint32_t i = 0; i < fib_cfg.n_static_adjs; i++) {
+		fib_cfg.static_adjs[i].tx_if = 0;
+		memcpy(fib_cfg.static_adjs[i].far_da, trex_mac, sizeof(trex_mac));
+	}
 	/* END MOCK */
 
 	instance.n_workers = 1;
@@ -109,6 +105,8 @@ int main(void)
 	moxy_read(&stat_dev, MOXY_GPRC);
 	moxy_read(&stat_dev, MOXY_RXMPC);
 	moxy_read(&stat_dev, MOXY_QPRC(0));
+	moxy_read(&stat_dev, MOXY_GPTC);
+	moxy_read(&stat_dev, MOXY_QPTC(0));
 	struct timespec last, now;
 	clock_gettime(CLOCK_MONOTONIC, &last);
 
@@ -124,14 +122,14 @@ int main(void)
 
 		clock_gettime(CLOCK_MONOTONIC, &now);
 		if (now.tv_sec != last.tv_sec) {
-			MLIB_LOG_INFO("bench: rx=%u pps  q0=%u pps  missed=%u pps  fwd=%llu pps  "
-				      "drop=%llu pps",
+			MLIB_LOG_INFO("bench: rx=%u pps  q0=%u pps  missed=%u pps  tx=%u pps  "
+				      "txq0=%u pps  drop=%llu pps",
 				      moxy_read(&stat_dev, MOXY_GPRC),
 				      moxy_read(&stat_dev, MOXY_QPRC(0)),
 				      moxy_read(&stat_dev, MOXY_RXMPC),
-				      (unsigned long long)mos_bench_null_tx_pkts,
+				      moxy_read(&stat_dev, MOXY_GPTC),
+				      moxy_read(&stat_dev, MOXY_QPTC(0)),
 				      (unsigned long long)mos_bench_drop_pkts);
-			mos_bench_null_tx_pkts = 0;
 			mos_bench_drop_pkts = 0;
 			last = now;
 		}

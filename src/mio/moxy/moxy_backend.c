@@ -90,6 +90,19 @@ static int alloc_refill_rx(void *argp /* struct mlib_pool */, uint32_t requested
 	return n_allocated;
 }
 
+static int tx_buffer_free(void *argp, uint32_t requested_count, void *tx_pkts_idx)
+{
+	struct mlib_pool *pool = argp;
+
+	uint32_t original_requested_count = requested_count;
+	if (requested_count > MOXY_TX_BURST_MAX)
+		requested_count = MOXY_TX_BURST_MAX;
+
+	int failures = mlib_pool_free_batch(pool, (uint32_t *)tx_pkts_idx, requested_count);
+
+	return (int)original_requested_count - failures;
+}
+
 static int port_open(struct mnet_interface *iface, const char *args, struct mlib_pool *pool,
 		     void **port)
 {
@@ -111,6 +124,7 @@ static int port_open(struct mnet_interface *iface, const char *args, struct mlib
 	p->n_rx_qs = nrxqs;
 	p->n_tx_qs = ntxqs;
 	p->rx_q_curr = 0; // Start from the first queue
+	p->tx_q_curr = 0;
 
 	int res;
 	struct moxy_dev *moxy_dev = malloc(sizeof(*moxy_dev));
@@ -143,16 +157,30 @@ static int port_open(struct mnet_interface *iface, const char *args, struct mlib
 		}
 	}
 
+	for (int i = 0; i < ntxqs; i++) {
+		p->tx_qs[i] = i;
+		struct moxy_txq_conf conf = {
+			.tx_free_buffer = tx_buffer_free,
+			.tx_free_buffer_argp = pool,
+		};
+
+		if ((res = moxy_setup_tx_queue(moxy_dev, i, 4096, &conf)) < 0) {
+			MLIB_LOG_ERR("moxy_backend: driver could not setup tx queue: err=%d", res);
+			return -EINVAL;
+		}
+	}
+
 	if ((res = moxy_start_rx(moxy_dev)) < 0) {
 		MLIB_LOG_ERR("moxy_backend: couldn't start rx : err=%d", res);
 		return -1;
 	}
 
-	for (int i = 0; i < ntxqs; i++) {
-		p->tx_qs[i] = i;
+	if ((res = moxy_start_tx(moxy_dev)) < 0) {
+		MLIB_LOG_ERR("moxy_backend: couldn't start tx : err=%d", res);
+		return -1;
 	}
 
-	iface->caps = MNET_IF_CAP_RX_MQ | MNET_IF_CAP_RX;
+	iface->caps = MNET_IF_CAP_RX_MQ | MNET_IF_CAP_RX | MNET_IF_CAP_TX;
 
 	*port = p;
 
@@ -161,8 +189,25 @@ static int port_open(struct mnet_interface *iface, const char *args, struct mlib
 
 static uint32_t tx(void *port, struct mlib_pool *pool, const uint32_t *bufs, uint32_t n)
 {
+	struct mos_moxy_port *p = port;
 
-	return 0;
+	if (n > MOXY_TX_BURST_MAX)
+		n = MOXY_TX_BURST_MAX;
+
+	uint32_t n_sent;
+	struct moxy_tx_pkt sent[MOXY_TX_BURST_MAX];
+
+	for (int i = 0; i < n; i++) {
+		sent[i].cookie = bufs[i];
+		sent[i].data = mlib_buffer_get_data(mlib_pool_get_buffer(pool, bufs[i]));
+		sent[i].len = mlib_pool_get_buffer(pool, bufs[i])->data_len;
+	}
+
+	/* Just one queue */
+	uint32_t qid = p->tx_q_curr;
+	n_sent = moxy_tx_send(p->dev, qid, sent, n);
+
+	return n_sent;
 }
 
 static uint32_t rx(void *port, struct mlib_pool *pool, uint32_t *bufs, uint32_t max)

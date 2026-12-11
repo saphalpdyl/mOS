@@ -73,7 +73,6 @@ int moxy_init(struct moxy_dev *dev)
 					   MOXY_REG_DEFAULT_SLEEP_US, 80)) < 0) {
 
 		moxy_log("moxy: link is down even after waiting ... problem!\n");
-		return 0;
 	}
 
 	uint32_t link_speed = moxy_read_flags(dev, MOXY_LINKS, MOXY_LINKS_LINK_SPEED);
@@ -81,6 +80,11 @@ int moxy_init(struct moxy_dev *dev)
 
 	if ((res = moxy_init_rx(dev)) < 0) {
 		moxy_log("moxy: init_rx failed: err=%d", res);
+		return res;
+	}
+
+	if ((res = moxy_init_tx(dev)) < 0) {
+		moxy_log("moxy: init_tx failed: err=%d", res);
 		return res;
 	}
 
@@ -109,6 +113,95 @@ int moxy_read_flags_wait_ex(struct moxy_dev *dev, uint32_t reg, uint32_t flags, 
 	return -ETIMEDOUT;
 }
 
+int moxy_tx_send(struct moxy_dev *dev, uint32_t qid, struct moxy_tx_pkt *to_send, uint32_t n)
+{
+	if (qid > 0) {
+		return -ERANGE; /* Temporary guard; one tx queue is enough for one interface for
+				   now*/
+	}
+
+	if (dev->tx_qs[qid].is_used != 1) {
+		return -EINVAL;
+	}
+
+	struct moxy_tx_queue *q = &dev->tx_qs[qid];
+
+	if (n > MOXY_TX_BURST_MAX || n > q->n_desc)
+		n = MOXY_TX_BURST_MAX;
+
+	/* Know which buffers to free */
+	uint32_t idx_bufs[MOXY_TX_BURST_MAX];
+	uint32_t n_ready = 0;
+	uint32_t i = q->tx_next_last_dd; /* Last known good, we scan from here to head*/
+	while (n_ready < n && n_ready < MOXY_TX_BURST_MAX) {
+		volatile union descriptor_tx *tx = q->desc_tx_q + i;
+		if ((tx->wb.sta & MOXY_DESC_TX_STA_DD) != MOXY_DESC_TX_STA_DD) {
+			/* Reached the first yet-to-be-sent packet, stop here */
+			break;
+		}
+
+		struct moxy_tx_pkt *tx_pkt = &q->tx_pkts[i];
+		idx_bufs[n_ready] = tx_pkt->cookie;
+
+		n_ready++;
+		i = (i + 1) % q->n_desc;
+	}
+
+	/* free the buffers; move only by n_freed not n_ready in case of failure*/
+	uint32_t n_freed = q->free_buffer(q->tx_free_buffer_argp, n_ready, idx_bufs);
+
+	/* memset at a boundary; you can't memset across a wrap since a ring buffer is a logical
+	 * wrap */
+	uint32_t first_piece_len =
+		q->n_desc - q->tx_next_last_dd; /* min(n_freed, n_desc - last_dd) */
+	if (first_piece_len > n_freed)
+		first_piece_len = n_freed;
+
+	/* zero out from last -> start of the ring*/
+	__builtin_memset(q->desc_tx_q + q->tx_next_last_dd, 0,
+			 sizeof(union descriptor_tx) * first_piece_len);
+	/* zero out from start -> however much was freed*/
+	__builtin_memset(q->desc_tx_q, 0,
+			 sizeof(union descriptor_tx) * (n_freed - first_piece_len));
+
+	q->tx_next_last_dd = (q->tx_next_last_dd + n_freed) % q->n_desc;
+
+	/* Sending time! */
+	uint32_t n_sent = 0;
+	i = q->tx_next;
+	uint32_t slots_in_use = (q->tx_next - q->tx_next_last_dd + q->n_desc) % q->n_desc;
+	uint32_t free_slots = q->n_desc - 1 - slots_in_use;
+
+	while (n_sent < n && n_sent < free_slots) {
+		volatile union descriptor_tx *tx = q->desc_tx_q + i;
+
+		tx->read.dcmd = (tx->read.dcmd) | MOXY_DESC_TX_DCMD_RS | MOXY_DESC_TX_DCMD_DEXT |
+				MOXY_DESC_TX_DCMD_EOP | MOXY_DESC_TX_DCMD_IFCS;
+
+		tx->read.buffer_addr = moxy_to_physmem(to_send[n_sent].data);
+
+		/* Need to figure out the difference here*/
+		tx->read.dta_len = to_send[n_sent].len;
+		tx->read.paylen = to_send[n_sent].len;
+
+		tx->read.dtyp = 0x03; /* See p. 352 DTYP(4) */
+
+		q->tx_pkts[i] = to_send[n_sent];
+
+		n_sent++;
+		i = (i + 1) % q->n_desc;
+	}
+
+	q->tx_next = i;
+
+	/* No need to wrap around like RX here-- rx decreased by 1 which required wraparound (0-1 ->
+	 * 1023). Here, `i` is already wrapped around and there's no decrease/increase that might
+	 * cause something like that*/
+	moxy_write(dev, MOXY_TDT(qid), i);
+
+	return (int)n_sent;
+}
+
 int moxy_rx_fetch(struct moxy_dev *dev, uint32_t qid, struct moxy_rx_pkt *got, uint32_t max)
 {
 	if (qid >= MOXY_MAX_QUEUES_N) {
@@ -124,6 +217,8 @@ int moxy_rx_fetch(struct moxy_dev *dev, uint32_t qid, struct moxy_rx_pkt *got, u
 	if (max > MOXY_RX_BURST_MAX)
 		max = MOXY_RX_BURST_MAX;
 
+	/* See how many are ready to be transmitted, if even one if not ready, the rest after are
+	 * not ready*/
 	uint32_t n_ready = 0;
 	uint32_t i = q->rx_next;
 	while (n_ready < max) {
@@ -138,6 +233,7 @@ int moxy_rx_fetch(struct moxy_dev *dev, uint32_t qid, struct moxy_rx_pkt *got, u
 	if (n_ready == 0)
 		return 0;
 
+	/* Refill slots for the ready packets since they will be fetched out */
 	struct moxy_rx_pkt new_bufs[MOXY_RX_BURST_MAX];
 	int n_allocated = q->alloc_refill_rx(q->alloc_refill_rx_argp, n_ready, new_bufs);
 	if (n_allocated <= 0)
@@ -161,6 +257,7 @@ int moxy_rx_fetch(struct moxy_dev *dev, uint32_t qid, struct moxy_rx_pkt *got, u
 	}
 
 	q->rx_next = i;
+	// uint32_t last = i == 0 ? q->n_desc - 1 : i - 1;
 	moxy_write(dev, MOXY_RDT(qid), (i + q->n_desc - 1) % q->n_desc);
 
 	return n_allocated;
@@ -259,5 +356,79 @@ int moxy_start_rx(struct moxy_dev *dev)
 	moxy_write_flags(dev, MOXY_SECRXCTRL, MOXY_SECRXCTRL_RX_DIS, ~MOXY_SECRXCTRL_RX_DIS);
 	moxy_write_flags(dev, MOXY_CTRL_EXT, MOXY_CTRL_EXT_NS_DI, MOXY_CTRL_EXT_NS_DI);
 
+	return 0;
+}
+
+int moxy_setup_tx_queue(struct moxy_dev *dev, int qid, uint32_t n_desc, struct moxy_txq_conf *conf)
+{
+	if (dev->tx_qs[qid].is_used != 0) {
+		moxy_log("moxy: dev %d queue_id=%d already in use; being configured again.",
+			 dev->device_id, qid);
+	}
+
+	union descriptor_tx *desc_tx_q = aligned_alloc(128, sizeof(*desc_tx_q) * n_desc);
+	__builtin_memset(desc_tx_q, 0, sizeof(*desc_tx_q) * n_desc);
+
+	struct moxy_tx_pkt *tx_pkts = calloc(n_desc, sizeof(struct moxy_tx_pkt));
+
+	struct moxy_tx_queue *q = &dev->tx_qs[qid];
+	q->is_used = 1;
+	q->free_buffer = conf->tx_free_buffer;
+	q->tx_free_buffer_argp = conf->tx_free_buffer_argp;
+
+	q->desc_tx_q = desc_tx_q;
+	q->n_desc = n_desc;
+	q->tx_next = 0;
+	q->tx_next_last_dd = 0;
+	q->tx_pkts = tx_pkts;
+
+	/* We don't have to create/ask for buffers. The upper-layer creates it when it wants to
+	 * transmit*/
+
+	for (int i = 0; i < (int)n_desc; i++) {
+		/* Advanced Transmit Data Descriptor Section 7.2.3.2.4 */
+		/* Report Status (RS) enables write-back. */
+		/* Descriptor Extension (DEXT) indicates advanced format */
+		desc_tx_q[i].read.dcmd =
+			(desc_tx_q[i].read.dcmd) | MOXY_DESC_TX_DCMD_RS | MOXY_DESC_TX_DCMD_DEXT;
+	}
+
+	uint64_t desc_tx_q_phy = moxy_to_physmem(desc_tx_q);
+	moxy_write(dev, MOXY_TDBAL(qid), desc_tx_q_phy & ~0x7F);
+	moxy_write(dev, MOXY_TDBAH(qid), desc_tx_q_phy >> 32);
+	moxy_write(dev, MOXY_TDLEN(qid), (n_desc * sizeof(union descriptor_tx)) & 0xFFFFF);
+
+	/* An optimization would probably be using Head Write backs (TDWBAL/TDWBAH) instead of
+	 * descriptor write backs */
+
+	moxy_write_flags(dev, MOXY_TDT(qid), MOXY_TDT_MASK, ~MOXY_TDT_MASK);
+	moxy_write_flags(dev, MOXY_TDH(qid), MOXY_TDH_MASK, ~MOXY_TDH_MASK);
+
+	moxy_write_flags(dev, MOXY_TXDCTL(qid), MOXY_TXDCTL_ENABLE, MOXY_TXDCTL_ENABLE);
+	if (moxy_read_flags_wait(dev, MOXY_TXDCTL(qid), MOXY_TXDCTL_ENABLE, MOXY_TXDCTL_ENABLE) <
+	    0) {
+		moxy_log("moxy: txdctl failed to read queue enabled bit");
+		return -1;
+	}
+
+	return 0;
+}
+
+int moxy_init_tx(struct moxy_dev *dev)
+{
+	moxy_write_flags(dev, MOXY_HLREG0, MOXY_HLREG0_RXCRCSTRP, MOXY_HLREG0_RXCRCSTRP);
+
+	moxy_write_flags(dev, MOXY_RTTDCS, MOXY_RTTDCS_ARBDIS, MOXY_RTTDCS_ARBDIS);
+
+	moxy_write(dev, MOXY_DTXMXSZRQ, MOXY_DTXMXSZRQ_MASK);
+	moxy_write_flags(dev, MOXY_DMATXCTL, MOXY_DMATXCTL_TE, MOXY_DMATXCTL_TE);
+
+	moxy_write_flags(dev, MOXY_RTTDCS, MOXY_RTTDCS_ARBDIS, ~MOXY_RTTDCS_ARBDIS);
+
+	return 0;
+}
+int moxy_start_tx(struct moxy_dev *dev)
+{
+	(void)dev;
 	return 0;
 }
