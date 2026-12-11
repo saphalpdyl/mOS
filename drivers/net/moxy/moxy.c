@@ -132,19 +132,35 @@ int moxy_tx_send(struct moxy_dev *dev, uint32_t qid, struct moxy_tx_pkt *to_send
 	/* Know which buffers to free */
 	uint32_t idx_bufs[MOXY_TX_BURST_MAX];
 	uint32_t n_ready = 0;
+
+	/* Start of a group */
 	uint32_t i = q->tx_next_last_dd; /* Last known good, we scan from here to head*/
-	while (n_ready < n && n_ready < MOXY_TX_BURST_MAX) {
-		volatile union descriptor_tx *tx = q->desc_tx_q + i;
+	while (n_ready < MOXY_TX_BURST_MAX) {
+		volatile union descriptor_tx *tx = q->desc_tx_q + i + 31;
 		if ((tx->wb.sta & MOXY_DESC_TX_STA_DD) != MOXY_DESC_TX_STA_DD) {
-			/* Reached the first yet-to-be-sent packet, stop here */
 			break;
 		}
 
-		struct moxy_tx_pkt *tx_pkt = &q->tx_pkts[i];
-		idx_bufs[n_ready] = tx_pkt->cookie;
+		n_ready += 32;
+		i = (i + 32) % q->n_desc;
+	}
+	/*while (n_ready < n && n_ready < MOXY_TX_BURST_MAX) {
+		volatile union descriptor_tx *tx = q->desc_tx_q + i;
+		if ((tx->wb.sta & MOXY_DESC_TX_STA_DD) != MOXY_DESC_TX_STA_DD) {
+			*/
+	/* Reached the first yet-to-be-sent packet, stop here */ /*
+       break;
+}
 
-		n_ready++;
-		i = (i + 1) % q->n_desc;
+struct moxy_tx_pkt *tx_pkt = &q->tx_pkts[i];
+idx_bufs[n_ready] = tx_pkt->cookie;
+
+n_ready++;
+i = (i + 1) % q->n_desc;
+}*/
+	for (int i = 0; i < n_ready; i++) {
+		struct moxy_tx_pkt *tx_pkt = &q->tx_pkts[(q->tx_next_last_dd + i) % q->n_desc];
+		idx_bufs[i] = tx_pkt->cookie;
 	}
 
 	/* free the buffers; move only by n_freed not n_ready in case of failure*/
@@ -175,8 +191,12 @@ int moxy_tx_send(struct moxy_dev *dev, uint32_t qid, struct moxy_tx_pkt *to_send
 	while (n_sent < n && n_sent < free_slots) {
 		volatile union descriptor_tx *tx = q->desc_tx_q + i;
 
-		tx->read.dcmd = (tx->read.dcmd) | MOXY_DESC_TX_DCMD_RS | MOXY_DESC_TX_DCMD_DEXT |
-				MOXY_DESC_TX_DCMD_EOP | MOXY_DESC_TX_DCMD_IFCS;
+		tx->read.dcmd = (tx->read.dcmd) | MOXY_DESC_TX_DCMD_DEXT | MOXY_DESC_TX_DCMD_EOP |
+				MOXY_DESC_TX_DCMD_IFCS;
+
+		if ((i & 31) == 31) { /* Group end */
+			tx->read.dcmd |= MOXY_DESC_TX_DCMD_RS;
+		}
 
 		tx->read.buffer_addr = moxy_to_physmem(to_send[n_sent].data);
 
@@ -308,6 +328,7 @@ int moxy_setup_rx_queue(struct moxy_dev *dev, int qid, uint32_t n_desc, struct m
 
 	moxy_write_flags(dev, MOXY_SRRCTL(qid), MOXY_SRRCTL_BSIZEPACKET, 2);
 	moxy_write_flags(dev, MOXY_SRRCTL(qid), MOXY_SRRCTL_DESCTYPE, MOXY_SRRCTL_DESCTYPE_ADV);
+	moxy_write_flags(dev, MOXY_SRRCTL(qid), MOXY_SRRCTL_DROP_EN, MOXY_SRRCTL_DROP_EN);
 
 	moxy_write_flags(dev, MOXY_RXDCTL(qid), MOXY_RXDCTL_ENABLE, MOXY_RXDCTL_ENABLE);
 	if (moxy_read_flags_wait(dev, MOXY_RXDCTL(qid), MOXY_RXDCTL_ENABLE, MOXY_RXDCTL_ENABLE) <
@@ -389,8 +410,7 @@ int moxy_setup_tx_queue(struct moxy_dev *dev, int qid, uint32_t n_desc, struct m
 		/* Advanced Transmit Data Descriptor Section 7.2.3.2.4 */
 		/* Report Status (RS) enables write-back. */
 		/* Descriptor Extension (DEXT) indicates advanced format */
-		desc_tx_q[i].read.dcmd =
-			(desc_tx_q[i].read.dcmd) | MOXY_DESC_TX_DCMD_RS | MOXY_DESC_TX_DCMD_DEXT;
+		desc_tx_q[i].read.dcmd = (desc_tx_q[i].read.dcmd) | MOXY_DESC_TX_DCMD_DEXT;
 	}
 
 	uint64_t desc_tx_q_phy = moxy_to_physmem(desc_tx_q);
@@ -404,6 +424,8 @@ int moxy_setup_tx_queue(struct moxy_dev *dev, int qid, uint32_t n_desc, struct m
 	moxy_write_flags(dev, MOXY_TDT(qid), MOXY_TDT_MASK, ~MOXY_TDT_MASK);
 	moxy_write_flags(dev, MOXY_TDH(qid), MOXY_TDH_MASK, ~MOXY_TDH_MASK);
 
+	moxy_write_flags(dev, MOXY_TXDCTL(qid), MOXY_TXDCTL_PTHRESH, 0x24);
+	moxy_write_flags(dev, MOXY_TXDCTL(qid), MOXY_TXDCTL_HTHRESH, 0x4 << 8);
 	moxy_write_flags(dev, MOXY_TXDCTL(qid), MOXY_TXDCTL_ENABLE, MOXY_TXDCTL_ENABLE);
 	if (moxy_read_flags_wait(dev, MOXY_TXDCTL(qid), MOXY_TXDCTL_ENABLE, MOXY_TXDCTL_ENABLE) <
 	    0) {

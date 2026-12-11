@@ -35,6 +35,8 @@ APPMOS_CFLAGS-y += -DNDEBUG
 APPMOS_CFLAGS-y += -O3
 APPMOS_CFLAGS-y += -march=native
 
+APPMOS_CFLAGS-y += $(EXTRA_CFLAGS)
+
 BENCH_PCAP := $(MOS_ROOT)/tests/data/bench/ipv6_64.pcap
 APPMOS_SRCS-y += $(MOS_ROOT)/src/mio/host/pcap.c
 APPMOS_SRCS-y += $(MOS_ROOT)/tests/nodes/null_tx.c

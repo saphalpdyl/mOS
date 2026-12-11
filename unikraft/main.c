@@ -13,6 +13,7 @@
 #include "mos/mctrl/net_stack.h"
 #include "mos/mlib/core/buffer_pool.h"
 #include "mos/mlib/core/log.h"
+#include "mos/mlib/core/probe.h"
 #include "mos/mnet/mnet.h"
 
 #include "moxy.h"
@@ -71,7 +72,8 @@ int main(void)
 			MLIB_LOG_ERR("mock: iface %u failed: err=%d", i, res);
 	}
 
-	/* 260K routes from tests/data/bench/fib/routes.txt; hairpin every adj back out moxy0 to TRex */
+	/* 260K routes from tests/data/bench/fib/routes.txt; hairpin every adj back out moxy0 to
+	 * TRex */
 	static struct mos_config fib_cfg;
 	mos_config_init(&fib_cfg);
 	if ((res = mos_uktest_config(&fib_cfg, "fib")) < 0) {
@@ -105,6 +107,7 @@ int main(void)
 	moxy_read(&stat_dev, MOXY_GPRC);
 	moxy_read(&stat_dev, MOXY_RXMPC);
 	moxy_read(&stat_dev, MOXY_QPRC(0));
+	moxy_read(&stat_dev, MOXY_QPRDC(0));
 	moxy_read(&stat_dev, MOXY_GPTC);
 	moxy_read(&stat_dev, MOXY_QPTC(0));
 	struct timespec last, now;
@@ -115,22 +118,25 @@ int main(void)
 		if (shutdown)
 			break;
 
+		MLIB_PROBE_BEGIN(MLIB_PROBE_ALL);
 		mlib_worker_run_once(&instance.workers[0]);
+		MLIB_PROBE_END(MLIB_PROBE_ALL, 1);
 
 		/* Polls the driver and checks for TCP timeouts*/
 		mctrl_net_poll();
 
 		clock_gettime(CLOCK_MONOTONIC, &now);
 		if (now.tv_sec != last.tv_sec) {
-			MLIB_LOG_INFO("bench: rx=%u pps  q0=%u pps  missed=%u pps  tx=%u pps  "
-				      "txq0=%u pps  drop=%llu pps",
-				      moxy_read(&stat_dev, MOXY_GPRC),
-				      moxy_read(&stat_dev, MOXY_QPRC(0)),
-				      moxy_read(&stat_dev, MOXY_RXMPC),
-				      moxy_read(&stat_dev, MOXY_GPTC),
-				      moxy_read(&stat_dev, MOXY_QPTC(0)),
-				      (unsigned long long)mos_bench_drop_pkts);
+			MLIB_LOG_INFO(
+				"bench: rx=%u pps  q0=%u pps  missed=%u pps  q0drop=%u pps  tx=%u pps  "
+				"txq0=%u pps  drop=%llu pps",
+				moxy_read(&stat_dev, MOXY_GPRC), moxy_read(&stat_dev, MOXY_QPRC(0)),
+				moxy_read(&stat_dev, MOXY_RXMPC), moxy_read(&stat_dev, MOXY_QPRDC(0)),
+				moxy_read(&stat_dev, MOXY_GPTC),
+				moxy_read(&stat_dev, MOXY_QPTC(0)),
+				(unsigned long long)mos_bench_drop_pkts);
 			mos_bench_drop_pkts = 0;
+			mlib_probe_report();
 			last = now;
 		}
 	}

@@ -6,6 +6,7 @@
 #include "mos/mlib/core/buffer.h"
 #include "mos/mlib/core/buffer_pool.h"
 #include "mos/mlib/core/log.h"
+#include "mos/mlib/core/probe.h"
 #include "mos/mlib/graph/frame.h"
 #include "mos/mlib/graph/node.h"
 #include "mos/mlib/graph/worker.h"
@@ -63,6 +64,7 @@ static __mos_always_inline void mnet_fib_lookup_xn(struct mnet_fib_lpm_hash_tabl
 		mnet_ip6_load(&da_hi[k], &da_lo[k], hdr[k]->da);
 	}
 
+	MLIB_PROBE_BEGIN(MLIB_PROBE_FIB_SEARCH);
 	for (int i = 0; i < route_table->active_prefix->n_active_prefixes; i++) {
 		for (int j = 0; j < n; j++) {
 			const uint8_t prefix_len = route_table->active_prefix->active_prefixes[i];
@@ -75,10 +77,17 @@ static __mos_always_inline void mnet_fib_lookup_xn(struct mnet_fib_lpm_hash_tabl
 			lo[j] = da_lo[j] & lo_mask;
 
 			key[j] = mnet_fib_hash_gen(MNET_FIB_HASH_SEED, &meta[j], &hi[j], &lo[j]);
+			__builtin_prefetch(
+				&route_table->buckets[(key[j] & (MNET_LPM_HASH_BUCKET_N - 1))], 0,
+				2);
 		}
 
 		for (int j = 0; j < n; j++) {
 			uint32_t found;
+			// if (lko_idx[j] != mnet_fib_lko_table_IDX_INVALID)
+			//	continue;
+			// table->buckets[(key & (MNET_LPM_HASH_BUCKET_N - 1))]
+
 			mnet_fib_lpm_search_in_bucket(route_table, &found, key[j], meta[j], hi[j],
 						      lo[j]);
 			lko_idx[j] =
@@ -91,6 +100,7 @@ static __mos_always_inline void mnet_fib_lookup_xn(struct mnet_fib_lpm_hash_tabl
 		if (pending == 0)
 			break;
 	}
+	MLIB_PROBE_END(MLIB_PROBE_FIB_SEARCH, n);
 }
 
 static __mos_always_inline void mnet_process_pkt_group(struct mlib_worker *worker,

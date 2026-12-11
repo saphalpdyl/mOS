@@ -29,6 +29,7 @@ add_library(mlib OBJECT
         src/mlib/core/buffer.c
         src/mlib/core/buffer_pool.c
         src/mlib/core/log.c
+        src/mlib/core/probe.c
         src/mlib/graph/frame.c
         src/mlib/graph/node.c
         src/mlib/graph/worker.c

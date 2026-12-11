@@ -6,6 +6,7 @@
 #include "mos/mlib/core/buffer.h"
 #include "mos/mlib/core/buffer_pool.h"
 #include "mos/mlib/core/log.h"
+#include "mos/mlib/core/probe.h"
 #include "mos/mlib/graph/frame.h"
 #include "mos/mlib/graph/node.h"
 #include "mos/mlib/graph/worker.h"
@@ -31,6 +32,7 @@ static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this
 	struct mlib_frame *frame = mlib_get_frame(frame_handle);
 	uint16_t nexts[MLIB_FRAME_MAX_SIZE];
 
+	MLIB_PROBE_BEGIN(MLIB_PROBE_IPINPUT);
 	for (size_t i = 0; i < frame->count; i++) {
 		struct mlib_buffer *buf = mlib_pool_get_buffer(worker->pool, frame->bufs[i]);
 		struct mnet_ip6_header *ip6_hdr = mlib_buffer_get_data(buf);
@@ -59,6 +61,7 @@ static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this
 
 		nexts[i] = NODE_NEXT_IP6_LOOKUP;
 	}
+	MLIB_PROBE_END(MLIB_PROBE_IPINPUT, frame->count);
 
 	return mlib_worker_node_send_to_nexts(worker, this_node_rte_handle, frame->bufs, nexts,
 					      frame->count);

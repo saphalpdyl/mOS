@@ -11,6 +11,7 @@
 #include "mos/common.h"
 #include "mos/mlib/core/buffer_pool.h"
 #include "mos/mlib/core/log.h"
+#include "mos/mlib/core/probe.h"
 #include "mos/mlib/graph/frame.h"
 #include "mos/mlib/graph/node.h"
 #include "mos/mlib/graph/worker.h"
@@ -38,8 +39,10 @@ static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this
 	uint32_t bufs[MLIB_FRAME_MAX_SIZE];
 	uint16_t nexts[MLIB_FRAME_MAX_SIZE];
 
+	MLIB_PROBE_BEGIN(MLIB_PROBE_RX_FETCH);
 	uint32_t n_received = data->iface->backend->rx(data->iface->port, worker->pool, bufs,
 						       MLIB_FRAME_MAX_SIZE);
+	MLIB_PROBE_END(MLIB_PROBE_RX_FETCH, n_received);
 	if (n_received == 0)
 		return 0;
 

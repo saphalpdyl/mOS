@@ -9,6 +9,7 @@
 #include "mos/common.h"
 #include "mos/mlib/core/buffer_pool.h"
 #include "mos/mlib/core/log.h"
+#include "mos/mlib/core/probe.h"
 #include "mos/mlib/graph/frame.h"
 #include "mos/mlib/graph/node.h"
 #include "mos/mlib/graph/worker.h"
@@ -42,6 +43,7 @@ static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this
 	struct mlib_rte *rte = mlib_get_rte(this_node_rte_handle);
 
 	uint16_t nexts[MLIB_FRAME_MAX_SIZE];
+	MLIB_PROBE_BEGIN(MLIB_PROBE_IPREWRITE);
 	for (size_t i = 0; i < frame->count; i++) {
 		struct mlib_buffer *buf = mlib_pool_get_buffer(worker->pool, frame->bufs[i]);
 		struct mnet_ip6_header *ip6_hdr_ptr = mlib_buffer_get_data(buf);
@@ -55,8 +57,8 @@ static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this
 			continue;
 		}
 
-		struct mnet_fib_adj *adj =
-			mnet_fib_adj_table_get(get_node_data(rte->data)->adj_table, scratch->adj_idx);
+		struct mnet_fib_adj *adj = mnet_fib_adj_table_get(
+			get_node_data(rte->data)->adj_table, scratch->adj_idx);
 
 		if (__mos_unlikely(!adj)) {
 			MLIB_LOG_DEBUG("err: adj_idx specified but no corresponding adj found");
@@ -87,6 +89,7 @@ static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this
 		memcpy(hdr_ptr, &adj->rewrite, MNET_ETHER_HDR_SIZE);
 		nexts[i] = tx_edge_map_get(&get_node_data(rte->data)->edge_map, adj->tx_if);
 	}
+	MLIB_PROBE_END(MLIB_PROBE_IPREWRITE, frame->count);
 
 	return mlib_worker_node_send_to_nexts(worker, this_node_rte_handle, frame->bufs, nexts,
 					      frame->count);

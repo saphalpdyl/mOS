@@ -139,6 +139,7 @@
 #define MOXY_RXMPC   0x03FA0
 #define MOXY_TPR     0x040D0
 #define MOXY_QPRC(n) (0x01030 + 0x40 * (n))
+#define MOXY_QPRDC(n) (0x01430 + 0x40 * (n))
 #define MOXY_CRCERRS 0x04000
 #define MOXY_ILLERRC 0x04004
 #define MOXY_ERRBC   0x04008

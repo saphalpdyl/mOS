@@ -12,6 +12,7 @@
 
 #include "mos/common.h"
 #include "mos/mlib/core/log.h"
+#include "mos/mlib/core/probe.h"
 #include "mos/mlib/graph/frame.h"
 #include "mos/mlib/graph/node.h"
 #include "mos/mlib/graph/worker.h"
@@ -33,8 +34,10 @@ static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this
 	struct mlib_frame *frame = mlib_get_frame(frame_handle);
 	struct mlib_rte *rte = mlib_get_rte(this_node_rte_handle);
 	struct interface_tx_data *data = rte->data;
+	MLIB_PROBE_BEGIN(MLIB_PROBE_TX_SEND);
 	uint32_t sent = data->iface->backend->tx(data->iface->port, worker->pool, frame->bufs,
 						 frame->count);
+	MLIB_PROBE_END(MLIB_PROBE_TX_SEND, sent);
 	uint32_t n_left = frame->count - sent;
 
 	/* Unsucessful packets are dropped  */

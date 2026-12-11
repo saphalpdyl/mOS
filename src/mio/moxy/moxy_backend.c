@@ -12,6 +12,7 @@
 
 #include "mos/mio/argparse.h"
 #include "mos/mlib/core/log.h"
+#include "mos/mlib/core/probe.h"
 #include "mos/mnet/ethernet/mac.h"
 #include "mos/mnet/interface.h"
 
@@ -224,7 +225,9 @@ static uint32_t rx(void *port, struct mlib_pool *pool, uint32_t *bufs, uint32_t 
 		uint32_t qid = p->rx_q_curr;
 		p->rx_q_curr = (p->rx_q_curr + 1) % p->n_rx_qs;
 
+		MLIB_PROBE_BEGIN(MLIB_PROBE_RX_FETCH_ONLY);
 		int n = moxy_rx_fetch(p->dev, qid, got + n_got, max - n_got);
+		MLIB_PROBE_END(MLIB_PROBE_RX_FETCH_ONLY, n);
 		if (n < 0) {
 			MLIB_LOG_ERR("moxy_backend: moxy_rx_fetch on queue=%u failed: err=%d", qid,
 				     n);
