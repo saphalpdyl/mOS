@@ -56,7 +56,7 @@ mlib_rte_handle_t mlib_worker_find_rte_by_name(struct mlib_worker *worker, const
 }
 
 int mlib_worker_init(struct mlib_worker *worker, struct mlib_pool *pool, void *config,
-		     void **modules)
+		     struct mlib_frame_pool *frame_pool, void **modules)
 {
 	if (!worker)
 		return -EINVAL;
@@ -64,6 +64,7 @@ int mlib_worker_init(struct mlib_worker *worker, struct mlib_pool *pool, void *c
 	memset(worker, 0, sizeof(*worker));
 
 	worker->pool = pool;
+	worker->frame_pool = frame_pool;
 	worker->config = config;
 	if (modules)
 		memcpy(worker->modules, modules, sizeof(worker->modules));
@@ -205,14 +206,15 @@ void mlib_worker_free(struct mlib_worker *worker)
 
 		for (uint32_t k = 0; k < rte->n_nexts; k++) {
 			if (rte->open_output_frames[k])
-				mlib_frame_free(&rte->open_output_frames[k]);
+				mlib_frame_pool_free(worker->frame_pool,
+						     rte->open_output_frames[k]);
 		}
 	}
 
 	struct mlib_pending_entry e;
 
 	while (worker_pending_entries_pop(&worker->pending_entries, &e) == 0)
-		mlib_frame_free(&e.frame);
+		mlib_frame_pool_free(worker->frame_pool, e.frame);
 
 	run_hook(worker, MLIB_WORKER_DEINIT_HOOK_POST_FREE);
 
@@ -245,16 +247,16 @@ int mlib_worker_node_send(struct mlib_worker *worker, mlib_rte_handle_t rte_hand
 		return -EINVAL;
 
 	mlib_frame_handle_t frame_handle = this_rte->open_output_frames[next_index];
-	struct mlib_frame *frame = mlib_get_frame(frame_handle);
-	if (!frame) {
-		int res = mlib_frame_alloc(&this_rte->open_output_frames[next_index]);
-		frame_handle = this_rte->open_output_frames[next_index];
-		frame = mlib_get_frame(frame_handle);
-		if (res != 0) {
-			MLIB_LOG_ERR("failed to allocate frame: err = %d", res);
+	if (frame_handle == MLIB_FRAME_HANDLE_NONE) {
+		int res = mlib_frame_pool_alloc(worker->frame_pool);
+		if (res < 0) {
+			MLIB_LOG_ERR("failed to allocate frame: err=%d", res);
 			return res;
 		}
+		frame_handle = (mlib_frame_handle_t)res;
+		this_rte->open_output_frames[next_index] = frame_handle;
 	}
+	struct mlib_frame *frame = mlib_frame_pool_get(worker->frame_pool, frame_handle);
 
 	// This step should never really happen, since the previous send should push the frame
 	// to FIFO queue. A guard nonetheless.
@@ -268,7 +270,7 @@ int mlib_worker_node_send(struct mlib_worker *worker, mlib_rte_handle_t rte_hand
 	if (frame->count == MLIB_FRAME_MAX_SIZE) {
 		struct mlib_pending_entry entry = {
 			.frame = frame_handle,
-			.node = this_rte->nexts[next_index],
+			.rte = this_rte->nexts[next_index],
 		};
 
 		int res = worker_pending_entries_push(&worker->pending_entries, entry);
@@ -277,7 +279,7 @@ int mlib_worker_node_send(struct mlib_worker *worker, mlib_rte_handle_t rte_hand
 			return res;
 		}
 
-		this_rte->open_output_frames[next_index] = NULL;
+		this_rte->open_output_frames[next_index] = MLIB_FRAME_HANDLE_NONE;
 	}
 
 	return 0;
@@ -299,10 +301,17 @@ int mlib_worker_node_send_to_nexts(struct mlib_worker *worker, mlib_rte_handle_t
 		while (i < j) {
 			struct mlib_frame *frame = NULL;
 			if (next < rte->n_nexts) {
-				if (!rte->open_output_frames[next] &&
-				    mlib_frame_alloc(&rte->open_output_frames[next]) != 0)
-					MLIB_LOG_ERR("failed to allocate frame");
-				frame = mlib_get_frame(rte->open_output_frames[next]);
+				if (rte->open_output_frames[next] == MLIB_FRAME_HANDLE_NONE) {
+					int res = mlib_frame_pool_alloc(worker->frame_pool);
+					if (res < 0)
+						MLIB_LOG_ERR("failed to allocate frame");
+					else
+						rte->open_output_frames[next] = (mlib_frame_handle_t)res;
+				}
+
+				if (rte->open_output_frames[next] != MLIB_FRAME_HANDLE_NONE)
+					frame = mlib_frame_pool_get(worker->frame_pool,
+								    rte->open_output_frames[next]);
 			}
 
 			uint32_t room = frame ? MLIB_FRAME_MAX_SIZE - frame->count : 0;
@@ -321,12 +330,13 @@ int mlib_worker_node_send_to_nexts(struct mlib_worker *worker, mlib_rte_handle_t
 			if (frame->count == MLIB_FRAME_MAX_SIZE) {
 				struct mlib_pending_entry entry = {
 					.frame = rte->open_output_frames[next],
-					.node = rte->nexts[next],
+					.rte = rte->nexts[next],
 				};
-				if (worker_pending_entries_push(&worker->pending_entries, entry) != 0)
+				if (worker_pending_entries_push(&worker->pending_entries, entry) !=
+				    0)
 					MLIB_LOG_ERR("failed to push full frame");
 				else
-					rte->open_output_frames[next] = NULL;
+					rte->open_output_frames[next] = MLIB_FRAME_HANDLE_NONE;
 			}
 		}
 	}
@@ -342,15 +352,12 @@ int mlib_worker_flush_rte_frames(struct mlib_worker *worker, mlib_rte_handle_t r
 
 	for (uint32_t i = 0; i < rte->n_nexts; i++) {
 		mlib_frame_handle_t frame_handle = rte->open_output_frames[i];
-		struct mlib_frame *frame = mlib_get_frame(frame_handle);
-
-		if (!frame) {
+		if (frame_handle == MLIB_FRAME_HANDLE_NONE)
 			continue;
-		}
 
 		struct mlib_pending_entry entry = {
 			.frame = frame_handle,
-			.node = rte->nexts[i],
+			.rte = rte->nexts[i],
 		};
 
 		int res = worker_pending_entries_push(&worker->pending_entries, entry);
@@ -359,8 +366,8 @@ int mlib_worker_flush_rte_frames(struct mlib_worker *worker, mlib_rte_handle_t r
 			return res;
 		}
 
-		// Clear frame pointer from the local context of the rte/node
-		rte->open_output_frames[i] = NULL;
+		// Clear frame handle from the local context of the rte/node
+		rte->open_output_frames[i] = MLIB_FRAME_HANDLE_NONE;
 	}
 
 	return 0;
@@ -395,24 +402,86 @@ int mlib_worker_run_once(struct mlib_worker *worker)
 			break;
 		}
 
-		struct mlib_rte *rte = mlib_get_rte(entry.node);
+		struct mlib_rte *rte = mlib_get_rte(entry.rte);
 		if (!rte)
 			continue;
 		const struct mlib_node *node = mlib_get_node(rte->this_node_reg);
 
-		uint32_t processed_packets = node->process_frame(worker, entry.node, entry.frame);
+		uint32_t processed_packets = node->process_frame(worker, entry.rte, entry.frame);
 		rte->counter_packets += processed_packets;
 		rte->counter_calls++;
 
-		if (mlib_worker_flush_rte_frames(worker, entry.node) != 0) {
+		if (mlib_worker_flush_rte_frames(worker, entry.rte) != 0) {
 			MLIB_LOG_ERR("failed to flush rte frames");
 		}
 
-		struct mlib_frame *frame = mlib_get_frame(entry.frame);
-		mlib_frame_free(&frame);
+		mlib_frame_pool_free(worker->frame_pool, entry.frame);
 	}
 
 	return 0;
+}
+
+__attribute__((__noreturn__)) void mlib_worker_run_loop(struct mlib_worker *worker)
+{
+	// Get an array of rx nodes
+	struct mlib_rte *rx_rtes[MLIB_WORKER_MAX_RTES];
+	uint32_t n_rte = 0;
+
+	for (uint32_t i = 0; i < worker->n_rtes; i++) {
+		struct mlib_rte *rte = &worker->rtes[i];
+		if (!rte)
+			continue;
+
+		const struct mlib_node *node = mlib_get_node(rte->this_node_reg);
+		if (!mlib_node_is_input(node))
+			continue;
+
+		rx_rtes[n_rte] = rte;
+		n_rte++;
+	}
+
+	for (;;) {
+		/* RX loop */
+		for (uint32_t i = 0; i < n_rte; i++) {
+			struct mlib_rte *rte = rx_rtes[i];
+			mlib_rte_handle_t rte_handle = mlib_worker_create_rte_handle(rte);
+			const struct mlib_node *node = mlib_get_node(rte->this_node_reg);
+
+			uint32_t packets_processed =
+				node->process_frame(worker, rte_handle, MLIB_FRAME_HANDLE_NONE);
+
+			rte->counter_calls++;
+			rte->counter_packets += packets_processed;
+
+			mlib_worker_flush_rte_frames(worker, rte_handle);
+		}
+
+		while (worker_pending_entries_count(&worker->pending_entries) != 0) {
+			struct mlib_pending_entry entry;
+			if (worker_pending_entries_pop(&worker->pending_entries, &entry) != 0) {
+				MLIB_LOG_ERR("failed to pop from pending entries");
+				break;
+			}
+
+			struct mlib_rte *rte = mlib_get_rte(entry.rte);
+			if (!rte)
+				continue;
+
+			const struct mlib_node *node = mlib_get_node(rte->this_node_reg);
+
+			uint32_t packets_processed =
+				node->process_frame(worker, entry.rte, entry.frame);
+
+			rte->counter_calls++;
+			rte->counter_packets += packets_processed;
+
+			if (mlib_worker_flush_rte_frames(worker, entry.rte) != 0) {
+				MLIB_LOG_ERR("failed to flush rte frames");
+			}
+
+			mlib_frame_pool_free(worker->frame_pool, entry.frame);
+		}
+	}
 }
 
 /*
@@ -431,21 +500,11 @@ mlib_node_handle_t mlib_worker_create_node_handle(const struct mlib_node *node)
 	return node;
 }
 
-mlib_frame_handle_t mlib_worker_create_frame_handle(struct mlib_frame *frame)
-{
-	return frame;
-}
-
 struct mlib_rte *mlib_get_rte(mlib_rte_handle_t handle)
 {
 	return handle;
 }
 const struct mlib_node *mlib_get_node(mlib_node_handle_t handle)
-{
-	return handle;
-}
-
-struct mlib_frame *mlib_get_frame(mlib_frame_handle_t handle)
 {
 	return handle;
 }

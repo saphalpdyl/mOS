@@ -24,10 +24,7 @@ enum {
 uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this_node_rte_handle,
 		       mlib_frame_handle_t frame_handle)
 {
-	(void)worker;
-	(void)frame_handle;
-
-	struct mlib_frame *frame = mlib_get_frame(frame_handle);
+	struct mlib_frame *frame = mlib_frame_pool_get(worker->frame_pool, frame_handle);
 	uint16_t nexts[MLIB_FRAME_MAX_SIZE];
 
 	for (size_t i = 0; i < frame->count; i++) {

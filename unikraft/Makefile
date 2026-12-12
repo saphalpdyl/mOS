@@ -13,15 +13,17 @@ configure:
 	python3 compdb.py .unikraft/build/compile_commands.json compile_commands.json
 
 qemu:
-	sudo qemu-system-x86_64 \
+	sudo -v
+	sudo rm -f /tmp/mos-qemu.pid
+	sudo ../scripts/pin_dcore.sh /tmp/mos-qemu.pid 10 & \
+	sudo taskset -c 9,25 qemu-system-x86_64 \
 	  -enable-kvm -cpu host -m 2G -nographic \
+	  -smp 2 \
+	  -name mos,debug-threads=on,process=mos \
+	  -pidfile /tmp/mos-qemu.pid \
 	  -kernel .unikraft/build/mos-kernel_qemu-x86_64 \
-	  -netdev tap,id=n0,ifname=tap0,script=no,downscript=no,vhost=on \
-	  -device virtio-net-pci,netdev=n0,mac=02:00:00:00:00:02 \
-	  -netdev tap,id=n1,ifname=tap1,script=no,downscript=no,vhost=on \
-	  -device virtio-net-pci,netdev=n1,mac=02:00:00:00:00:03 \
 	  -netdev tap,id=n2,ifname=tap2ctrl,script=no,downscript=no,vhost=on \
-	  -device virtio-net-pci,netdev=n2,mac=03:00:00:00:00:01 \
+	  -device virtio-net-pci,netdev=n2,mac=02:00:00:00:00:01 \
 	  -device vfio-pci,host=0000:01:00.1,rombar=0
 
 ap: build qemu

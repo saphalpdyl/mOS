@@ -39,7 +39,7 @@ static __mos_always_inline struct ip6_rewrite_node_data *get_node_data(void *dat
 static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this_node_rte_handle,
 			      mlib_frame_handle_t frame_handle)
 {
-	struct mlib_frame *frame = mlib_get_frame(frame_handle);
+	struct mlib_frame *frame = mlib_frame_pool_get(worker->frame_pool, frame_handle);
 	struct mlib_rte *rte = mlib_get_rte(this_node_rte_handle);
 
 	uint16_t nexts[MLIB_FRAME_MAX_SIZE];

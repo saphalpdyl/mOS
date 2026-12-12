@@ -133,6 +133,8 @@
 
 /* RX Statistic Registers Section 8.2.3.23 */ /* Read straight, no flags */
 #define MOXY_GPRC    0x04074
+#define MOXY_GORCL   0x04088 /* rx bytes DA..CRC, low 32; read before GORCH */
+#define MOXY_GORCH   0x0408C /* high 4 bits */
 #define MOXY_BPRC    0x04078
 #define MOXY_PRC1522 0x04070
 #define MOXY_RLEC    0x04040

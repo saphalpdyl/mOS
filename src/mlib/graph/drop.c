@@ -28,7 +28,7 @@ static uint32_t drop_process_frame(struct mlib_worker *worker,
 {
 	(void)this_node_rte_handle;
 
-	const struct mlib_frame *frame = mlib_get_frame(frame_handle);
+	const struct mlib_frame *frame = mlib_frame_pool_get(worker->frame_pool, frame_handle);
 	mos_bench_drop_pkts += frame->count;
 	int failures = mlib_pool_free_batch(worker->pool, frame->bufs, frame->count);
 

@@ -7,16 +7,17 @@
 #define MOS_COMMON_H
 
 #include <stddef.h>
+#include <stdint.h>
 
 #define MLIB_CACHE_LINE_SIZE 64
 #define MLIB_FRAME_MAX_SIZE  256
 
-typedef struct mlib_frame *mlib_frame_handle_t;
+typedef uint32_t mlib_frame_handle_t;
 typedef struct mlib_node const *mlib_node_handle_t;
 typedef struct mlib_rte *mlib_rte_handle_t;
 
 #define MLIB_RTE_HANDLE_NONE   NULL
-#define MLIB_FRAME_HANDLE_NONE NULL
+#define MLIB_FRAME_HANDLE_NONE 0 /* == mlib_frame_pool_IDX_INVALID */
 
 #define __mos_always_inline inline __attribute__((__always_inline__))
 

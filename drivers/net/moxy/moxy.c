@@ -158,9 +158,9 @@ idx_bufs[n_ready] = tx_pkt->cookie;
 n_ready++;
 i = (i + 1) % q->n_desc;
 }*/
-	for (int i = 0; i < n_ready; i++) {
-		struct moxy_tx_pkt *tx_pkt = &q->tx_pkts[(q->tx_next_last_dd + i) % q->n_desc];
-		idx_bufs[i] = tx_pkt->cookie;
+	for (uint32_t k = 0; k < n_ready; k++) {
+		struct moxy_tx_pkt *tx_pkt = &q->tx_pkts[(q->tx_next_last_dd + k) % q->n_desc];
+		idx_bufs[k] = tx_pkt->cookie;
 	}
 
 	/* free the buffers; move only by n_freed not n_ready in case of failure*/

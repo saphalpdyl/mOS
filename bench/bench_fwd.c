@@ -305,10 +305,13 @@ int main(int argc, char **argv)
 	config.pcap_rx.ifindex = 0;
 
 	static struct mlib_pool pool;
+	static struct mlib_frame_pool frame_pool;
 	static struct mlib_worker worker;
 	static struct mctrl_instance mctrl;
-	if (mlib_pool_init(&pool, MLIB_POOL_N) != 0 || mctrl_lifecycle_init(&mctrl) != 0 ||
-	    mlib_worker_init(&worker, &pool, &config, mctrl.glts_store.modules) != 0) {
+	if (mlib_pool_init(&pool, MLIB_POOL_N) != 0 ||
+	    mlib_frame_pool_init(&frame_pool, MLIB_FRAME_POOL_N) != 0 ||
+	    mctrl_lifecycle_init(&mctrl) != 0 ||
+	    mlib_worker_init(&worker, &pool, &config, &frame_pool, mctrl.glts_store.modules) != 0) {
 		fprintf(stderr, "init failed\n");
 		return 1;
 	}

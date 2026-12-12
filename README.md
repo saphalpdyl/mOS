@@ -9,13 +9,15 @@
 A [VPP](https://fd.io/)-style vector packet processing unikernel for SRv6, or... at least my shot at it.
 
 > [!NOTE]
-> The repository on GitHub is a mirror maintained for visibility. Issue tracking and active development are done on [Forgejo](https://git.saphal.me/saphalpdyl/mos).
+> The repository on GitHub is a mirror maintained for visibility. Issue tracking and active development are done
+on [Forgejo](https://git.saphal.me/saphalpdyl/mos).
 
 ## Status
 
 Done/In-progress:
 
-- ~13.4 Mpps per core on 82599: ~92% of 10G line rate with 66 B frames (~7.1 Gbit/s L2). *Previous target was 10 Mpps per core.*
+- ~14.3 Mpps per core on 82599: ~98% of 10G line rate with 66 B frames (~7.6 Gbit/s L2). *Previous target was 10 Mpps
+  per core. Blew past it lol*
 - Graph processing and foundational nodes (ethernet-input, ip6-lookup, ip6-rewrite, drop, interface-tx, interface-rx,
   icmp-create)
 - Unikraft build
@@ -30,7 +32,9 @@ Not yet:
 
 ## Graph
 
-What the current node graph looks like. The unikernel (with `moxy` + `X520-DA2`) has no filesystem, so the graph cannot be dumped. The graph below represents one of the test runs. Everything is the same except rx/tx interfaces would be `interface-rx@moxy0` (for example) in the unikernel run.
+What the current node graph looks like. The unikernel (with `moxy` + `X520-DA2`) has no filesystem, so the graph cannot
+be dumped. The graph below represents one of the test runs. Everything is the same except rx/tx interfaces would be
+`interface-rx@moxy0` (for example) in the unikernel run.
 
 ![Current graph layout](out/mos_graph.svg)
 
@@ -40,10 +44,10 @@ Benchmark runs will be updated here. *Benchmarking code is AI-assissted and exte
 
 ### Hardware benchmark
 
-> *~13.4 Mpps per core (CPU-bound): ~7.1 Gbit/s @ 66 B, ~160 Gbit/s @ 1500 B (**theoretical**, if NIC/PCIe weren't the
+> *~14.3 Mpps per core: ~7.6 Gbit/s @ 66 B, ~172 Gbit/s @ 1500 B (**theoretical**, if NIC/PCIe weren't the
 > limit)*
 
-**FLOW**: TRex → Intel X520-DA2 (82599, PCIe 5GT/s x8) → `moxy` → mOS on Unikraft (QEMU/KVM, VFIO, 1 unpinned vCPU) →
+**FLOW**: TRex → Intel X520-DA2 (82599, PCIe 5GT/s x8) → `moxy` → mOS on Unikraft (QEMU/KVM, VFIO, 1 pinned vCPU) →
 TRex.
 
 260K IPv6 routes and 21K SRv6 End SIDs installed, uniform random destinations.
@@ -52,10 +56,10 @@ TRex.
 
 | Traffic                        | Packet size (B, wire) | Line rate (Mpps) | Offered (Mpps) | Forwarded (Mpps) | % of line rate | Loss at line rate |
 |--------------------------------|----------------------:|-----------------:|---------------:|-----------------:|---------------:|------------------:|
-| IPv6 forward                   |                    66 |            14.53 |          14.53 |            ~13.4 |           ~92% |               ~8% |
-| Mixed: 90% IPv6 / 10% SRv6 End |          66 / 108(SR) |            13.86 |          13.86 |            ~11.1 |           ~80% |              ~20% |
+| IPv6 forward                   |                    66 |            14.53 |          14.53 |            ~14.3 |           ~98% |               ~1% |
+| Mixed: 90% IPv6 / 10% SRv6 End |          66 / 108(SR) |            13.86 |          13.86 |            ~12.5 |           ~90% |               ~8% |
 
-Loss is from offering 100% of line rate; reasonable drop rate (<0.8%) around 90% of line rate.
+Loss is from offering 100% of line rate; reasonable drop rate (<1%) around 95% of line rate.
 
 ---
 <p align="left">

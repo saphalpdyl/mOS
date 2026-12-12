@@ -160,7 +160,7 @@ static __mos_always_inline void mnet_process_pkt_group(struct mlib_worker *worke
 static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this_node_rte_handle,
 			      mlib_frame_handle_t frame_handle)
 {
-	struct mlib_frame *frame = mlib_get_frame(frame_handle);
+	struct mlib_frame *frame = mlib_frame_pool_get(worker->frame_pool, frame_handle);
 
 	struct mnet_fib_lpm_hash_table *route_table = get_route_table(worker);
 	struct mnet_fib_lko_table *lko_table = worker->modules[MNET_WM_LKO_TABLE];
@@ -169,7 +169,6 @@ static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this
 #ifndef NDEBUG
 	if (!route_table) {
 		MLIB_LOG_ERR("route table is missing");
-		mlib_frame_free(&frame);
 		return 0;
 	}
 #endif

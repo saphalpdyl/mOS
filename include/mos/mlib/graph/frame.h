@@ -10,6 +10,7 @@
 #include <stdint.h>
 
 #include "mos/common.h"
+#include "mos/mlib/core/pool.h"
 
 struct mlib_frame {
 	uint32_t count;
@@ -23,8 +24,10 @@ _Static_assert((offsetof(struct mlib_frame, bufs) % MLIB_CACHE_LINE_SIZE) == 0,
 _Static_assert(offsetof(struct mlib_frame, bufs) == MLIB_CACHE_LINE_SIZE,
 	       "bufs array must start in the second cache line");
 
-/* 0 / -EINVAL (frame is NULL) / -ENOMEM. A new frame has count == 0. */
-int mlib_frame_alloc(struct mlib_frame **frame);
-int mlib_frame_free(struct mlib_frame **frame);
+/* Frames per worker: open output frames plus up to MLIB_FIFO_MAX pending */
+#define MLIB_FRAME_POOL_N 1024
+
+/* Index 0 is reserved (MLIB_FRAME_HANDLE_NONE); a new frame has count == 0 */
+MLIB_POOL_DECLARE(mlib_frame_pool, struct mlib_frame, MLIB_POOL_IDX_INVALID);
 
 #endif // MOS_FRAME_H

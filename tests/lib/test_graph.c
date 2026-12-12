@@ -22,8 +22,11 @@ TEST(test_graph_run_once_with_send)
 
 	struct mos_config config = {0};
 
+	struct mlib_frame_pool frame_pool;
+	CHECK(mlib_frame_pool_init(&frame_pool, MLIB_FRAME_POOL_N) == 0);
+
 	struct mlib_worker worker;
-	res = mlib_worker_init(&worker, &pool, &config, NULL);
+	res = mlib_worker_init(&worker, &pool, &config, &frame_pool, NULL);
 
 	CHECK(res == 0);
 
@@ -46,6 +49,9 @@ TEST(test_graph_run_once_with_send)
 	CHECK(pool.n_free == MLIB_POOL_N);
 	CHECK(worker_pending_entries_count(&worker.pending_entries) == 0);
 
+	CHECK(frame_pool.n_free == MLIB_FRAME_POOL_N);
+
 	mlib_worker_free(&worker);
+	mlib_frame_pool_destroy(&frame_pool);
 	mlib_pool_destroy(&pool);
 }

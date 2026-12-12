@@ -31,7 +31,7 @@ static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this
 
 			      mlib_frame_handle_t frame_handle)
 {
-	struct mlib_frame *frame = mlib_get_frame(frame_handle);
+	struct mlib_frame *frame = mlib_frame_pool_get(worker->frame_pool, frame_handle);
 	struct mlib_rte *rte = mlib_get_rte(this_node_rte_handle);
 	struct interface_tx_data *data = rte->data;
 	MLIB_PROBE_BEGIN(MLIB_PROBE_TX_SEND);

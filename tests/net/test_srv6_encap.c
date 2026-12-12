@@ -133,6 +133,7 @@ ENCAP_HLIM_TEST(test_srv6_encap_red_drops_expiring_hop_limit, MNET_SEG6_ENCAPS_H
 			mlib_worker_free(&worker);                 \
 		mctrl_lifecycle_deinit(mctrl);                     \
 		free(mctrl);                                       \
+		mlib_frame_pool_destroy(&frame_pool);              \
 		mlib_pool_destroy(&pool);                          \
 	}
 

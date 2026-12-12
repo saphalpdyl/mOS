@@ -7,6 +7,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <uk/essentials.h>
+#include <uk/lcpu/pm.h>
 
 #include "mos/mapi/mapi.h"
 #include "mos/mctrl/lifecycle.h"
@@ -17,15 +19,22 @@
 #include "mos/mnet/mnet.h"
 
 #include "moxy.h"
+#include "search.h"
+#include "sys/types.h"
 #include "uk_moxy.h"
 #include "uktest/scenarios.h"
 #include "unistd.h"
 
-#define MCTRL_CONTROL_DEV_ID 0x2
+#define MCTRL_CONTROL_DEV_ID 0x0
 
 struct mctrl_instance instance;
 
 extern uint64_t mos_bench_drop_pkts;
+
+__noreturn void mctrl_dcore_worker_loop(void)
+{
+	mlib_worker_run_loop(&instance.workers[0]);
+};
 
 int main(void)
 {
@@ -95,7 +104,14 @@ int main(void)
 		goto cleanup;
 	}
 
-	if ((res = mlib_worker_init(&instance.workers[0], &buf_pool, &fib_cfg,
+	/* Allocated here on the boot core: the dcore never mallocs */
+	static struct mlib_frame_pool frame_pool;
+	if ((res = mlib_frame_pool_init(&frame_pool, MLIB_FRAME_POOL_N)) < 0) {
+		MLIB_LOG_ERR("mctrl: frame pool init failed: err=%d", res);
+		goto cleanup;
+	}
+
+	if ((res = mlib_worker_init(&instance.workers[0], &buf_pool, &fib_cfg, &frame_pool,
 				    instance.glts_store.modules)) < 0) {
 		MLIB_LOG_ERR("mctrl: worker init failed: err=%d", res);
 		goto cleanup;
@@ -112,32 +128,70 @@ int main(void)
 	moxy_read(&stat_dev, MOXY_QPTC(0));
 	struct timespec last, now;
 	clock_gettime(CLOCK_MONOTONIC, &last);
+	/* Window timer: raw TSC over the host's rate (dmesg: tsc 4499.989 MHz);
+	 * Unikraft's clock_gettime runs ~5.5% slow here */
+	uint64_t last_tsc = __builtin_ia32_rdtsc();
+
+	uint64_t cpu_ids[] = {1};
+	uint32_t n_cpu_ids = sizeof(cpu_ids) / sizeof(uint64_t);
+	uint32_t n_cpu_ids_before = n_cpu_ids;
+
+#define DCORE_STACK_SIZE 65536
+	uint8_t *sp1 = aligned_alloc(16, DCORE_STACK_SIZE);
+
+	uint64_t sp[] = {(uint64_t)(sp1 + DCORE_STACK_SIZE)};
+	uint64_t entry_funcs[] = {(uint64_t)mctrl_dcore_worker_loop};
+	if (uk_lcpu_start(cpu_ids, &n_cpu_ids, sp, entry_funcs, 0) != 0) {
+		MLIB_LOG_ERR("could not start dcores");
+		return -1;
+	}
+
+	if (n_cpu_ids != n_cpu_ids_before) {
+		MLIB_LOG_ERR("requested amount of CPU cores was not fulfilled: expected %d got %d",
+			     n_cpu_ids_before, n_cpu_ids);
+		return -1;
+	}
 
 	uint8_t shutdown = 0;
 	for (;;) {
 		if (shutdown)
 			break;
 
-		MLIB_PROBE_BEGIN(MLIB_PROBE_ALL);
-		mlib_worker_run_once(&instance.workers[0]);
-		MLIB_PROBE_END(MLIB_PROBE_ALL, 1);
-
 		/* Polls the driver and checks for TCP timeouts*/
 		mctrl_net_poll();
 
 		clock_gettime(CLOCK_MONOTONIC, &now);
 		if (now.tv_sec != last.tv_sec) {
-			MLIB_LOG_INFO(
-				"bench: rx=%u pps  q0=%u pps  missed=%u pps  q0drop=%u pps  tx=%u pps  "
-				"txq0=%u pps  drop=%llu pps",
-				moxy_read(&stat_dev, MOXY_GPRC), moxy_read(&stat_dev, MOXY_QPRC(0)),
-				moxy_read(&stat_dev, MOXY_RXMPC), moxy_read(&stat_dev, MOXY_QPRDC(0)),
-				moxy_read(&stat_dev, MOXY_GPTC),
-				moxy_read(&stat_dev, MOXY_QPTC(0)),
-				(unsigned long long)mos_bench_drop_pkts);
+			/* Read every counter first, then stamp the time: the print is slow */
+			uint64_t rx = moxy_read(&stat_dev, MOXY_GPRC);
+			uint64_t rx_bytes = moxy_read(&stat_dev, MOXY_GORCL);
+			rx_bytes |= (uint64_t)(moxy_read(&stat_dev, MOXY_GORCH) & 0xF) << 32;
+			uint64_t q0 = moxy_read(&stat_dev, MOXY_QPRC(0));
+			uint64_t missed = moxy_read(&stat_dev, MOXY_RXMPC);
+			uint64_t q0drop = moxy_read(&stat_dev, MOXY_QPRDC(0));
+			uint64_t tx = moxy_read(&stat_dev, MOXY_GPTC);
+			uint64_t txq0 = moxy_read(&stat_dev, MOXY_QPTC(0));
+			uint64_t drop = mos_bench_drop_pkts;
 			mos_bench_drop_pkts = 0;
-			mlib_probe_report();
+			clock_gettime(CLOCK_MONOTONIC, &now);
+			uint64_t now_tsc = __builtin_ia32_rdtsc();
+			uint64_t ns = (now_tsc - last_tsc) * 1000000ull / 4499989ull;
+			last_tsc = now_tsc;
+
+			uint64_t clock_ns = (uint64_t)(now.tv_sec - last.tv_sec) * 1000000000ull +
+					    (uint64_t)now.tv_nsec - (uint64_t)last.tv_nsec;
 			last = now;
+
+#define PPS(n) ((unsigned long long)((n) * 1000000000ull / ns))
+			MLIB_LOG_INFO("bench: %llu ms (clock %llu ms)  rx=%llu pps (%llu B/pkt)  "
+				      "q0=%llu pps  missed=%llu pps  q0drop=%llu pps  tx=%llu pps  "
+				      "txq0=%llu pps  drop=%llu pps",
+				      (unsigned long long)(ns / 1000000),
+				      (unsigned long long)(clock_ns / 1000000), PPS(rx),
+				      (unsigned long long)(rx ? rx_bytes / rx : 0), PPS(q0),
+				      PPS(missed), PPS(q0drop), PPS(tx), PPS(txq0), PPS(drop));
+#undef PPS
+			mlib_probe_report();
 		}
 	}
 
