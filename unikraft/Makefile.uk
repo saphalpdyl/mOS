@@ -18,10 +18,6 @@ APPMOS_SRCS-y += $(NANOPB_DIR)/pb_encode.c
 CINCLUDES-y += -I$(MOS_ROOT)/src/mctrl/proto
 APPMOS_SRCS-y += $(wildcard $(MOS_ROOT)/src/mctrl/proto/*.pb.c)
 
-
-# unikraft only provides posix_memalign
-APPMOS_SRCS-y += $(APPMOS_BASE)/aligned_alloc.c
-
 # mlib; graph_dot.c is a host debug aid (writes a file)
 APPMOS_SRCS-y += $(wildcard $(MOS_ROOT)/src/mlib/core/*.c)
 APPMOS_SRCS-y += $(filter-out %/graph_dot.c,$(wildcard $(MOS_ROOT)/src/mlib/graph/*.c))
@@ -36,6 +32,9 @@ APPMOS_CFLAGS-y += -O3
 APPMOS_CFLAGS-y += -march=native
 
 APPMOS_CFLAGS-y += $(EXTRA_CFLAGS)
+
+APPMOS_CFLAGS-y += -DUK_LIBPARAM_LIBPREFIX=mos
+APPMOS_CFLAGS-y += -DMLIB_LOG_OVERRIDE
 
 BENCH_PCAP := $(MOS_ROOT)/tests/data/bench/ipv6_64.pcap
 APPMOS_SRCS-y += $(MOS_ROOT)/src/mio/host/pcap.c
@@ -64,6 +63,10 @@ APPMOS_SRCS-y += $(wildcard $(MOS_ROOT)/src/mctrl/unikraft/*.c)
 
 # Main
 APPMOS_SRCS-y += $(MOS_ROOT)/unikraft/main.c
+
+# unikraft only provides posix_memalign
+APPMOS_SRCS-y += $(APPMOS_BASE)/aligned_alloc.c
+APPMOS_SRCS-y += $(APPMOS_BASE)/uk_log.c
 
 APPMOS_CFLAGS-y += -DBENCH_EMBED_PCAP='"$(BENCH_PCAP)"'
 APPMOS_ASFLAGS-y += -DBENCH_EMBED_PCAP='"$(BENCH_PCAP)"'

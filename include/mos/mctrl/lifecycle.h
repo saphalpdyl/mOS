@@ -13,6 +13,8 @@
 #include "mos/mlib/graph/worker.h"
 
 #define MCTRL_MAX_WORKERS 16
+#define MCTRL_DCORE_N	  1
+#define MCTRL_DCORE_MAX	  16
 
 #define MCTRL_NAME_SIZE 32 /* max_size in proto/mos.options */
 
@@ -34,12 +36,24 @@ struct mctrl_glts_store {
 
 /* Global state of a mctrl instance*/
 struct mctrl_instance {
-	struct mlib_worker *workers;
+	struct mlib_worker *workers[MCTRL_DCORE_MAX];
 	uint8_t n_workers;
 
 	struct mctrl_object_map obj_map;
 
 	struct mctrl_glts_store glts_store;
+
+	/*
+	 *
+	 * Globals are single writer-multiple reader mechanism of sharing information throughout
+	 * different cores. They must be prefixed with mctrl__atomic_global_* and each global must
+	 * mention the single writer and reader/s. This is because I forget a lot, and global
+	 * mutations are easy to forget.
+	 */
+
+	/* writer: mctrl.c for dcores start request */
+	/* reader: all d-cores */
+	int mctrl__atomic_global_dcores_start;
 };
 
 /* 0 if no slot has that name */

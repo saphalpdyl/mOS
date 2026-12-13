@@ -48,6 +48,7 @@ func newRootCmd(startAddr string, inShell bool) *cobra.Command {
 	root.AddCommand(seg6EncapCmd())
 	root.AddCommand(listCmd())
 	root.AddCommand(showCmd())
+	root.AddCommand(lifecycleCmd())
 
 	return root
 }

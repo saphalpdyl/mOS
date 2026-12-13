@@ -8,7 +8,9 @@
 #include <string.h>
 #include <time.h>
 #include <uk/essentials.h>
+#include <uk/lcpu.h>
 #include <uk/lcpu/pm.h>
+#include <uk/libparam.h>
 
 #include "mos/mapi/mapi.h"
 #include "mos/mctrl/lifecycle.h"
@@ -25,15 +27,25 @@
 #include "uktest/scenarios.h"
 #include "unistd.h"
 
-#define MCTRL_CONTROL_DEV_ID 0x0
+#define MCTRL_CONTROL_DEV_ID   0x0
+#define MCTRL_DCORE_STACK_SIZE 65536
+
+static uint64_t mctrl_dcore_ids[MCTRL_DCORE_MAX];
+UK_LIBPARAM_PARAM_ARR(mctrl_dcore_ids, __u64, MCTRL_DCORE_MAX,
+		      "Dataplane-cores to be used by mOS.");
 
 struct mctrl_instance instance;
-
 extern uint64_t mos_bench_drop_pkts;
 
 __noreturn void mctrl_dcore_worker_loop(void)
 {
-	mlib_worker_run_loop(&instance.workers[0]);
+	uint64_t idx = uk_pcpuvar_current_get(uk_pcpuvar_cpu_idx);
+	for (;;) {
+		if (__atomic_load_n(&instance.mctrl__atomic_global_dcores_start,
+				    __ATOMIC_ACQUIRE) == 1)
+			break;
+	}
+	mlib_worker_run_loop(instance.workers[idx]);
 };
 
 int main(void)
@@ -63,92 +75,89 @@ int main(void)
 	struct mlib_pool buf_pool = {0};
 	mlib_pool_init(&buf_pool, MLIB_POOL_N);
 
-	/* MOCK: one-time test data, remove */
-	struct mlib_interface_config mock_ifaces[] = {
-		{
-			.type = MNET_INTERFACE_TYPE_PORT,
-			.mtu = 0,
-			.mac = {0x02, 0x0, 0x0, 0x0, 0x0, 0x02},
-			.backend = "moxy",
-			.backend_args = "dev=0,n_rx_q=1,n_tx_q=1",
-			.name = "moxy0",
-			.ifindex = 0,
-		},
-	};
-	for (uint32_t i = 0; i < 1; i++) {
-		if ((res = mapi_iface_set(instance.glts_store.modules, &buf_pool,
-					  &mock_ifaces[i])) < 0)
-			MLIB_LOG_ERR("mock: iface %u failed: err=%d", i, res);
+	/* Processor 0 will always be the boot processor and the end seqeuence */
+	for (int i = 0; i < MCTRL_DCORE_MAX; i++) {
+		if (mctrl_dcore_ids[i] == 0)
+			continue;
+
+		MLIB_LOG_INFO("mctrl: found D-core %lu", mctrl_dcore_ids[i]);
+		instance.n_workers++;
 	}
 
-	/* 260K routes from tests/data/bench/fib/routes.txt; hairpin every adj back out moxy0 to
-	 * TRex */
-	static struct mos_config fib_cfg;
-	mos_config_init(&fib_cfg);
-	if ((res = mos_uktest_config(&fib_cfg, "fib")) < 0) {
-		MLIB_LOG_ERR("mock: fib config failed: err=%d", res);
-		goto cleanup;
-	}
-	fib_cfg.n_interfaces = 0;
-	const uint8_t trex_mac[6] = {0x90, 0xe2, 0xba, 0xeb, 0x01, 0x88};
-	for (uint32_t i = 0; i < fib_cfg.n_static_adjs; i++) {
-		fib_cfg.static_adjs[i].tx_if = 0;
-		memcpy(fib_cfg.static_adjs[i].far_da, trex_mac, sizeof(trex_mac));
-	}
-	/* END MOCK */
+	for (int idx = 0; idx < instance.n_workers; idx++) {
+		uint64_t i = mctrl_dcore_ids[idx];
 
-	instance.n_workers = 1;
-	instance.workers = calloc(instance.n_workers, sizeof(struct mlib_worker));
-	if (!instance.workers) {
-		MLIB_LOG_ERR("mctrl: could not allocate workers");
-		goto cleanup;
-	}
+		instance.workers[i] = malloc(sizeof(struct mlib_worker));
+		if (!instance.workers[i]) {
+			MLIB_LOG_ERR("mctrl: could not initialize workers");
+			goto cleanup;
+		}
 
-	/* Allocated here on the boot core: the dcore never mallocs */
-	static struct mlib_frame_pool frame_pool;
-	if ((res = mlib_frame_pool_init(&frame_pool, MLIB_FRAME_POOL_N)) < 0) {
-		MLIB_LOG_ERR("mctrl: frame pool init failed: err=%d", res);
-		goto cleanup;
-	}
+		/* Allocated here on the boot core: the dcore never mallocs */
+		struct mlib_frame_pool frame_pool;
+		if ((res = mlib_frame_pool_init(&frame_pool, MLIB_FRAME_POOL_N)) < 0) {
+			MLIB_LOG_ERR("mctrl: frame pool init failed: err=%d", res);
+			goto cleanup;
+		}
 
-	if ((res = mlib_worker_init(&instance.workers[0], &buf_pool, &fib_cfg, &frame_pool,
-				    instance.glts_store.modules)) < 0) {
-		MLIB_LOG_ERR("mctrl: worker init failed: err=%d", res);
-		goto cleanup;
+		struct mlib_pool pool;
+
+		if ((res = mlib_pool_init(&pool, MLIB_POOL_N))) {
+			MLIB_LOG_ERR("mctrl: pool init failed: err=%d", res);
+			goto cleanup;
+		}
+
+		struct mos_config config;
+		__builtin_memset(&config, 0, sizeof(config));
+
+		if ((res = mlib_worker_init(instance.workers[i], &pool, &config, &frame_pool,
+					    instance.glts_store.modules)) < 0) {
+			MLIB_LOG_ERR("mctrl: failed to initialize worker %d: err=%d", i, res);
+			goto cleanup;
+		}
 	}
 
-	/* BENCH: card counters once a second, remove */
-	struct moxy_dev stat_dev;
-	moxy_get_pci_device(0, &stat_dev);
-	moxy_read(&stat_dev, MOXY_GPRC);
-	moxy_read(&stat_dev, MOXY_RXMPC);
-	moxy_read(&stat_dev, MOXY_QPRC(0));
-	moxy_read(&stat_dev, MOXY_QPRDC(0));
-	moxy_read(&stat_dev, MOXY_GPTC);
-	moxy_read(&stat_dev, MOXY_QPTC(0));
-	struct timespec last, now;
-	clock_gettime(CLOCK_MONOTONIC, &last);
-	/* Window timer: raw TSC over the host's rate (dmesg: tsc 4499.989 MHz);
-	 * Unikraft's clock_gettime runs ~5.5% slow here */
-	uint64_t last_tsc = __builtin_ia32_rdtsc();
+	// if ((res = mlib_worker_init(&instance.workers[0], &buf_pool, &fib_cfg, &frame_pool,
+	//			    instance.glts_store.modules)) < 0) {
+	//	MLIB_LOG_ERR("mctrl: worker init failed: err=%d", res);
+	//	goto cleanup;
+	// }
 
-	uint64_t cpu_ids[] = {1};
-	uint32_t n_cpu_ids = sizeof(cpu_ids) / sizeof(uint64_t);
-	uint32_t n_cpu_ids_before = n_cpu_ids;
+	///* BENCH: card counters once a second, remove */
+	// struct moxy_dev stat_dev;
+	// moxy_get_pci_device(0, &stat_dev);
+	// moxy_read(&stat_dev, MOXY_GPRC);
+	// moxy_read(&stat_dev, MOXY_RXMPC);
+	// moxy_read(&stat_dev, MOXY_QPRC(0));
+	// moxy_read(&stat_dev, MOXY_QPRDC(0));
+	// moxy_read(&stat_dev, MOXY_GPTC);
+	// moxy_read(&stat_dev, MOXY_QPTC(0));
+	// struct timespec last, now;
+	// clock_gettime(CLOCK_MONOTONIC, &last);
+	///* Window timer: raw TSC over the host's rate (dmesg: tsc 4499.989 MHz);
+	// * Unikraft's clock_gettime runs ~5.5% slow here */
+	// uint64_t last_tsc = __builtin_ia32_rdtsc();
 
-#define DCORE_STACK_SIZE 65536
-	uint8_t *sp1 = aligned_alloc(16, DCORE_STACK_SIZE);
+	uint32_t n_cpu_ids = instance.n_workers;
 
-	uint64_t sp[] = {(uint64_t)(sp1 + DCORE_STACK_SIZE)};
-	uint64_t entry_funcs[] = {(uint64_t)mctrl_dcore_worker_loop};
-	if (uk_lcpu_start(cpu_ids, &n_cpu_ids, sp, entry_funcs, 0) != 0) {
+	uint8_t *sp0 = aligned_alloc(16, MCTRL_DCORE_STACK_SIZE * MCTRL_DCORE_N);
+
+	uint64_t sp[MCTRL_DCORE_N];
+	uint64_t entry_funcs[MCTRL_DCORE_N];
+
+	for (int i = 0; i < instance.n_workers; i++) {
+		sp[i] = (uint64_t)(sp0 + MCTRL_DCORE_STACK_SIZE * (i + 1));
+		entry_funcs[i] = (uint64_t)(mctrl_dcore_worker_loop);
+	}
+
+	if (uk_lcpu_start(mctrl_dcore_ids, &n_cpu_ids, sp, entry_funcs, 0) != 0) {
 		MLIB_LOG_ERR("could not start dcores");
 		return -1;
 	}
 
-	if (n_cpu_ids != n_cpu_ids_before) {
+	if (n_cpu_ids != instance.n_workers) {
 		MLIB_LOG_ERR("requested amount of CPU cores was not fulfilled: expected %d got %d",
-			     n_cpu_ids_before, n_cpu_ids);
+			     instance.n_workers, n_cpu_ids);
 		return -1;
 	}
 
@@ -160,42 +169,49 @@ int main(void)
 		/* Polls the driver and checks for TCP timeouts*/
 		mctrl_net_poll();
 
-		clock_gettime(CLOCK_MONOTONIC, &now);
-		if (now.tv_sec != last.tv_sec) {
-			/* Read every counter first, then stamp the time: the print is slow */
-			uint64_t rx = moxy_read(&stat_dev, MOXY_GPRC);
-			uint64_t rx_bytes = moxy_read(&stat_dev, MOXY_GORCL);
-			rx_bytes |= (uint64_t)(moxy_read(&stat_dev, MOXY_GORCH) & 0xF) << 32;
-			uint64_t q0 = moxy_read(&stat_dev, MOXY_QPRC(0));
-			uint64_t missed = moxy_read(&stat_dev, MOXY_RXMPC);
-			uint64_t q0drop = moxy_read(&stat_dev, MOXY_QPRDC(0));
-			uint64_t tx = moxy_read(&stat_dev, MOXY_GPTC);
-			uint64_t txq0 = moxy_read(&stat_dev, MOXY_QPTC(0));
-			uint64_t drop = mos_bench_drop_pkts;
-			mos_bench_drop_pkts = 0;
-			clock_gettime(CLOCK_MONOTONIC, &now);
-			uint64_t now_tsc = __builtin_ia32_rdtsc();
-			uint64_t ns = (now_tsc - last_tsc) * 1000000ull / 4499989ull;
-			last_tsc = now_tsc;
+		// clock_gettime(CLOCK_MONOTONIC, &now);
 
-			uint64_t clock_ns = (uint64_t)(now.tv_sec - last.tv_sec) * 1000000000ull +
-					    (uint64_t)now.tv_nsec - (uint64_t)last.tv_nsec;
-			last = now;
-
-#define PPS(n) ((unsigned long long)((n) * 1000000000ull / ns))
-			MLIB_LOG_INFO("bench: %llu ms (clock %llu ms)  rx=%llu pps (%llu B/pkt)  "
-				      "q0=%llu pps  missed=%llu pps  q0drop=%llu pps  tx=%llu pps  "
-				      "txq0=%llu pps  drop=%llu pps",
-				      (unsigned long long)(ns / 1000000),
-				      (unsigned long long)(clock_ns / 1000000), PPS(rx),
-				      (unsigned long long)(rx ? rx_bytes / rx : 0), PPS(q0),
-				      PPS(missed), PPS(q0drop), PPS(tx), PPS(txq0), PPS(drop));
-#undef PPS
-			mlib_probe_report();
-		}
+		// if (now.tv_sec != last.tv_sec) {
+		// /* Read every counter first, then stamp the time: the print
+		// is slow */ 			uint64_t rx = moxy_read(&stat_dev, MOXY_GPRC);
+		// uint64_t rx_bytes = moxy_read(&stat_dev, MOXY_GORCL);
+		// rx_bytes |= (uint64_t)(moxy_read(&stat_dev, MOXY_GORCH) & 0xF) << 32;
+		// uint64_t q0 = moxy_read(&stat_dev, MOXY_QPRC(0)); 			uint64_t
+		// missed =
+		// moxy_read(&stat_dev, MOXY_RXMPC); 			uint64_t q0drop =
+		// moxy_read(&stat_dev, MOXY_QPRDC(0)); 			uint64_t tx =
+		// moxy_read(&stat_dev, MOXY_GPTC); 			uint64_t txq0 =
+		// moxy_read(&stat_dev, MOXY_QPTC(0)); 			uint64_t drop =
+		// mos_bench_drop_pkts; 			mos_bench_drop_pkts = 0;
+		// clock_gettime(CLOCK_MONOTONIC,
+		//&now); 			uint64_t now_tsc = __builtin_ia32_rdtsc();
+		// uint64_t ns = (now_tsc - last_tsc) * 1000000ull /
+		// 4499989ull; 			last_tsc = now_tsc;
+		//
+		//			uint64_t clock_ns = (uint64_t)(now.tv_sec - last.tv_sec) *
+		// 1000000000ull + 					    (uint64_t)now.tv_nsec -
+		// (uint64_t)last.tv_nsec; 			last = now;
+		//
+		// #define PPS(n) ((unsigned long long)((n) * 1000000000ull / ns))
+		//			MLIB_LOG_INFO("bench: %llu ms (clock %llu ms)  rx=%llu pps
+		//(%llu B/pkt)  " 				      "q0=%llu pps  missed=%llu pps
+		// q0drop=%llu pps  tx=%llu pps  " 				      "txq0=%llu pps
+		// drop=%llu pps", 				      (unsigned long long)(ns /
+		// 1000000), 				      (unsigned long long)(clock_ns /
+		// 1000000), PPS(rx),
+		// (unsigned long long)(rx ? rx_bytes / rx : 0), PPS(q0),
+		// PPS(missed), PPS(q0drop), PPS(tx), PPS(txq0), PPS(drop)); #undef PPS
+		// mlib_probe_report();
+		//		}
 	}
 
 cleanup:
+	for (int i = 0; i < instance.n_workers; i++) {
+		if (instance.workers[i]) {
+			free(instance.workers[i]);
+		}
+	}
+
 	if ((res = mctrl_lifecycle_deinit(&instance)) < 0) {
 		MLIB_LOG_ERR("mctrl failed to deinit global tables: err = %d", res);
 		return res;

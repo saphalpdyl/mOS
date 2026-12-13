@@ -87,7 +87,8 @@ static int adj_set(struct mctrl_instance *mi, const mos_adj *a, uint32_t *out_sl
 		return -ENOSPC;
 
 	struct mnet_fib_adj_config_static c = {
-		.ether_type = mos_htons(a->ether_type ? (uint16_t)a->ether_type : MNET_ETHER_TYPE_IP6),
+		.ether_type =
+			mos_htons(a->ether_type ? (uint16_t)a->ether_type : MNET_ETHER_TYPE_IP6),
 		.tx_if = (uint32_t)ifindex,
 		.is_static_da = a->is_static_da,
 	};
@@ -544,6 +545,12 @@ int mctrl_handle_request(struct mctrl_instance *instance, uint8_t *buf, uint32_t
 	case mos_request_list_tag:
 		res = list(instance, &req.op.list, &rep);
 		break;
+	case mos_request_dcores_start_tag:
+		MLIB_LOG_INFO("mctrl: start request received. starting dcores...");
+		__atomic_store_n(&instance->mctrl__atomic_global_dcores_start, 1, __ATOMIC_RELEASE);
+		res = 0;
+		break;
+
 	default:
 		/* iface set/del: a port added at runtime would never be polled yet */
 		res = -EOPNOTSUPP;

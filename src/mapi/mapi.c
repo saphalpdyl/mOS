@@ -35,11 +35,9 @@ static int lko_target_ref(void **modules, uint16_t next_type, uint32_t index)
 		return mnet_fib_adj_table_ref(modules[MNET_WM_ADJ_TABLE], index);
 	case MNET_FIB_LKO_LOCALSID:
 	case MNET_FIB_LKO_LOCALSID_DECAP:
-		return mnet_fib_seg6_local_table_ref(modules[MNET_WM_SEG6_LOCAL_TABLE],
-						     index);
+		return mnet_fib_seg6_local_table_ref(modules[MNET_WM_SEG6_LOCAL_TABLE], index);
 	case MNET_FIB_LKO_SR_POLICY:
-		return mnet_fib_seg6_encap_table_ref(modules[MNET_WM_SEG6_ENCAP_TABLE],
-						     index);
+		return mnet_fib_seg6_encap_table_ref(modules[MNET_WM_SEG6_ENCAP_TABLE], index);
 	default:
 		return 0;
 	}
@@ -52,11 +50,9 @@ static int lko_target_unref(void **modules, uint16_t next_type, uint32_t index)
 		return mnet_fib_adj_table_unref(modules[MNET_WM_ADJ_TABLE], index);
 	case MNET_FIB_LKO_LOCALSID:
 	case MNET_FIB_LKO_LOCALSID_DECAP:
-		return mnet_fib_seg6_local_table_unref(modules[MNET_WM_SEG6_LOCAL_TABLE],
-						       index);
+		return mnet_fib_seg6_local_table_unref(modules[MNET_WM_SEG6_LOCAL_TABLE], index);
 	case MNET_FIB_LKO_SR_POLICY:
-		return mnet_fib_seg6_encap_table_unref(modules[MNET_WM_SEG6_ENCAP_TABLE],
-						       index);
+		return mnet_fib_seg6_encap_table_unref(modules[MNET_WM_SEG6_ENCAP_TABLE], index);
 	default:
 		return 0;
 	}
@@ -121,8 +117,7 @@ int mapi_iface_set(void **modules, struct mlib_pool *pool, const struct mlib_int
 	return 0;
 }
 
-int mapi_lko_set(void **modules, uint32_t slot,
-		 const struct mnet_fib_lko_config_static *c)
+int mapi_lko_set(void **modules, uint32_t slot, const struct mnet_fib_lko_config_static *c)
 {
 	struct mnet_fib_lko_table *table = modules[MNET_WM_LKO_TABLE];
 
@@ -159,8 +154,7 @@ int mapi_lko_set(void **modules, uint32_t slot,
 	return 0;
 }
 
-int mapi_adj_set(void **modules, uint32_t slot,
-		 const struct mnet_fib_adj_config_static *c)
+int mapi_adj_set(void **modules, uint32_t slot, const struct mnet_fib_adj_config_static *c)
 {
 	struct mnet_fib_adj_table *table = modules[MNET_WM_ADJ_TABLE];
 	struct mnet_interface_table *iface_table = modules[MNET_WM_IFACE_TABLE];
@@ -226,8 +220,7 @@ int mapi_route_add(void **modules, const struct mnet_fib_route_config_static *c)
 	return 0;
 }
 
-int mapi_seg6_local_set(void **modules, uint32_t slot,
-			const struct mnet_fib_seg6_config_static *c)
+int mapi_seg6_local_set(void **modules, uint32_t slot, const struct mnet_fib_seg6_config_static *c)
 {
 	struct mnet_fib_seg6_local_table *table = modules[MNET_WM_SEG6_LOCAL_TABLE];
 	struct mnet_fib_adj_table *adj_table = modules[MNET_WM_ADJ_TABLE];
@@ -460,7 +453,8 @@ static int apply_config(struct mlib_worker *worker)
 	/* Config entry i goes in slot _IDX_FIRST + i; targets before what points at them */
 	int res;
 	for (uint32_t i = 0; i < config->n_interfaces; i++) {
-		if ((res = mapi_iface_set(worker->modules, worker->pool, &config->interfaces[i])) < 0)
+		if ((res = mapi_iface_set(worker->modules, worker->pool, &config->interfaces[i])) <
+		    0)
 			return res;
 	}
 	for (uint32_t i = 0; i < config->n_static_adjs; i++) {
@@ -469,12 +463,14 @@ static int apply_config(struct mlib_worker *worker)
 			return res;
 	}
 	for (uint32_t i = 0; i < config->n_static_seg6_routes; i++) {
-		if ((res = mapi_seg6_local_set(worker->modules, mnet_fib_seg6_local_table_IDX_FIRST + i,
+		if ((res = mapi_seg6_local_set(worker->modules,
+					       mnet_fib_seg6_local_table_IDX_FIRST + i,
 					       &config->static_seg6_routes[i])) < 0)
 			return res;
 	}
 	for (uint32_t i = 0; i < config->n_static_seg6_encap_routes; i++) {
-		if ((res = mapi_seg6_encap_set(worker->modules, mnet_fib_seg6_encap_table_IDX_FIRST + i,
+		if ((res = mapi_seg6_encap_set(worker->modules,
+					       mnet_fib_seg6_encap_table_IDX_FIRST + i,
 					       &config->static_seg6_encap_routes[i])) < 0)
 			return res;
 	}

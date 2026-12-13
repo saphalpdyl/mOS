@@ -22,19 +22,26 @@ static const char *level_name(mlib_log_level_t level)
 	return "debug";
 }
 
-void mlib_log_write(mlib_log_level_t level, const char *file, int line, const char *func,
-		    const char *fmt, ...)
+void mlib_log_print(mlib_log_level_t level, const char *file, int line, const char *func,
+		    const char *fmt, va_list args)
 {
 	FILE *out = stdout;
 	if (level <= MLIB_LOG_LEVEL_WARN)
 		out = stderr;
 
 	fprintf(out, "%s: %s:%d: %s: ", level_name(level), file, line, func);
-
-	va_list args;
-	va_start(args, fmt);
 	vfprintf(out, fmt, args);
-	va_end(args);
 
 	fprintf(out, "\n");
 }
+
+#ifndef MLIB_LOG_OVERRIDE
+void mlib_log_write(mlib_log_level_t level, const char *file, int line, const char *func,
+		    const char *fmt, ...)
+{
+	va_list args;
+	va_start(args, fmt);
+	mlib_log_print(level, file, line, func, fmt, args);
+	va_end(args);
+}
+#endif

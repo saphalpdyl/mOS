@@ -306,7 +306,8 @@ int mlib_worker_node_send_to_nexts(struct mlib_worker *worker, mlib_rte_handle_t
 					if (res < 0)
 						MLIB_LOG_ERR("failed to allocate frame");
 					else
-						rte->open_output_frames[next] = (mlib_frame_handle_t)res;
+						rte->open_output_frames[next] =
+							(mlib_frame_handle_t)res;
 				}
 
 				if (rte->open_output_frames[next] != MLIB_FRAME_HANDLE_NONE)

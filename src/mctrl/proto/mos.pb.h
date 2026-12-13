@@ -148,6 +148,7 @@ typedef struct _mos_request {
         mos_seg6_encap seg6_encap_set;
         char seg6_encap_del[32];
         mos_list list;
+        bool dcores_start;
     } op;
 } mos_request;
 
@@ -291,6 +292,7 @@ extern "C" {
 #define mos_request_seg6_encap_set_tag           20
 #define mos_request_seg6_encap_del_tag           21
 #define mos_request_list_tag                     22
+#define mos_request_dcores_start_tag             23
 #define mos_reply_id_tag                         1
 #define mos_reply_err_tag                        2
 #define mos_reply_index_tag                      3
@@ -390,7 +392,8 @@ X(a, STATIC,   ONEOF,    MESSAGE,  (op,seg6_local_set,op.seg6_local_set),  18) \
 X(a, STATIC,   ONEOF,    STRING,   (op,seg6_local_del,op.seg6_local_del),  19) \
 X(a, STATIC,   ONEOF,    MESSAGE,  (op,seg6_encap_set,op.seg6_encap_set),  20) \
 X(a, STATIC,   ONEOF,    STRING,   (op,seg6_encap_del,op.seg6_encap_del),  21) \
-X(a, STATIC,   ONEOF,    MESSAGE,  (op,list,op.list),  22)
+X(a, STATIC,   ONEOF,    MESSAGE,  (op,list,op.list),  22) \
+X(a, STATIC,   ONEOF,    BOOL,     (op,dcores_start,op.dcores_start),  23)
 #define mos_request_CALLBACK NULL
 #define mos_request_DEFAULT NULL
 #define mos_request_op_iface_set_MSGTYPE mos_interface

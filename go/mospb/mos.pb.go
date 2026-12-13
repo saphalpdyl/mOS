@@ -946,6 +946,7 @@ type Request struct {
 	//	*Request_Seg6EncapSet
 	//	*Request_Seg6EncapDel
 	//	*Request_List
+	//	*Request_DcoresStart
 	Op            isRequest_Op `protobuf_oneof:"op"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1112,6 +1113,15 @@ func (x *Request) GetList() *List {
 	return nil
 }
 
+func (x *Request) GetDcoresStart() bool {
+	if x != nil {
+		if x, ok := x.Op.(*Request_DcoresStart); ok {
+			return x.DcoresStart
+		}
+	}
+	return false
+}
+
 type isRequest_Op interface {
 	isRequest_Op()
 }
@@ -1168,6 +1178,10 @@ type Request_List struct {
 	List *List `protobuf:"bytes,22,opt,name=list,proto3,oneof"`
 }
 
+type Request_DcoresStart struct {
+	DcoresStart bool `protobuf:"varint,23,opt,name=dcores_start,json=dcoresStart,proto3,oneof"`
+}
+
 func (*Request_IfaceSet) isRequest_Op() {}
 
 func (*Request_IfaceDel) isRequest_Op() {}
@@ -1193,6 +1207,8 @@ func (*Request_Seg6EncapSet) isRequest_Op() {}
 func (*Request_Seg6EncapDel) isRequest_Op() {}
 
 func (*Request_List) isRequest_Op() {}
+
+func (*Request_DcoresStart) isRequest_Op() {}
 
 type Reply struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -1372,7 +1388,7 @@ const file_mos_proto_rawDesc = "" +
 	"\x04sids\x18\x05 \x03(\fR\x04sids\"D\n" +
 	"\x04list\x12$\n" +
 	"\x04type\x18\x01 \x01(\x0e2\x10.mos.object_typeR\x04type\x12\x16\n" +
-	"\x06cursor\x18\x02 \x01(\rR\x06cursor\"\xa6\x04\n" +
+	"\x06cursor\x18\x02 \x01(\rR\x06cursor\"\xcb\x04\n" +
 	"\arequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\rR\x02id\x12-\n" +
 	"\tiface_set\x18\n" +
@@ -1390,7 +1406,8 @@ const file_mos_proto_rawDesc = "" +
 	"\x0eseg6_local_del\x18\x13 \x01(\tH\x00R\fseg6LocalDel\x127\n" +
 	"\x0eseg6_encap_set\x18\x14 \x01(\v2\x0f.mos.seg6_encapH\x00R\fseg6EncapSet\x12&\n" +
 	"\x0eseg6_encap_del\x18\x15 \x01(\tH\x00R\fseg6EncapDel\x12\x1f\n" +
-	"\x04list\x18\x16 \x01(\v2\t.mos.listH\x00R\x04listB\x04\n" +
+	"\x04list\x18\x16 \x01(\v2\t.mos.listH\x00R\x04list\x12#\n" +
+	"\fdcores_start\x18\x17 \x01(\bH\x00R\vdcoresStartB\x04\n" +
 	"\x02op\"\xcc\x02\n" +
 	"\x05reply\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\rR\x02id\x12\x10\n" +
@@ -1526,6 +1543,7 @@ func file_mos_proto_init() {
 		(*Request_Seg6EncapSet)(nil),
 		(*Request_Seg6EncapDel)(nil),
 		(*Request_List)(nil),
+		(*Request_DcoresStart)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{

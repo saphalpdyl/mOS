@@ -73,15 +73,15 @@
 	config.n_static_routes = 1;
 
 /* Tables first, then the worker on top of them. worker_res is the first failure, or 0 */
-#define START_WORKER()                                                                \
-	mlib_pool_init(&pool, MLIB_POOL_N);                                           \
-	struct mlib_frame_pool frame_pool;                                            \
-	mlib_frame_pool_init(&frame_pool, MLIB_FRAME_POOL_N);                         \
-	/* Too big for the stack: it holds every worker */                            \
-	struct mctrl_instance *mctrl = calloc(1, sizeof(*mctrl));                     \
-	int worker_res = mctrl ? mctrl_lifecycle_init(mctrl) : -ENOMEM;              \
-	if (worker_res == 0)                                                          \
-		worker_res = mlib_worker_init(&worker, &pool, &config, &frame_pool,   \
+#define START_WORKER()                                                              \
+	mlib_pool_init(&pool, MLIB_POOL_N);                                         \
+	struct mlib_frame_pool frame_pool;                                          \
+	mlib_frame_pool_init(&frame_pool, MLIB_FRAME_POOL_N);                       \
+	/* Too big for the stack: it holds every worker */                          \
+	struct mctrl_instance *mctrl = calloc(1, sizeof(*mctrl));                   \
+	int worker_res = mctrl ? mctrl_lifecycle_init(mctrl) : -ENOMEM;             \
+	if (worker_res == 0)                                                        \
+		worker_res = mlib_worker_init(&worker, &pool, &config, &frame_pool, \
 					      mctrl->glts_store.modules);
 
 #define SETUP_WORKER(pcap_data)  \
@@ -90,10 +90,10 @@
 	(void)worker_res
 
 /* Worker, then the tables (closes the ports), then the pool their buffers came from */
-#define CLEANUP_WORKER()               \
-	mlib_worker_free(&worker);     \
-	mctrl_lifecycle_deinit(mctrl); \
-	free(mctrl);                   \
+#define CLEANUP_WORKER()                      \
+	mlib_worker_free(&worker);            \
+	mctrl_lifecycle_deinit(mctrl);        \
+	free(mctrl);                          \
 	mlib_frame_pool_destroy(&frame_pool); \
 	mlib_pool_destroy(&pool)
 

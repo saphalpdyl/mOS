@@ -146,6 +146,8 @@ message request {
     seg6_encap seg6_encap_set = 20;
     string seg6_encap_del = 21;
     list list = 22;
+
+    bool dcores_start = 23;
   }
 }
 
