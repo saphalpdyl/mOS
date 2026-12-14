@@ -3,6 +3,7 @@ package main
 import (
 	"github.com/spf13/cobra"
 
+	"github.com/saphalpdyl/mos/go/mosclient"
 	"github.com/saphalpdyl/mos/go/mospb"
 )
 
@@ -43,7 +44,7 @@ func seg6LocalCmd() *cobra.Command {
 				VrfIndex: vrf,
 			}
 
-			return sendIndex(&mospb.Request{Op: &mospb.Request_Seg6LocalSet{Seg6LocalSet: sid}})
+			return printIndex(mos().Seg6LocalSet(sid))
 		},
 	}
 	set.Flags().StringVar(&behavior, "behavior", "", "end, end.x, end.dt6 or end.dt4 (required)")
@@ -51,9 +52,7 @@ func seg6LocalCmd() *cobra.Command {
 	set.Flags().Uint32Var(&vrf, "vrf", 0, "VRF to look up in, End.DT* only")
 	set.MarkFlagRequired("behavior")
 
-	cmd.AddCommand(set, delCmd("a local SID", func(name string) *mospb.Request {
-		return &mospb.Request{Op: &mospb.Request_Seg6LocalDel{Seg6LocalDel: name}}
-	}))
+	cmd.AddCommand(set, delCmd("a local SID", (*mosclient.Client).Seg6LocalDel))
 	return cmd
 }
 
@@ -92,7 +91,7 @@ func seg6EncapCmd() *cobra.Command {
 				policy.Sids = append(policy.Sids, sid)
 			}
 
-			return sendIndex(&mospb.Request{Op: &mospb.Request_Seg6EncapSet{Seg6EncapSet: policy}})
+			return printIndex(mos().Seg6EncapSet(policy))
 		},
 	}
 	set.Flags().StringVar(&behavior, "behavior", "", "h, h.red, h.l2 or h.l2.red (required)")
@@ -102,8 +101,6 @@ func seg6EncapCmd() *cobra.Command {
 	set.MarkFlagRequired("src")
 	set.MarkFlagRequired("sids")
 
-	cmd.AddCommand(set, delCmd("an encap policy", func(name string) *mospb.Request {
-		return &mospb.Request{Op: &mospb.Request_Seg6EncapDel{Seg6EncapDel: name}}
-	}))
+	cmd.AddCommand(set, delCmd("an encap policy", (*mosclient.Client).Seg6EncapDel))
 	return cmd
 }

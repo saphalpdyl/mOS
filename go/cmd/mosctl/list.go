@@ -8,7 +8,6 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/saphalpdyl/mos/go/mosclient"
 	"github.com/saphalpdyl/mos/go/mospb"
 )
 
@@ -32,7 +31,7 @@ func listCmd() *cobra.Command {
 				return err
 			}
 
-			all, err := listAll(objType)
+			all, err := mos().List(objType)
 			if err != nil {
 				return err
 			}
@@ -42,39 +41,6 @@ func listCmd() *cobra.Command {
 			printRows(out, all)
 			return out.Flush()
 		},
-	}
-}
-
-// listAll fetches every page of one object type and puts them all in one reply
-func listAll(objType mospb.ObjectType) (*mospb.Reply, error) {
-	client, err := mosclient.Dial(addr)
-	if err != nil {
-		return nil, err
-	}
-	defer client.Close()
-
-	all := &mospb.Reply{}
-
-	// mOS replies one page at a time; next_cursor 0 means that was the last page
-	var cursor uint32
-	for {
-		req := &mospb.Request{Op: &mospb.Request_List{List: &mospb.List{Type: objType, Cursor: cursor}}}
-		reply, err := client.Do(req)
-		if err != nil {
-			return nil, err
-		}
-
-		all.Ifaces = append(all.Ifaces, reply.Ifaces...)
-		all.Adjs = append(all.Adjs, reply.Adjs...)
-		all.Lkos = append(all.Lkos, reply.Lkos...)
-		all.Routes = append(all.Routes, reply.Routes...)
-		all.Seg6Locals = append(all.Seg6Locals, reply.Seg6Locals...)
-		all.Seg6Encaps = append(all.Seg6Encaps, reply.Seg6Encaps...)
-
-		if reply.NextCursor == 0 {
-			return all, nil
-		}
-		cursor = reply.NextCursor
 	}
 }
 

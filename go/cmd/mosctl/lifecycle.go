@@ -1,7 +1,6 @@
 package main
 
 import (
-	"github.com/saphalpdyl/mos/go/mospb"
 	"github.com/spf13/cobra"
 )
 
@@ -16,7 +15,7 @@ func lifecycleCmd() *cobra.Command {
 		Short: "Starts dataplane cores (d-cores)",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return sendOK(&mospb.Request{Op: &mospb.Request_DcoresStart{DcoresStart: true}})
+			return printOK(mos().DcoresStart())
 		},
 	}
 

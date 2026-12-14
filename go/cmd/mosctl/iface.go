@@ -3,6 +3,7 @@ package main
 import (
 	"github.com/spf13/cobra"
 
+	"github.com/saphalpdyl/mos/go/mosclient"
 	"github.com/saphalpdyl/mos/go/mospb"
 )
 
@@ -54,7 +55,7 @@ func ifaceCmd() *cobra.Command {
 				iface.Addrs = append(iface.Addrs, prefix)
 			}
 
-			return sendIndex(&mospb.Request{Op: &mospb.Request_IfaceSet{IfaceSet: iface}})
+			return printIndex(mos().IfaceSet(iface))
 		},
 	}
 	set.Flags().StringVar(&typ, "type", "port", "port, sub, tun or lo")
@@ -64,8 +65,6 @@ func ifaceCmd() *cobra.Command {
 	set.Flags().StringVar(&backend, "backend", "", "port backend, e.g. uknetdev")
 	set.Flags().StringVar(&backendArgs, "backend-args", "", "backend arguments, e.g. dev=0")
 
-	cmd.AddCommand(set, delCmd("an interface", func(name string) *mospb.Request {
-		return &mospb.Request{Op: &mospb.Request_IfaceDel{IfaceDel: name}}
-	}))
+	cmd.AddCommand(set, delCmd("an interface", (*mosclient.Client).IfaceDel))
 	return cmd
 }

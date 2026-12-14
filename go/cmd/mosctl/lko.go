@@ -3,6 +3,7 @@ package main
 import (
 	"github.com/spf13/cobra"
 
+	"github.com/saphalpdyl/mos/go/mosclient"
 	"github.com/saphalpdyl/mos/go/mospb"
 )
 
@@ -38,15 +39,13 @@ func lkoCmd() *cobra.Command {
 				TargetName: target,
 			}
 
-			return sendIndex(&mospb.Request{Op: &mospb.Request_LkoSet{LkoSet: lko}})
+			return printIndex(mos().LkoSet(lko))
 		},
 	}
 	set.Flags().StringVar(&typ, "type", "", "drop, adj, localsid, lb, glean, local, sr-policy or localsid-decap (required)")
 	set.Flags().StringVar(&target, "target", "", "name of the adj, seg6-local or seg6-encap it points at")
 	set.MarkFlagRequired("type")
 
-	cmd.AddCommand(set, delCmd("a lookup object", func(name string) *mospb.Request {
-		return &mospb.Request{Op: &mospb.Request_LkoDel{LkoDel: name}}
-	}))
+	cmd.AddCommand(set, delCmd("a lookup object", (*mosclient.Client).LkoDel))
 	return cmd
 }

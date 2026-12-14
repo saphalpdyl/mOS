@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"sync"
 	"syscall"
 	"time"
 
@@ -16,31 +17,89 @@ import (
 // Largest reply mctrl can send (mos_reply_size in mos.pb.h, rounded up)
 const maxReplySize = 16384
 
-// Client talks to mctrl over one TCP connection, one request at a time.
-// Every message on the wire is a 4-byte big-endian length followed by the protobuf bytes.
+// Client talks to mctrl over one TCP connection, one request at a time; safe to share
+// between goroutines. Every message on the wire is a 4-byte big-endian length followed by
+// the protobuf bytes.
+//
+// A broken connection is closed and dialed again on the next call, so a Client outlives an
+// mOS restart. An error reply from mOS keeps the connection.
 type Client struct {
-	conn   net.Conn
+	mu     sync.Mutex
+	addr   string
+	conn   net.Conn // nil until the first call, and after a broken connection
 	nextID uint32
 }
 
+// New returns a Client that dials addr on its first call
+func New(addr string) *Client {
+	return &Client{addr: addr}
+}
+
+// Dial is New plus dialing now, to find out right away whether mctrl answers
 func Dial(addr string) (*Client, error) {
-	conn, err := net.DialTimeout("tcp", addr, 3*time.Second)
-	if err != nil {
+	c := New(addr)
+	if err := c.dial(); err != nil {
 		return nil, err
 	}
+	return c, nil
+}
 
-	return &Client{conn: conn}, nil
+func (c *Client) Addr() string {
+	return c.addr
 }
 
 func (c *Client) Close() error {
-	return c.conn.Close()
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	if c.conn == nil {
+		return nil
+	}
+	err := c.conn.Close()
+	c.conn = nil
+	return err
 }
 
-// Do sends req and waits for its reply. A negative errno from mOS comes back as an error.
-func (c *Client) Do(req *mospb.Request) (*mospb.Reply, error) {
+func (c *Client) dial() error {
+	conn, err := net.DialTimeout("tcp", c.addr, 3*time.Second)
+	if err != nil {
+		return err
+	}
+	c.conn = conn
+	return nil
+}
+
+// do sends req and waits for its reply. A negative errno from mOS comes back as an error.
+// Only this package builds requests; callers use the typed methods in api.go.
+func (c *Client) do(req *mospb.Request) (*mospb.Reply, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	if c.conn == nil {
+		if err := c.dial(); err != nil {
+			return nil, err
+		}
+	}
+
 	c.nextID++
 	req.Id = c.nextID
 
+	reply, err := c.roundTrip(req)
+	if err != nil {
+		// The stream may be out of step now; start over on the next call
+		c.conn.Close()
+		c.conn = nil
+		return nil, err
+	}
+
+	if reply.Err != 0 {
+		return reply, fmt.Errorf("mOS: %w", syscall.Errno(-reply.Err))
+	}
+
+	return reply, nil
+}
+
+func (c *Client) roundTrip(req *mospb.Request) (*mospb.Reply, error) {
 	if err := c.send(req); err != nil {
 		return nil, err
 	}
@@ -54,10 +113,6 @@ func (c *Client) Do(req *mospb.Request) (*mospb.Reply, error) {
 		return nil, fmt.Errorf("reply id %d does not match request id %d", reply.Id, req.Id)
 	}
 
-	if reply.Err != 0 {
-		return reply, fmt.Errorf("mOS: %w", syscall.Errno(-reply.Err))
-	}
-
 	return reply, nil
 }
 
@@ -67,13 +122,8 @@ func (c *Client) send(req *mospb.Request) error {
 		return err
 	}
 
-	header := make([]byte, 4)
-	binary.BigEndian.PutUint32(header, uint32(len(body)))
-
-	if _, err := c.conn.Write(header); err != nil {
-		return err
-	}
-	_, err = c.conn.Write(body)
+	msg := binary.BigEndian.AppendUint32(nil, uint32(len(body)))
+	_, err = c.conn.Write(append(msg, body...))
 	return err
 }
 

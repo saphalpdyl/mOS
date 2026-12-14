@@ -1,6 +1,7 @@
 package main
 
-// Pieces every command uses. A command builds its request and hands it to sendIndex or sendOK.
+// Pieces every command uses. A command fills a proto struct, calls one mos() method and
+// passes the result to printIndex or printOK.
 
 import (
 	"bufio"
@@ -14,46 +15,46 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/saphalpdyl/mos/go/mosclient"
-	"github.com/saphalpdyl/mos/go/mospb"
 )
 
-// send opens a connection, sends one request and closes the connection
-func send(req *mospb.Request) (*mospb.Reply, error) {
-	client, err := mosclient.Dial(addr)
-	if err != nil {
-		return nil, err
-	}
-	defer client.Close()
+// Connection shared by every command in this process; redialed if --addr changes
+var shared *mosclient.Client
 
-	return client.Do(req)
+func mos() *mosclient.Client {
+	if shared == nil || shared.Addr() != addr {
+		if shared != nil {
+			shared.Close()
+		}
+		shared = mosclient.New(addr)
+	}
+	return shared
 }
 
-// sendIndex is for _set requests: prints the index mOS gave the object
-func sendIndex(req *mospb.Request) error {
-	reply, err := send(req)
+// printIndex is for _set calls: return printIndex(mos().AdjSet(adj))
+func printIndex(index uint32, err error) error {
 	if err != nil {
 		return err
 	}
-	fmt.Printf("ok, index %d\n", reply.Index)
+	fmt.Printf("ok, index %d\n", index)
 	return nil
 }
 
-func sendOK(req *mospb.Request) error {
-	if _, err := send(req); err != nil {
+func printOK(err error) error {
+	if err != nil {
 		return err
 	}
 	fmt.Println("ok")
 	return nil
 }
 
-// delCmd is "del <name>" for any object deleted by name
-func delCmd(what string, req func(name string) *mospb.Request) *cobra.Command {
+// delCmd is "del <name>" for any object deleted by name: delCmd("an adjacency", (*mosclient.Client).AdjDel)
+func delCmd(what string, del func(c *mosclient.Client, name string) error) *cobra.Command {
 	return &cobra.Command{
 		Use:   "del <name>",
 		Short: "Delete " + what,
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return sendOK(req(args[0]))
+			return printOK(del(mos(), args[0]))
 		},
 	}
 }

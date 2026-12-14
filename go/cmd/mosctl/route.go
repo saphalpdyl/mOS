@@ -6,12 +6,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/saphalpdyl/mos/go/mosclient"
 	"github.com/saphalpdyl/mos/go/mospb"
 )
-
-// mos.route_batch.routes max_count in proto/mos.options
-const routeBatchMax = 256
 
 func routeCmd() *cobra.Command {
 	cmd := &cobra.Command{Use: "route", Short: "IPv6 routes"}
@@ -35,7 +31,7 @@ func routeCmd() *cobra.Command {
 				LkoName:  lko,
 			}
 
-			return sendOK(&mospb.Request{Op: &mospb.Request_RouteAdd{RouteAdd: route}})
+			return printOK(mos().RouteAdd(route))
 		},
 	}
 	add.Flags().StringVar(&lko, "lko", "", "lookup object the route points at (required)")
@@ -78,32 +74,9 @@ func routeCmd() *cobra.Command {
 				return err
 			}
 
-			client, err := mosclient.Dial(addr)
+			sent, err := mos().RouteAddBatch(routes)
 			if err != nil {
-				return err
-			}
-			defer client.Close()
-
-			var sent uint32 = 0
-			for cur := 0; cur < len(routes); cur += routeBatchMax {
-				rangeEnd := min(cur+routeBatchMax, len(routes))
-
-				routesToSend := routes[cur:rangeEnd]
-				request := &mospb.Request{
-					Op: &mospb.Request_RouteBatch{
-						RouteBatch: &mospb.RouteBatch{
-							Routes: routesToSend,
-						},
-					},
-				}
-
-				reply, err := client.Do(request)
-				if err != nil {
-					// GetCount is 0 on a nil reply, which points at the batch's first route
-					return fmt.Errorf("%s:%d: %w", path, lines[cur+int(reply.GetCount())], err)
-				}
-
-				sent += uint32(reply.GetCount())
+				return fmt.Errorf("%s:%d: %w", path, lines[sent], err)
 			}
 
 			fmt.Printf("ok, %d routes\n", sent)
@@ -128,7 +101,7 @@ func routeCmd() *cobra.Command {
 				Prefix:   prefix,
 			}
 
-			return sendOK(&mospb.Request{Op: &mospb.Request_RouteDel{RouteDel: route}})
+			return printOK(mos().RouteDel(route))
 		},
 	}
 	del.Flags().Uint32Var(&delFib, "fib", 0, "FIB (VRF) index")

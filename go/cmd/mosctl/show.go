@@ -23,7 +23,7 @@ func showCmd() *cobra.Command {
 			}
 			want := args[1]
 
-			all, err := listAll(objType)
+			all, err := mos().List(objType)
 			if err != nil {
 				return err
 			}

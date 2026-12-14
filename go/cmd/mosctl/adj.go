@@ -3,6 +3,7 @@ package main
 import (
 	"github.com/spf13/cobra"
 
+	"github.com/saphalpdyl/mos/go/mosclient"
 	"github.com/saphalpdyl/mos/go/mospb"
 )
 
@@ -33,15 +34,13 @@ func adjCmd() *cobra.Command {
 				adj.FarDa = hw
 			}
 
-			return sendIndex(&mospb.Request{Op: &mospb.Request_AdjSet{AdjSet: adj}})
+			return printIndex(mos().AdjSet(adj))
 		},
 	}
 	set.Flags().StringVar(&iface, "iface", "", "interface to send out of (required)")
 	set.Flags().StringVar(&mac, "mac", "", "next hop's MAC, leave out if not known")
 	set.MarkFlagRequired("iface")
 
-	cmd.AddCommand(set, delCmd("an adjacency", func(name string) *mospb.Request {
-		return &mospb.Request{Op: &mospb.Request_AdjDel{AdjDel: name}}
-	}))
+	cmd.AddCommand(set, delCmd("an adjacency", (*mosclient.Client).AdjDel))
 	return cmd
 }
