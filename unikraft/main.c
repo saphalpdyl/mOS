@@ -75,6 +75,40 @@ int main(void)
 	struct mlib_pool buf_pool = {0};
 	mlib_pool_init(&buf_pool, MLIB_POOL_N);
 
+	/* MOCK: one-time test data, remove */
+	struct mlib_interface_config mock_ifaces[] = {
+		{
+			.type = MNET_INTERFACE_TYPE_PORT,
+			.mtu = 0,
+			.mac = {0x02, 0x0, 0x0, 0x0, 0x0, 0x02},
+			.backend = "moxy",
+			.backend_args = "dev=0,n_rx_q=1,n_tx_q=1",
+			.name = "moxy0",
+			.ifindex = 0,
+		},
+	};
+	for (uint32_t i = 0; i < 1; i++) {
+		if ((res = mapi_iface_set(instance.glts_store.modules, &buf_pool,
+					  &mock_ifaces[i])) < 0)
+			MLIB_LOG_ERR("mock: iface %u failed: err=%d", i, res);
+	}
+
+	/* 260K routes from tests/data/bench/fib/routes.txt; hairpin every adj back out moxy0 to
+	 * TRex */
+	static struct mos_config fib_cfg;
+	mos_config_init(&fib_cfg);
+	if ((res = mos_uktest_config(&fib_cfg, "fib")) < 0) {
+		MLIB_LOG_ERR("mock: fib config failed: err=%d", res);
+		goto cleanup;
+	}
+	fib_cfg.n_interfaces = 0;
+	const uint8_t trex_mac[6] = {0x90, 0xe2, 0xba, 0xeb, 0x01, 0x88};
+	for (uint32_t i = 0; i < fib_cfg.n_static_adjs; i++) {
+		fib_cfg.static_adjs[i].tx_if = 0;
+		memcpy(fib_cfg.static_adjs[i].far_da, trex_mac, sizeof(trex_mac));
+	}
+	/* END MOCK */
+
 	/* Processor 0 will always be the boot processor and the end seqeuence */
 	for (int i = 0; i < MCTRL_DCORE_MAX; i++) {
 		if (mctrl_dcore_ids[i] == 0)
@@ -93,24 +127,15 @@ int main(void)
 			goto cleanup;
 		}
 
-		/* Allocated here on the boot core: the dcore never mallocs */
-		struct mlib_frame_pool frame_pool;
+		/* Allocated here on the boot core: the dcore never mallocs.
+		 * Static + shared buf_pool: only correct for one dcore (MOCK) */
+		static struct mlib_frame_pool frame_pool;
 		if ((res = mlib_frame_pool_init(&frame_pool, MLIB_FRAME_POOL_N)) < 0) {
 			MLIB_LOG_ERR("mctrl: frame pool init failed: err=%d", res);
 			goto cleanup;
 		}
 
-		struct mlib_pool pool;
-
-		if ((res = mlib_pool_init(&pool, MLIB_POOL_N))) {
-			MLIB_LOG_ERR("mctrl: pool init failed: err=%d", res);
-			goto cleanup;
-		}
-
-		struct mos_config config;
-		__builtin_memset(&config, 0, sizeof(config));
-
-		if ((res = mlib_worker_init(instance.workers[i], &pool, &config, &frame_pool,
+		if ((res = mlib_worker_init(instance.workers[i], &buf_pool, &fib_cfg, &frame_pool,
 					    instance.glts_store.modules)) < 0) {
 			MLIB_LOG_ERR("mctrl: failed to initialize worker %d: err=%d", i, res);
 			goto cleanup;
@@ -123,20 +148,20 @@ int main(void)
 	//	goto cleanup;
 	// }
 
-	///* BENCH: card counters once a second, remove */
-	// struct moxy_dev stat_dev;
-	// moxy_get_pci_device(0, &stat_dev);
-	// moxy_read(&stat_dev, MOXY_GPRC);
-	// moxy_read(&stat_dev, MOXY_RXMPC);
-	// moxy_read(&stat_dev, MOXY_QPRC(0));
-	// moxy_read(&stat_dev, MOXY_QPRDC(0));
-	// moxy_read(&stat_dev, MOXY_GPTC);
-	// moxy_read(&stat_dev, MOXY_QPTC(0));
-	// struct timespec last, now;
-	// clock_gettime(CLOCK_MONOTONIC, &last);
-	///* Window timer: raw TSC over the host's rate (dmesg: tsc 4499.989 MHz);
-	// * Unikraft's clock_gettime runs ~5.5% slow here */
-	// uint64_t last_tsc = __builtin_ia32_rdtsc();
+	/* BENCH: card counters once a second, remove */
+	struct moxy_dev stat_dev;
+	moxy_get_pci_device(0, &stat_dev);
+	moxy_read(&stat_dev, MOXY_GPRC);
+	moxy_read(&stat_dev, MOXY_RXMPC);
+	moxy_read(&stat_dev, MOXY_QPRC(0));
+	moxy_read(&stat_dev, MOXY_QPRDC(0));
+	moxy_read(&stat_dev, MOXY_GPTC);
+	moxy_read(&stat_dev, MOXY_QPTC(0));
+	struct timespec last, now;
+	clock_gettime(CLOCK_MONOTONIC, &last);
+	/* Window timer: raw TSC over the host's rate (dmesg: tsc 4499.989 MHz);
+	 * Unikraft's clock_gettime runs ~5.5% slow here */
+	uint64_t last_tsc = __builtin_ia32_rdtsc();
 
 	uint32_t n_cpu_ids = instance.n_workers;
 
@@ -169,40 +194,41 @@ int main(void)
 		/* Polls the driver and checks for TCP timeouts*/
 		mctrl_net_poll();
 
-		// clock_gettime(CLOCK_MONOTONIC, &now);
+		clock_gettime(CLOCK_MONOTONIC, &now);
 
-		// if (now.tv_sec != last.tv_sec) {
-		// /* Read every counter first, then stamp the time: the print
-		// is slow */ 			uint64_t rx = moxy_read(&stat_dev, MOXY_GPRC);
-		// uint64_t rx_bytes = moxy_read(&stat_dev, MOXY_GORCL);
-		// rx_bytes |= (uint64_t)(moxy_read(&stat_dev, MOXY_GORCH) & 0xF) << 32;
-		// uint64_t q0 = moxy_read(&stat_dev, MOXY_QPRC(0)); 			uint64_t
-		// missed =
-		// moxy_read(&stat_dev, MOXY_RXMPC); 			uint64_t q0drop =
-		// moxy_read(&stat_dev, MOXY_QPRDC(0)); 			uint64_t tx =
-		// moxy_read(&stat_dev, MOXY_GPTC); 			uint64_t txq0 =
-		// moxy_read(&stat_dev, MOXY_QPTC(0)); 			uint64_t drop =
-		// mos_bench_drop_pkts; 			mos_bench_drop_pkts = 0;
-		// clock_gettime(CLOCK_MONOTONIC,
-		//&now); 			uint64_t now_tsc = __builtin_ia32_rdtsc();
-		// uint64_t ns = (now_tsc - last_tsc) * 1000000ull /
-		// 4499989ull; 			last_tsc = now_tsc;
-		//
-		//			uint64_t clock_ns = (uint64_t)(now.tv_sec - last.tv_sec) *
-		// 1000000000ull + 					    (uint64_t)now.tv_nsec -
-		// (uint64_t)last.tv_nsec; 			last = now;
-		//
-		// #define PPS(n) ((unsigned long long)((n) * 1000000000ull / ns))
-		//			MLIB_LOG_INFO("bench: %llu ms (clock %llu ms)  rx=%llu pps
-		//(%llu B/pkt)  " 				      "q0=%llu pps  missed=%llu pps
-		// q0drop=%llu pps  tx=%llu pps  " 				      "txq0=%llu pps
-		// drop=%llu pps", 				      (unsigned long long)(ns /
-		// 1000000), 				      (unsigned long long)(clock_ns /
-		// 1000000), PPS(rx),
-		// (unsigned long long)(rx ? rx_bytes / rx : 0), PPS(q0),
-		// PPS(missed), PPS(q0drop), PPS(tx), PPS(txq0), PPS(drop)); #undef PPS
-		// mlib_probe_report();
-		//		}
+		if (now.tv_sec != last.tv_sec) {
+			/* Read every counter first, then stamp the time: the print
+			is slow */
+			uint64_t rx = moxy_read(&stat_dev, MOXY_GPRC);
+			uint64_t rx_bytes = moxy_read(&stat_dev, MOXY_GORCL);
+			rx_bytes |= (uint64_t)(moxy_read(&stat_dev, MOXY_GORCH) & 0xF) << 32;
+			uint64_t q0 = moxy_read(&stat_dev, MOXY_QPRC(0));
+			uint64_t missed = moxy_read(&stat_dev, MOXY_RXMPC);
+			uint64_t q0drop = moxy_read(&stat_dev, MOXY_QPRDC(0));
+			uint64_t tx = moxy_read(&stat_dev, MOXY_GPTC);
+			uint64_t txq0 = moxy_read(&stat_dev, MOXY_QPTC(0));
+			uint64_t drop = mos_bench_drop_pkts;
+			mos_bench_drop_pkts = 0;
+			clock_gettime(CLOCK_MONOTONIC, &now);
+			uint64_t now_tsc = __builtin_ia32_rdtsc();
+			uint64_t ns = (now_tsc - last_tsc) * 1000000ull / 4499989ull;
+			last_tsc = now_tsc;
+
+			uint64_t clock_ns = (uint64_t)(now.tv_sec - last.tv_sec) * 1000000000ull +
+					    (uint64_t)now.tv_nsec - (uint64_t)last.tv_nsec;
+			last = now;
+
+#define PPS(n) ((unsigned long long)((n) * 1000000000ull / ns))
+			MLIB_LOG_INFO("bench: %llu ms (clock %llu ms)  rx=%llu pps (%llu B/pkt)  "
+				      "q0=%llu pps  missed=%llu pps q0drop=%llu pps  tx=%llu pps  "
+				      "txq0=%llu pps drop=%llu pps",
+				      (unsigned long long)(ns / 1000000),
+				      (unsigned long long)(clock_ns / 1000000), PPS(rx),
+				      (unsigned long long)(rx ? rx_bytes / rx : 0), PPS(q0),
+				      PPS(missed), PPS(q0drop), PPS(tx), PPS(txq0), PPS(drop));
+#undef PPS
+			mlib_probe_report();
+		}
 	}
 
 cleanup:

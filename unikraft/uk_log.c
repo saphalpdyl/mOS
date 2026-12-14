@@ -9,6 +9,8 @@
 
 #include "mos/mlib/core/log.h"
 
+extern struct mctrl_instance instance;
+
 void mlib_log_write(mlib_log_level_t level, const char *file, int line, const char *func,
 		    const char *fmt, ...)
 {

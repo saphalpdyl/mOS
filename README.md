@@ -59,6 +59,32 @@ TRex.
 | IPv6 forward                   |                    66 |            14.53 |          14.53 |            ~14.3 |           ~98% |               ~1% |
 | Mixed: 90% IPv6 / 10% SRv6 End |          66 / 108(SR) |            13.86 |          13.86 |            ~12.5 |           ~90% |               ~8% |
 
+### Comparison against other software forwaders
+
+| Forwarder          | Traffic                   | Forwarded (Mpps) | Line Rate % |
+|--------------------|---------------------------|------------------|-------------|
+| mOS(VM, hugepages) | DFZ                       | **~14.3**        | ~98-99%     |
+| VPP 26.10          | DFZ                       | 10.10            | 69.5%       |
+| VPP 26.10*         | Single dst                | 14.11            | 97%         |
+| DPDK l3fwd LPM     | DFZ                       | **~14.5**        | 99.75%      |
+| mOS                | 90% Ipv6 / 10% SRv6 (DFZ) | ~12.5            | ~90%        |
+| VPP 26.10*         | 90% Ipv6 / 10% SRv6 (DFZ) | 6.96             | ~50%        |
+
+VPP: main heap on 2 MB hugepages, `x86_64_v4` (AVX-512) node variants, all plugins but DPDK disabled; config in `bench/vpp/`.
+
+\* Measured before the hugepage heap, which gave VPP +11% on DFZ at full speed (9.11 → 10.10 Mpps); expect these ~10% higher.
+
+## CPU capped run
+
+l3fwd and mOS were near line rate for the CPU, so we capped the clock speed at 2.5 Ghz.
+
+| Forwarder           | Traffic | Mpps                 | Cycles/pkt |
+|---------------------|---------|----------------------|------------|
+| DPDK l3fwd FIB      | DFZ     | >= 14.47 (line rate) | <= 173     |
+| DPDK l3fwd LPM      | DFZ     | 11.9                 | ~210       | 
+| mOS (VM, hugepages) | DFZ     | **7.8**              | 320        |
+| VPP*                | DFZ     | 4.89                 | 510        |
+
 Loss is from offering 100% of line rate; reasonable drop rate (<1%) around 95% of line rate.
 
 ---
