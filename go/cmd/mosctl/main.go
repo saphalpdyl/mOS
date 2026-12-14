@@ -2,13 +2,9 @@
 package main
 
 import (
-	"fmt"
 	"os"
 
 	"github.com/spf13/cobra"
-
-	"github.com/saphalpdyl/mos/go/mosclient"
-	"github.com/saphalpdyl/mos/go/mospb"
 )
 
 const defaultAddr = "10.0.0.2:7600"
@@ -49,25 +45,7 @@ func newRootCmd(startAddr string, inShell bool) *cobra.Command {
 	root.AddCommand(listCmd())
 	root.AddCommand(showCmd())
 	root.AddCommand(lifecycleCmd())
+	root.AddCommand(loadConfigCmd())
 
 	return root
-}
-
-// send opens a connection, sends one request and closes the connection
-func send(req *mospb.Request) (*mospb.Reply, error) {
-	client, err := mosclient.Dial(addr)
-	if err != nil {
-		return nil, err
-	}
-	defer client.Close()
-
-	return client.Do(req)
-}
-
-func printIndex(reply *mospb.Reply) {
-	fmt.Printf("ok, index %d\n", reply.Index)
-}
-
-func printOK() {
-	fmt.Println("ok")
 }

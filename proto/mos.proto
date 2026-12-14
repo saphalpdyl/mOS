@@ -104,6 +104,10 @@ message route {
   uint32 lko_index = 4;
 }
 
+message route_batch {
+  repeated route routes = 1;
+}
+
 message seg6_local {
   string name = 1;
   uint32 index = 2;
@@ -148,6 +152,8 @@ message request {
     list list = 22;
 
     bool dcores_start = 23;
+
+    route_batch route_batch = 30;
   }
 }
 
@@ -157,9 +163,13 @@ message reply {
   int32 err = 2;
   // _set: the object's index
   uint32 index = 3;
-
+  
   // list only: one of these is filled, by the requested type
   uint32 next_cursor = 4;
+  
+  // For batched requests 
+  uint32 count = 5;
+  
   repeated interface ifaces = 10;
   repeated adj adjs = 11;
   repeated lko lkos = 12;

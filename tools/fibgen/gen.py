@@ -11,6 +11,10 @@ routes.txt format (one item per line, '#' starts a comment):
   adjs N                     N adjacencies, LKO i -> adj i (1..N), all out null0
                              LKO N+1 is an End localsid (seg6 local entry 1)
   r <32 hex> <len> <lko>     route in table 0
+
+routes.mos: the same routes for `mosctl route load`, one "<prefix> lko<N> 0" per line.
+fib.moscfg: `mosctl load-config` file for the hardware benchmark: adjs out moxy0 to TRex,
+  their lkos, the End localsid, then routes.mos, then starts the dcores.
 """
 
 import argparse
@@ -31,6 +35,10 @@ END_LKO = N_ADJS + 1
 
 # (prefix length, share of the non-SID routes); roughly an edge router's mix
 PREFIX_MIX = [(32, 0.02), (40, 0.03), (44, 0.05), (48, 0.40), (56, 0.20), (64, 0.30)]
+
+# Hardware benchmark: every adj goes back out moxy0 to the TRex port
+MOS_IFACE = "moxy0"
+TREX_MAC = "90:e2:ba:eb:01:88"
 
 UNROUTED_PCT = 5  # destinations outside 2000::/3: only the default route matches
 
@@ -68,6 +76,25 @@ def write_routes(path, routes, sids):
         f.write(f"r {0:032x} 0 1\n")  # default route
         for v, plen, lko in routes + sids:
             f.write(f"r {v:032x} {plen} {lko}\n")
+
+
+def write_mos_routes(path, routes, sids):
+    with open(path, "w") as f:
+        f.write("::/0 lko1 0\n")
+        for v, plen, lko in routes + sids:
+            f.write(f"{ipaddress.IPv6Address(v)}/{plen} lko{lko} 0\n")
+
+
+def write_moscfg(path):
+    with open(path, "w") as f:
+        f.write("# tools/fibgen: mosctl load-config fib.moscfg\n")
+        for i in range(1, N_ADJS + 1):
+            f.write(f"adj set adj{i} --iface {MOS_IFACE} --mac {TREX_MAC}\n")
+            f.write(f"lko set lko{i} --type adj --target adj{i}\n")
+        f.write("seg6-local set end1 --behavior end\n")
+        f.write(f"lko set lko{END_LKO} --type localsid --target end1\n")
+        f.write("route load routes.mos\n")
+        f.write("lc start\n")
 
 
 def rand_dst(rng, routes):
@@ -117,6 +144,8 @@ def main():
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     write_routes(OUT_DIR / "routes.txt", routes, sids)
+    write_mos_routes(OUT_DIR / "routes.mos", routes, sids)
+    write_moscfg(OUT_DIR / "fib.moscfg")
 
     plain = [ipv6_udp(rand_dst(rng, routes)) for _ in range(args.pkts)]
     write_pcap(OUT_DIR / "ipv6_64.pcap", plain)

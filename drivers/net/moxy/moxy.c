@@ -144,20 +144,6 @@ int moxy_tx_send(struct moxy_dev *dev, uint32_t qid, struct moxy_tx_pkt *to_send
 		n_ready += 32;
 		i = (i + 32) % q->n_desc;
 	}
-	/*while (n_ready < n && n_ready < MOXY_TX_BURST_MAX) {
-		volatile union descriptor_tx *tx = q->desc_tx_q + i;
-		if ((tx->wb.sta & MOXY_DESC_TX_STA_DD) != MOXY_DESC_TX_STA_DD) {
-			*/
-	/* Reached the first yet-to-be-sent packet, stop here */ /*
-       break;
-}
-
-struct moxy_tx_pkt *tx_pkt = &q->tx_pkts[i];
-idx_bufs[n_ready] = tx_pkt->cookie;
-
-n_ready++;
-i = (i + 1) % q->n_desc;
-}*/
 	for (uint32_t k = 0; k < n_ready; k++) {
 		struct moxy_tx_pkt *tx_pkt = &q->tx_pkts[(q->tx_next_last_dd + k) % q->n_desc];
 		idx_bufs[k] = tx_pkt->cookie;

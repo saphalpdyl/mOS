@@ -1,8 +1,6 @@
 package main
 
 import (
-	"fmt"
-
 	"github.com/spf13/cobra"
 
 	"github.com/saphalpdyl/mos/go/mospb"
@@ -33,9 +31,9 @@ func seg6LocalCmd() *cobra.Command {
 		Short: "Create or update a local SID",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			b, ok := seg6LocalBehaviors[behavior]
-			if !ok {
-				return fmt.Errorf("unknown --behavior %q (end, end.x, end.dt6, end.dt4)", behavior)
+			b, err := pick("--behavior", seg6LocalBehaviors, behavior)
+			if err != nil {
+				return err
 			}
 
 			sid := &mospb.Seg6Local{
@@ -45,12 +43,7 @@ func seg6LocalCmd() *cobra.Command {
 				VrfIndex: vrf,
 			}
 
-			reply, err := send(&mospb.Request{Op: &mospb.Request_Seg6LocalSet{Seg6LocalSet: sid}})
-			if err != nil {
-				return err
-			}
-			printIndex(reply)
-			return nil
+			return sendIndex(&mospb.Request{Op: &mospb.Request_Seg6LocalSet{Seg6LocalSet: sid}})
 		},
 	}
 	set.Flags().StringVar(&behavior, "behavior", "", "end, end.x, end.dt6 or end.dt4 (required)")
@@ -58,21 +51,9 @@ func seg6LocalCmd() *cobra.Command {
 	set.Flags().Uint32Var(&vrf, "vrf", 0, "VRF to look up in, End.DT* only")
 	set.MarkFlagRequired("behavior")
 
-	del := &cobra.Command{
-		Use:   "del <name>",
-		Short: "Delete a local SID",
-		Args:  cobra.ExactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			_, err := send(&mospb.Request{Op: &mospb.Request_Seg6LocalDel{Seg6LocalDel: args[0]}})
-			if err != nil {
-				return err
-			}
-			printOK()
-			return nil
-		},
-	}
-
-	cmd.AddCommand(set, del)
+	cmd.AddCommand(set, delCmd("a local SID", func(name string) *mospb.Request {
+		return &mospb.Request{Op: &mospb.Request_Seg6LocalDel{Seg6LocalDel: name}}
+	}))
 	return cmd
 }
 
@@ -87,9 +68,9 @@ func seg6EncapCmd() *cobra.Command {
 		Short: "Create or update an encap policy",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			b, ok := seg6EncapBehaviors[behavior]
-			if !ok {
-				return fmt.Errorf("unknown --behavior %q (h, h.red, h.l2, h.l2.red)", behavior)
+			b, err := pick("--behavior", seg6EncapBehaviors, behavior)
+			if err != nil {
+				return err
 			}
 
 			srcAddr, err := parseIP6(src)
@@ -111,12 +92,7 @@ func seg6EncapCmd() *cobra.Command {
 				policy.Sids = append(policy.Sids, sid)
 			}
 
-			reply, err := send(&mospb.Request{Op: &mospb.Request_Seg6EncapSet{Seg6EncapSet: policy}})
-			if err != nil {
-				return err
-			}
-			printIndex(reply)
-			return nil
+			return sendIndex(&mospb.Request{Op: &mospb.Request_Seg6EncapSet{Seg6EncapSet: policy}})
 		},
 	}
 	set.Flags().StringVar(&behavior, "behavior", "", "h, h.red, h.l2 or h.l2.red (required)")
@@ -126,20 +102,8 @@ func seg6EncapCmd() *cobra.Command {
 	set.MarkFlagRequired("src")
 	set.MarkFlagRequired("sids")
 
-	del := &cobra.Command{
-		Use:   "del <name>",
-		Short: "Delete an encap policy",
-		Args:  cobra.ExactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			_, err := send(&mospb.Request{Op: &mospb.Request_Seg6EncapDel{Seg6EncapDel: args[0]}})
-			if err != nil {
-				return err
-			}
-			printOK()
-			return nil
-		},
-	}
-
-	cmd.AddCommand(set, del)
+	cmd.AddCommand(set, delCmd("an encap policy", func(name string) *mospb.Request {
+		return &mospb.Request{Op: &mospb.Request_Seg6EncapDel{Seg6EncapDel: name}}
+	}))
 	return cmd
 }

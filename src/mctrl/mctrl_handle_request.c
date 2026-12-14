@@ -1,0 +1,94 @@
+/* SPDX-License-Identifier: BSD-3-Clause */
+/*
+ * Copyright (c) 2026 saphalpdyl.
+ */
+
+#include "mos/mapi/mapi.h"
+#include "mos/mctrl/mctrl.h"
+#include "mos/mnet/mnet.h"
+
+#include "mos.pb.h"
+#include "pb_decode.h"
+#include "pb_encode.h"
+
+/* Implements mctrl.c; For the unikernel, the main is defined in unikraft/main.c*/
+int mctrl_handle_request(struct mctrl_instance *instance, uint8_t *buf, uint32_t len,
+			 uint8_t *reply, uint32_t reply_len)
+{
+	if (!instance || !reply)
+		return -EINVAL;
+
+	/* Static: too big for the stack, and requests are handled one at a time */
+	static mos_request req;
+	static mos_reply rep;
+	req = (mos_request)mos_request_init_zero;
+	rep = (mos_reply)mos_reply_init_zero;
+	uint32_t count = 0;
+
+	pb_istream_t is = pb_istream_from_buffer(buf, len);
+	if (!pb_decode(&is, mos_request_fields, &req)) {
+		return -EBADMSG;
+	}
+
+	int res;
+	switch (req.which_op) {
+	case mos_request_adj_set_tag:
+		res = adj_set(instance, &req.op.adj_set, &rep.index);
+		break;
+	case mos_request_adj_del_tag:
+		res = named_del(instance, MNET_WM_ADJ_TABLE, req.op.adj_del, mapi_adj_clear);
+		break;
+	case mos_request_lko_set_tag:
+		res = lko_set(instance, &req.op.lko_set, &rep.index);
+		break;
+	case mos_request_lko_del_tag:
+		res = named_del(instance, MNET_WM_LKO_TABLE, req.op.lko_del, mapi_lko_clear);
+		break;
+	case mos_request_route_add_tag:
+		res = route_add(instance, &req.op.route_add);
+		break;
+	case mos_request_route_batch_tag:
+		res = route_add_batch(instance, &req.op.route_batch, &count);
+		break;
+	case mos_request_route_del_tag:
+		res = route_del(instance, &req.op.route_del);
+		break;
+	case mos_request_seg6_local_set_tag:
+		res = seg6_local_set(instance, &req.op.seg6_local_set, &rep.index);
+		break;
+	case mos_request_seg6_local_del_tag:
+		res = named_del(instance, MNET_WM_SEG6_LOCAL_TABLE, req.op.seg6_local_del,
+				mapi_seg6_local_clear);
+		break;
+	case mos_request_seg6_encap_set_tag:
+		res = seg6_encap_set(instance, &req.op.seg6_encap_set, &rep.index);
+		break;
+	case mos_request_seg6_encap_del_tag:
+		res = named_del(instance, MNET_WM_SEG6_ENCAP_TABLE, req.op.seg6_encap_del,
+				mapi_seg6_encap_clear);
+		break;
+	case mos_request_list_tag:
+		res = list(instance, &req.op.list, &rep);
+		break;
+	case mos_request_dcores_start_tag:
+		MLIB_LOG_INFO("mctrl: start request received. starting dcores...");
+		__atomic_store_n(&instance->mctrl__atomic_global_dcores_start, 1, __ATOMIC_RELEASE);
+		res = 0;
+		break;
+
+	default:
+		/* iface set/del: a port added at runtime would never be polled yet */
+		res = -EOPNOTSUPP;
+	}
+
+	rep.id = req.id;
+	rep.err = res;
+	rep.count = count;
+
+	pb_ostream_t os = pb_ostream_from_buffer(reply, reply_len);
+	if (!pb_encode(&os, mos_reply_fields, &rep)) {
+		return -EBADMSG;
+	}
+
+	return (int)os.bytes_written;
+}

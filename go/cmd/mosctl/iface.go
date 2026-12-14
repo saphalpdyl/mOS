@@ -1,8 +1,6 @@
 package main
 
 import (
-	"fmt"
-
 	"github.com/spf13/cobra"
 
 	"github.com/saphalpdyl/mos/go/mospb"
@@ -27,9 +25,9 @@ func ifaceCmd() *cobra.Command {
 		Short: "Create or update an interface",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			ifaceType, ok := ifaceTypes[typ]
-			if !ok {
-				return fmt.Errorf("unknown --type %q (port, sub, tun, lo)", typ)
+			ifaceType, err := pick("--type", ifaceTypes, typ)
+			if err != nil {
+				return err
 			}
 
 			iface := &mospb.Interface{
@@ -56,12 +54,7 @@ func ifaceCmd() *cobra.Command {
 				iface.Addrs = append(iface.Addrs, prefix)
 			}
 
-			reply, err := send(&mospb.Request{Op: &mospb.Request_IfaceSet{IfaceSet: iface}})
-			if err != nil {
-				return err
-			}
-			printIndex(reply)
-			return nil
+			return sendIndex(&mospb.Request{Op: &mospb.Request_IfaceSet{IfaceSet: iface}})
 		},
 	}
 	set.Flags().StringVar(&typ, "type", "port", "port, sub, tun or lo")
@@ -71,20 +64,8 @@ func ifaceCmd() *cobra.Command {
 	set.Flags().StringVar(&backend, "backend", "", "port backend, e.g. uknetdev")
 	set.Flags().StringVar(&backendArgs, "backend-args", "", "backend arguments, e.g. dev=0")
 
-	del := &cobra.Command{
-		Use:   "del <name>",
-		Short: "Delete an interface",
-		Args:  cobra.ExactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			_, err := send(&mospb.Request{Op: &mospb.Request_IfaceDel{IfaceDel: args[0]}})
-			if err != nil {
-				return err
-			}
-			printOK()
-			return nil
-		},
-	}
-
-	cmd.AddCommand(set, del)
+	cmd.AddCommand(set, delCmd("an interface", func(name string) *mospb.Request {
+		return &mospb.Request{Op: &mospb.Request_IfaceDel{IfaceDel: name}}
+	}))
 	return cmd
 }

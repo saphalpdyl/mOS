@@ -1,8 +1,6 @@
 package main
 
 import (
-	"fmt"
-
 	"github.com/spf13/cobra"
 
 	"github.com/saphalpdyl/mos/go/mospb"
@@ -29,9 +27,9 @@ func lkoCmd() *cobra.Command {
 		Short: "Create or update a lookup object",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			lkoType, ok := lkoTypes[typ]
-			if !ok {
-				return fmt.Errorf("unknown --type %q (drop, adj, localsid, lb, glean, local, sr-policy, localsid-decap)", typ)
+			lkoType, err := pick("--type", lkoTypes, typ)
+			if err != nil {
+				return err
 			}
 
 			lko := &mospb.Lko{
@@ -40,32 +38,15 @@ func lkoCmd() *cobra.Command {
 				TargetName: target,
 			}
 
-			reply, err := send(&mospb.Request{Op: &mospb.Request_LkoSet{LkoSet: lko}})
-			if err != nil {
-				return err
-			}
-			printIndex(reply)
-			return nil
+			return sendIndex(&mospb.Request{Op: &mospb.Request_LkoSet{LkoSet: lko}})
 		},
 	}
 	set.Flags().StringVar(&typ, "type", "", "drop, adj, localsid, lb, glean, local, sr-policy or localsid-decap (required)")
 	set.Flags().StringVar(&target, "target", "", "name of the adj, seg6-local or seg6-encap it points at")
 	set.MarkFlagRequired("type")
 
-	del := &cobra.Command{
-		Use:   "del <name>",
-		Short: "Delete a lookup object",
-		Args:  cobra.ExactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			_, err := send(&mospb.Request{Op: &mospb.Request_LkoDel{LkoDel: args[0]}})
-			if err != nil {
-				return err
-			}
-			printOK()
-			return nil
-		},
-	}
-
-	cmd.AddCommand(set, del)
+	cmd.AddCommand(set, delCmd("a lookup object", func(name string) *mospb.Request {
+		return &mospb.Request{Op: &mospb.Request_LkoDel{LkoDel: name}}
+	}))
 	return cmd
 }

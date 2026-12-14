@@ -17,9 +17,9 @@ func showCmd() *cobra.Command {
 		Short: "Show one object",
 		Args:  cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			objType, ok := listTypes[args[0]]
-			if !ok {
-				return fmt.Errorf("unknown type %q (iface, adj, lko, route, seg6-local, seg6-encap)", args[0])
+			objType, err := pick("type", listTypes, args[0])
+			if err != nil {
+				return err
 			}
 			want := args[1]
 

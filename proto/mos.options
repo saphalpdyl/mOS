@@ -33,3 +33,6 @@ mos.reply.lkos max_count:16
 mos.reply.routes max_count:16
 mos.reply.seg6_locals max_count:16
 mos.reply.seg6_encaps max_count:16
+
+# repeated max
+mos.route_batch.routes max_count:256

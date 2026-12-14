@@ -27,7 +27,7 @@
 
 #define LIST_PAGE 16 /* max_count of the reply lists in proto/mos.options */
 
-static int iface_by_name(void **modules, const char *name)
+int iface_by_name(void **modules, const char *name)
 {
 	struct mnet_interface_table *table = modules[MNET_WM_IFACE_TABLE];
 
@@ -41,7 +41,7 @@ static int iface_by_name(void **modules, const char *name)
 }
 
 /* 0 when the table is full */
-static uint32_t free_slot(const uint8_t *used, uint32_t n_max)
+uint32_t free_slot(const uint8_t *used, uint32_t n_max)
 {
 	for (uint32_t slot = 1; slot < n_max; slot++) {
 		if (!used[slot])
@@ -52,7 +52,7 @@ static uint32_t free_slot(const uint8_t *used, uint32_t n_max)
 }
 
 /* -1 for types that point at nothing */
-static int lko_target_module(uint32_t lko_type)
+int lko_target_module(uint32_t lko_type)
 {
 	switch (lko_type) {
 	case MNET_FIB_LKO_ADJ:
@@ -69,7 +69,7 @@ static int lko_target_module(uint32_t lko_type)
 
 /* An existing name keeps its slot; a new name is recorded only once mapi accepted it */
 
-static int adj_set(struct mctrl_instance *mi, const mos_adj *a, uint32_t *out_slot)
+int adj_set(struct mctrl_instance *mi, const mos_adj *a, uint32_t *out_slot)
 {
 	void **modules = mi->glts_store.modules;
 	struct mnet_fib_adj_table *table = modules[MNET_WM_ADJ_TABLE];
@@ -107,7 +107,7 @@ static int adj_set(struct mctrl_instance *mi, const mos_adj *a, uint32_t *out_sl
 	return 0;
 }
 
-static int lko_set(struct mctrl_instance *mi, const mos_lko *l, uint32_t *out_slot)
+int lko_set(struct mctrl_instance *mi, const mos_lko *l, uint32_t *out_slot)
 {
 	void **modules = mi->glts_store.modules;
 	struct mnet_fib_lko_table *table = modules[MNET_WM_LKO_TABLE];
@@ -146,7 +146,7 @@ static int lko_set(struct mctrl_instance *mi, const mos_lko *l, uint32_t *out_sl
 	return 0;
 }
 
-static int seg6_local_set(struct mctrl_instance *mi, const mos_seg6_local *s, uint32_t *out_slot)
+int seg6_local_set(struct mctrl_instance *mi, const mos_seg6_local *s, uint32_t *out_slot)
 {
 	void **modules = mi->glts_store.modules;
 	struct mnet_fib_seg6_local_table *table = modules[MNET_WM_SEG6_LOCAL_TABLE];
@@ -185,7 +185,7 @@ static int seg6_local_set(struct mctrl_instance *mi, const mos_seg6_local *s, ui
 	return 0;
 }
 
-static int seg6_encap_set(struct mctrl_instance *mi, const mos_seg6_encap *e, uint32_t *out_slot)
+int seg6_encap_set(struct mctrl_instance *mi, const mos_seg6_encap *e, uint32_t *out_slot)
 {
 	void **modules = mi->glts_store.modules;
 	struct mnet_fib_seg6_encap_table *table = modules[MNET_WM_SEG6_ENCAP_TABLE];
@@ -222,8 +222,8 @@ static int seg6_encap_set(struct mctrl_instance *mi, const mos_seg6_encap *e, ui
 	return 0;
 }
 
-static int route_from_msg(struct mctrl_instance *mi, const mos_route *r, int with_lko,
-			  struct mnet_fib_route_config_static *c)
+int route_from_msg(struct mctrl_instance *mi, const mos_route *r, int with_lko,
+		   struct mnet_fib_route_config_static *c)
 {
 	if (!r->has_prefix || r->prefix.len > 128)
 		return -EINVAL;
@@ -242,7 +242,7 @@ static int route_from_msg(struct mctrl_instance *mi, const mos_route *r, int wit
 	return 0;
 }
 
-static int route_add(struct mctrl_instance *mi, const mos_route *r)
+int route_add(struct mctrl_instance *mi, const mos_route *r)
 {
 	struct mnet_fib_route_config_static c;
 	int res = route_from_msg(mi, r, 1, &c);
@@ -252,7 +252,7 @@ static int route_add(struct mctrl_instance *mi, const mos_route *r)
 	return mapi_route_add(mi->glts_store.modules, &c);
 }
 
-static int route_del(struct mctrl_instance *mi, const mos_route *r)
+int route_del(struct mctrl_instance *mi, const mos_route *r)
 {
 	struct mnet_fib_route_config_static c;
 	int res = route_from_msg(mi, r, 0, &c);
@@ -263,8 +263,8 @@ static int route_del(struct mctrl_instance *mi, const mos_route *r)
 }
 
 /* Deletes: the name goes only after mapi removed the object */
-static int named_del(struct mctrl_instance *mi, uint8_t module, const char *name,
-		     int (*clear)(void **modules, uint32_t slot))
+int named_del(struct mctrl_instance *mi, uint8_t module, const char *name,
+	      int (*clear)(void **modules, uint32_t slot))
 {
 	uint32_t slot = mctrl_name_to_slot(mi, module, name);
 	if (slot == 0)
@@ -280,7 +280,7 @@ static int named_del(struct mctrl_instance *mi, uint8_t module, const char *name
 
 /* cursor: next slot (bucket, for routes) to look at; next_cursor 0 is the last page */
 
-static void list_ifaces(struct mctrl_instance *mi, uint32_t cursor, mos_reply *rep)
+void list_ifaces(struct mctrl_instance *mi, uint32_t cursor, mos_reply *rep)
 {
 	struct mnet_interface_table *table = mi->glts_store.modules[MNET_WM_IFACE_TABLE];
 
@@ -310,7 +310,7 @@ static void list_ifaces(struct mctrl_instance *mi, uint32_t cursor, mos_reply *r
 	rep->next_cursor = ifindex < MNET_MAX_INTERFACES ? ifindex : 0;
 }
 
-static void list_adjs(struct mctrl_instance *mi, uint32_t cursor, mos_reply *rep)
+void list_adjs(struct mctrl_instance *mi, uint32_t cursor, mos_reply *rep)
 {
 	void **modules = mi->glts_store.modules;
 	struct mnet_fib_adj_table *table = modules[MNET_WM_ADJ_TABLE];
@@ -341,7 +341,7 @@ static void list_adjs(struct mctrl_instance *mi, uint32_t cursor, mos_reply *rep
 	rep->next_cursor = slot < MNET_FIB_ADJ_MAX_N ? slot : 0;
 }
 
-static void list_lkos(struct mctrl_instance *mi, uint32_t cursor, mos_reply *rep)
+void list_lkos(struct mctrl_instance *mi, uint32_t cursor, mos_reply *rep)
 {
 	struct mnet_fib_lko_table *table = mi->glts_store.modules[MNET_WM_LKO_TABLE];
 
@@ -368,7 +368,7 @@ static void list_lkos(struct mctrl_instance *mi, uint32_t cursor, mos_reply *rep
 	rep->next_cursor = slot < MNET_FIB_LKO_MAX_N ? slot : 0;
 }
 
-static void list_routes(struct mctrl_instance *mi, uint32_t cursor, mos_reply *rep)
+void list_routes(struct mctrl_instance *mi, uint32_t cursor, mos_reply *rep)
 {
 	struct mnet_fib_lpm_hash_table *table = mi->glts_store.modules[MNET_WM_ROUTE_TABLE];
 
@@ -404,7 +404,7 @@ static void list_routes(struct mctrl_instance *mi, uint32_t cursor, mos_reply *r
 	rep->next_cursor = b < MNET_LPM_HASH_BUCKET_N ? b : 0;
 }
 
-static void list_seg6_locals(struct mctrl_instance *mi, uint32_t cursor, mos_reply *rep)
+void list_seg6_locals(struct mctrl_instance *mi, uint32_t cursor, mos_reply *rep)
 {
 	struct mnet_fib_seg6_local_table *table = mi->glts_store.modules[MNET_WM_SEG6_LOCAL_TABLE];
 
@@ -432,7 +432,7 @@ static void list_seg6_locals(struct mctrl_instance *mi, uint32_t cursor, mos_rep
 }
 
 /* Source and SIDs are read back out of the prebuilt rewrite header */
-static void list_seg6_encaps(struct mctrl_instance *mi, uint32_t cursor, mos_reply *rep)
+void list_seg6_encaps(struct mctrl_instance *mi, uint32_t cursor, mos_reply *rep)
 {
 	struct mnet_fib_seg6_encap_table *table = mi->glts_store.modules[MNET_WM_SEG6_ENCAP_TABLE];
 
@@ -464,7 +464,7 @@ static void list_seg6_encaps(struct mctrl_instance *mi, uint32_t cursor, mos_rep
 	rep->next_cursor = slot < MNET_FIB_SEG6_MAX_N ? slot : 0;
 }
 
-static int list(struct mctrl_instance *mi, const mos_list *l, mos_reply *rep)
+int list(struct mctrl_instance *mi, const mos_list *l, mos_reply *rep)
 {
 	switch (l->type) {
 	case mos_object_type_OBJECT_INTERFACE:
@@ -490,79 +490,17 @@ static int list(struct mctrl_instance *mi, const mos_list *l, mos_reply *rep)
 	}
 }
 
-/* Implements mctrl.c; For the unikernel, the main is defined in unikraft/main.c*/
-int mctrl_handle_request(struct mctrl_instance *instance, uint8_t *buf, uint32_t len,
-			 uint8_t *reply, uint32_t reply_len)
+int route_add_batch(struct mctrl_instance *mi, const mos_route_batch *r, uint32_t *count)
 {
-	if (!instance || !reply)
-		return -EINVAL;
-
-	/* Static: too big for the stack, and requests are handled one at a time */
-	static mos_request req;
-	static mos_reply rep;
-	req = (mos_request)mos_request_init_zero;
-	rep = (mos_reply)mos_reply_init_zero;
-
-	pb_istream_t is = pb_istream_from_buffer(buf, len);
-	if (!pb_decode(&is, mos_request_fields, &req)) {
-		return -EBADMSG;
-	}
+	*count = 0;
 
 	int res;
-	switch (req.which_op) {
-	case mos_request_adj_set_tag:
-		res = adj_set(instance, &req.op.adj_set, &rep.index);
-		break;
-	case mos_request_adj_del_tag:
-		res = named_del(instance, MNET_WM_ADJ_TABLE, req.op.adj_del, mapi_adj_clear);
-		break;
-	case mos_request_lko_set_tag:
-		res = lko_set(instance, &req.op.lko_set, &rep.index);
-		break;
-	case mos_request_lko_del_tag:
-		res = named_del(instance, MNET_WM_LKO_TABLE, req.op.lko_del, mapi_lko_clear);
-		break;
-	case mos_request_route_add_tag:
-		res = route_add(instance, &req.op.route_add);
-		break;
-	case mos_request_route_del_tag:
-		res = route_del(instance, &req.op.route_del);
-		break;
-	case mos_request_seg6_local_set_tag:
-		res = seg6_local_set(instance, &req.op.seg6_local_set, &rep.index);
-		break;
-	case mos_request_seg6_local_del_tag:
-		res = named_del(instance, MNET_WM_SEG6_LOCAL_TABLE, req.op.seg6_local_del,
-				mapi_seg6_local_clear);
-		break;
-	case mos_request_seg6_encap_set_tag:
-		res = seg6_encap_set(instance, &req.op.seg6_encap_set, &rep.index);
-		break;
-	case mos_request_seg6_encap_del_tag:
-		res = named_del(instance, MNET_WM_SEG6_ENCAP_TABLE, req.op.seg6_encap_del,
-				mapi_seg6_encap_clear);
-		break;
-	case mos_request_list_tag:
-		res = list(instance, &req.op.list, &rep);
-		break;
-	case mos_request_dcores_start_tag:
-		MLIB_LOG_INFO("mctrl: start request received. starting dcores...");
-		__atomic_store_n(&instance->mctrl__atomic_global_dcores_start, 1, __ATOMIC_RELEASE);
-		res = 0;
-		break;
-
-	default:
-		/* iface set/del: a port added at runtime would never be polled yet */
-		res = -EOPNOTSUPP;
+	for (pb_size_t i = 0; i < r->routes_count; i++) {
+		if ((res = route_add(mi, &r->routes[i])) != 0) {
+			return res;
+		}
+		(*count)++;
 	}
 
-	rep.id = req.id;
-	rep.err = res;
-
-	pb_ostream_t os = pb_ostream_from_buffer(reply, reply_len);
-	if (!pb_encode(&os, mos_reply_fields, &rep)) {
-		return -EBADMSG;
-	}
-
-	return (int)os.bytes_written;
+	return 0;
 }

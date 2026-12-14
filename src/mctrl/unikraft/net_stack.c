@@ -19,7 +19,7 @@
 #include "mos/mlib/core/log.h"
 
 #define MCTRL_PORT	7600
-#define MCTRL_CONN_BUF	1024
+#define MCTRL_CONN_BUF	16384
 #define MCTRL_REPLY_BUF 16384
 
 struct mctrl_conn {

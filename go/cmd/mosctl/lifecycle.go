@@ -14,18 +14,9 @@ func lifecycleCmd() *cobra.Command {
 	startDcore := &cobra.Command{
 		Use:   "start",
 		Short: "Starts dataplane cores (d-cores)",
-		Args:  nil,
+		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			_, err := send(&mospb.Request{
-				Op: &mospb.Request_DcoresStart{
-					DcoresStart: true,
-				},
-			})
-			if err != nil {
-				return err
-			}
-
-			return nil
+			return sendOK(&mospb.Request{Op: &mospb.Request_DcoresStart{DcoresStart: true}})
 		},
 	}
 

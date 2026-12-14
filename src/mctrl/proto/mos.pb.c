@@ -21,6 +21,9 @@ PB_BIND(mos_lko, mos_lko, AUTO)
 PB_BIND(mos_route, mos_route, AUTO)
 
 
+PB_BIND(mos_route_batch, mos_route_batch, 4)
+
+
 PB_BIND(mos_seg6_local, mos_seg6_local, AUTO)
 
 
@@ -30,7 +33,7 @@ PB_BIND(mos_seg6_encap, mos_seg6_encap, AUTO)
 PB_BIND(mos_list, mos_list, AUTO)
 
 
-PB_BIND(mos_request, mos_request, 2)
+PB_BIND(mos_request, mos_request, 4)
 
 
 PB_BIND(mos_reply, mos_reply, 4)

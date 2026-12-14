@@ -97,16 +97,16 @@ int main(void)
 	 * TRex */
 	static struct mos_config fib_cfg;
 	mos_config_init(&fib_cfg);
-	if ((res = mos_uktest_config(&fib_cfg, "fib")) < 0) {
-		MLIB_LOG_ERR("mock: fib config failed: err=%d", res);
-		goto cleanup;
-	}
-	fib_cfg.n_interfaces = 0;
-	const uint8_t trex_mac[6] = {0x90, 0xe2, 0xba, 0xeb, 0x01, 0x88};
-	for (uint32_t i = 0; i < fib_cfg.n_static_adjs; i++) {
-		fib_cfg.static_adjs[i].tx_if = 0;
-		memcpy(fib_cfg.static_adjs[i].far_da, trex_mac, sizeof(trex_mac));
-	}
+	// if ((res = mos_uktest_config(&fib_cfg, "fib")) < 0) {
+	//	MLIB_LOG_ERR("mock: fib config failed: err=%d", res);
+	//	goto cleanup;
+	// }
+	//  fib_cfg.n_interfaces = 0;
+	//  const uint8_t trex_mac[6] = {0x90, 0xe2, 0xba, 0xeb, 0x01, 0x88};
+	//  for (uint32_t i = 0; i < fib_cfg.n_static_adjs; i++) {
+	//	fib_cfg.static_adjs[i].tx_if = 0;
+	//	memcpy(fib_cfg.static_adjs[i].far_da, trex_mac, sizeof(trex_mac));
+	//  }
 	/* END MOCK */
 
 	/* Processor 0 will always be the boot processor and the end seqeuence */
@@ -141,12 +141,6 @@ int main(void)
 			goto cleanup;
 		}
 	}
-
-	// if ((res = mlib_worker_init(&instance.workers[0], &buf_pool, &fib_cfg, &frame_pool,
-	//			    instance.glts_store.modules)) < 0) {
-	//	MLIB_LOG_ERR("mctrl: worker init failed: err=%d", res);
-	//	goto cleanup;
-	// }
 
 	/* BENCH: card counters once a second, remove */
 	struct moxy_dev stat_dev;

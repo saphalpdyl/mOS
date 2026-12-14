@@ -33,32 +33,15 @@ func adjCmd() *cobra.Command {
 				adj.FarDa = hw
 			}
 
-			reply, err := send(&mospb.Request{Op: &mospb.Request_AdjSet{AdjSet: adj}})
-			if err != nil {
-				return err
-			}
-			printIndex(reply)
-			return nil
+			return sendIndex(&mospb.Request{Op: &mospb.Request_AdjSet{AdjSet: adj}})
 		},
 	}
 	set.Flags().StringVar(&iface, "iface", "", "interface to send out of (required)")
 	set.Flags().StringVar(&mac, "mac", "", "next hop's MAC, leave out if not known")
 	set.MarkFlagRequired("iface")
 
-	del := &cobra.Command{
-		Use:   "del <name>",
-		Short: "Delete an adjacency",
-		Args:  cobra.ExactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			_, err := send(&mospb.Request{Op: &mospb.Request_AdjDel{AdjDel: args[0]}})
-			if err != nil {
-				return err
-			}
-			printOK()
-			return nil
-		},
-	}
-
-	cmd.AddCommand(set, del)
+	cmd.AddCommand(set, delCmd("an adjacency", func(name string) *mospb.Request {
+		return &mospb.Request{Op: &mospb.Request_AdjDel{AdjDel: name}}
+	}))
 	return cmd
 }
