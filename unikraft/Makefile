@@ -22,6 +22,7 @@ qemu:
 	sudo taskset -c 9,25 qemu-system-x86_64 \
 	  -enable-kvm -cpu host -m 2G -nographic\
 	  -smp 2 -echr 0x02\
+	  -no-reboot -no-shutdown\
 	  -name mos,debug-threads=on,process=mos \
 	  -pidfile /tmp/mos-qemu.pid \
 	  -kernel .unikraft/build/mos-kernel_qemu-x86_64 \

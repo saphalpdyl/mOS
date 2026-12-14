@@ -396,6 +396,12 @@ int mlib_worker_run_once(struct mlib_worker *worker)
 		mlib_worker_flush_rte_frames(worker, rte_handle);
 	}
 
+#ifdef MOS_LOW_RES_IRQ_MODE
+	if (worker_pending_entries_count(&worker->pending_entries) == 0) {
+		return -ENOBUFS;
+	}
+#endif
+
 	while (worker_pending_entries_count(&worker->pending_entries) != 0) {
 		struct mlib_pending_entry entry;
 		if (worker_pending_entries_pop(&worker->pending_entries, &entry) != 0) {

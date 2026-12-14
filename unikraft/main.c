@@ -5,7 +5,6 @@
 /* Empty tables; mapi fills them in PRE_PASS */
 
 #include <stdlib.h>
-#include <string.h>
 #include <time.h>
 #include <uk/essentials.h>
 #include <uk/lcpu.h>
@@ -13,18 +12,15 @@
 #include <uk/libparam.h>
 
 #include "mos/mapi/mapi.h"
+#include "mos/mctrl/irq.h"
 #include "mos/mctrl/lifecycle.h"
 #include "mos/mctrl/net_stack.h"
 #include "mos/mlib/core/buffer_pool.h"
 #include "mos/mlib/core/log.h"
 #include "mos/mlib/core/probe.h"
-#include "mos/mnet/mnet.h"
 
 #include "moxy.h"
-#include "search.h"
-#include "sys/types.h"
 #include "uk_moxy.h"
-#include "uktest/scenarios.h"
 #include "unistd.h"
 
 #define MCTRL_CONTROL_DEV_ID   0x0
@@ -39,7 +35,46 @@ extern uint64_t mos_bench_drop_pkts;
 
 __noreturn void mctrl_dcore_worker_loop(void)
 {
+	/*
+	 * Custom CPU start entry never inits the lcpu automatically, causing triple faults.
+	 */
+	struct uk_lcpu *this_lcpu = uk_lcpu_get_current();
+
+	if (uk_lcpu_init(this_lcpu) != 0)
+		uk_lcpu_halt();
+
 	uint64_t idx = uk_pcpuvar_current_get(uk_pcpuvar_cpu_idx);
+#ifdef MOS_LOW_RES_IRQ_MODE
+	if (mos_idle_dcore_init() != 0) {
+		for (;;) {
+		}
+	}
+
+	for (;;) {
+		if (__atomic_load_n(&instance.mctrl__atomic_global_dcores_start,
+				    __ATOMIC_ACQUIRE) == 1)
+			break;
+
+		mos_idle_halt();
+	}
+
+#define HLT_AFTER_IDLE_COUNT 5
+	uint32_t idle_count = 0;
+	for (;;) {
+		if (idle_count >= HLT_AFTER_IDLE_COUNT) {
+			idle_count = 0;
+			mos_idle_halt();
+		}
+
+		if (mlib_worker_run_once(instance.workers[idx]) == -ENOBUFS) {
+			idle_count++;
+			continue;
+		}
+
+		idle_count = 0;
+	}
+#endif
+
 	for (;;) {
 		if (__atomic_load_n(&instance.mctrl__atomic_global_dcores_start,
 				    __ATOMIC_ACQUIRE) == 1)
@@ -157,6 +192,13 @@ int main(void)
 	 * Unikraft's clock_gettime runs ~5.5% slow here */
 	uint64_t last_tsc = __builtin_ia32_rdtsc();
 
+#ifdef MOS_LOW_RES_IRQ_MODE
+	// Setup empty irq handler
+	mos_idle_register();
+	if (mos_idle_dcore_init() != 0)
+		MLIB_LOG_ERR("mctrl: boot core has no TSC-deadline timer");
+#endif
+
 	uint32_t n_cpu_ids = instance.n_workers;
 
 	uint8_t *sp0 = aligned_alloc(16, MCTRL_DCORE_STACK_SIZE * MCTRL_DCORE_N);
@@ -188,6 +230,9 @@ int main(void)
 		/* Polls the driver and checks for TCP timeouts*/
 		mctrl_net_poll();
 
+		// #ifdef MOS_LOW_RES_IRQ_MODE
+		// 		mos_idle_halt();
+		// #endif
 		clock_gettime(CLOCK_MONOTONIC, &now);
 
 		if (now.tv_sec != last.tv_sec) {
@@ -205,7 +250,7 @@ int main(void)
 			mos_bench_drop_pkts = 0;
 			clock_gettime(CLOCK_MONOTONIC, &now);
 			uint64_t now_tsc = __builtin_ia32_rdtsc();
-			uint64_t ns = (now_tsc - last_tsc) * 1000000ull / 4499989ull;
+			uint64_t ns = (now_tsc - last_tsc) * 1000000ull / TSC_VAL;
 			last_tsc = now_tsc;
 
 			uint64_t clock_ns = (uint64_t)(now.tv_sec - last.tv_sec) * 1000000000ull +
