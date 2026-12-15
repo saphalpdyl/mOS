@@ -55,3 +55,4 @@ unikraft/compile_commands.json
 # Containerlab
 clab/build/**
 !clab/build/.gitkeep
+clab/clab-mos-lab/**

@@ -40,6 +40,8 @@ NICS="$NICS -device virtio-net-pci,netdev=n0,addr=0x3,mac=02:00:00:00:00:01"
 for n in $(seq 1 "$N"); do
 	ip tuntap add "tap$n" mode tap
 	ip link set "tap$n" mtu "$(cat /sys/class/net/eth$n/mtu)"
+	sysctl net.ipv6.conf.eth$n.disable_ipv6=1
+	sysctl net.ipv6.conf.tap$n.disable_ipv6=1
 	ip link set "eth$n" up
 	ip link set "tap$n" up
 

@@ -1,0 +1,7 @@
+adj set adj1 --iface Ethernet/1 --mac 02:00:00:00:01:02
+adj set adj2 --iface Ethernet/2 --mac 02:00:00:00:02:02
+lko set tohost2 --type adj --target adj2
+lko set tohost1 --type adj --target adj1
+route add 2001:db8:2::/64 --lko tohost2
+route add 2001:db8:1::/64 --lko tohost1
+lc start

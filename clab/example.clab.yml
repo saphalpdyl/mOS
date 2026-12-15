@@ -4,6 +4,8 @@ topology:
     mos1:
       kind: linux
       image: mos-qemu:latest
+      binds:
+        - ./example.moscfg:/moscfg/example.moscfg
 
     host1:
       kind: linux
