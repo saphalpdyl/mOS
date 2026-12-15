@@ -9,6 +9,7 @@
 #include <errno.h>
 
 #include "mos/mctrl/hashmap.h"
+#include "mos/mlib/core/buffer_pool.h"
 #include "mos/mlib/core/log.h"
 #include "mos/mlib/graph/worker.h"
 
@@ -36,6 +37,8 @@ struct mctrl_glts_store {
 
 /* Global state of a mctrl instance*/
 struct mctrl_instance {
+	struct mlib_pool pool[MCTRL_DCORE_MAX];
+	struct mlib_frame_pool frame_pool[MCTRL_DCORE_MAX];
 	struct mlib_worker *workers[MCTRL_DCORE_MAX];
 	uint8_t n_workers;
 

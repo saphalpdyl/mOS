@@ -1,12 +1,24 @@
 .PHONY: clean
 
 # Unikraft's own make, skipping kraft's ~5 s of overhead. Needs a prior `make configure`.
+BUILD_DIR ?= $(CURDIR)/.unikraft/build
 build:
 	-stty sane
-	$(MAKE) -s -C .unikraft/unikraft A=$(CURDIR)  \
+	$(MAKE) -s -C .unikraft/unikraft  \
+		A=$(CURDIR)  \
 		L=$(CURDIR)/.unikraft/libs/musl:$(CURDIR)/.unikraft/libs/lwip \
-		O=$(CURDIR)/.unikraft/build C=$(CURDIR)/.config.mos-kernel_qemu-x86_64 -j$(shell nproc)
-	python3 compdb.py .unikraft/build/compile_commands.json compile_commands.json
+		O=$(BUILD_DIR) \
+		C=$(CURDIR)/.config.mos-kernel_qemu-x86_64 \
+		-j$(shell nproc)
+	python3 compdb.py $(BUILD_DIR)/compile_commands.json compile_commands.json
+
+clab-build: export EXTRA_CFLAGS=-DMOS_LOW_RES_IRQ_MODE
+clab-build: BUILD_DIR=$(CURDIR)/.unikraft/clab-build
+clab-build: build
+
+moxy-build: export EXTRA_CFLAGS=-DMOXY_DRIVER
+moxy-build: BUILD_DIR=$(CURDIR)/.unikraft/moxy-build
+moxy-build: build
 
 # Through kraft: fetches, regenerates .config from the Kraftfile. Run after Kraftfile changes.
 configure:
@@ -14,6 +26,7 @@ configure:
 	kraft build --plat qemu --arch x86_64 --log-type=basic
 	python3 compdb.py .unikraft/build/compile_commands.json compile_commands.json
 
+KERNEL_FILE ?= $(CURDIR)/.unikraft/build/mos-kernel_qemu-x86_64
 qemu:
 	-stty sane
 	sudo -v
@@ -25,11 +38,18 @@ qemu:
 	  -no-reboot -no-shutdown\
 	  -name mos,debug-threads=on,process=mos \
 	  -pidfile /tmp/mos-qemu.pid \
-	  -kernel .unikraft/build/mos-kernel_qemu-x86_64 \
+	  -kernel $(KERNEL_FILE) \
 	  -append "mos.mctrl_dcore_ids=[ 1 ] --" \
 	  -netdev tap,id=n2,ifname=tap2ctrl,script=no,downscript=no,vhost=on \
-	  -device virtio-net-pci,netdev=n2,mac=02:00:00:00:00:01 \
-	  -device vfio-pci,host=0000:01:00.1,rombar=0
+	  -device virtio-net-pci,netdev=n2,addr=0x3,mac=02:00:00:00:00:01 \
+	  -device vfio-pci,host=0000:01:00.1,rombar=0 \
+	  -netdev tap,id=n3,ifname=tap0,script=no,downscript=no,vhost=on \
+	  -device virtio-net-pci,netdev=n3,addr=0x5 \
+	  -netdev tap,id=n4,ifname=tap1,script=no,downscript=no,vhost=on \
+	  -device virtio-net-pci,netdev=n4,addr=0x6
+
+clab-qemu: export KERNEL_FILE=$(CURDIR)/../clab/build/most-kernel_qemu-x86_64
+clab-qemu: qemu
 
 ap: build qemu
 

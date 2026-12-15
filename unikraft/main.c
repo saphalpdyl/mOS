@@ -30,7 +30,7 @@ static uint64_t mctrl_dcore_ids[MCTRL_DCORE_MAX];
 UK_LIBPARAM_PARAM_ARR(mctrl_dcore_ids, __u64, MCTRL_DCORE_MAX,
 		      "Dataplane-cores to be used by mOS.");
 
-struct mctrl_instance instance;
+struct mctrl_instance instance = {0};
 extern uint64_t mos_bench_drop_pkts;
 
 __noreturn void mctrl_dcore_worker_loop(void)
@@ -102,31 +102,88 @@ int main(void)
 		goto cleanup;
 	}
 
+	/* Processor 0 will always be the boot processor and the end seqeuence */
+	for (int i = 0; i < MCTRL_DCORE_MAX; i++) {
+		if (mctrl_dcore_ids[i] == 0)
+			continue;
+
+		MLIB_LOG_INFO("mctrl: found D-core %lu", mctrl_dcore_ids[i]);
+		instance.n_workers++;
+	}
+
+	/* Interface configuration requires pools to exist. Worker init requires interfaces to
+	 * exist. We create the pool first, then interfaces and initialize workers.
+	 */
+	for (int idx = 0; idx < instance.n_workers; idx++) {
+		uint64_t i = mctrl_dcore_ids[idx];
+
+		instance.workers[i] = malloc(sizeof(struct mlib_worker));
+		if (!instance.workers[i]) {
+			MLIB_LOG_ERR("mctrl: could not initialize workers");
+			goto cleanup;
+		}
+
+		if ((res = mlib_frame_pool_init(&instance.frame_pool[i], MLIB_FRAME_POOL_N)) < 0) {
+			MLIB_LOG_ERR("mctrl: frame pool init failed: err=%d", res);
+			goto cleanup;
+		}
+
+		if ((res = mlib_pool_init(&instance.pool[i], MLIB_POOL_N)) < 0) {
+			MLIB_LOG_ERR("mctrl: buffer pool init failed: err=%d", res);
+			goto cleanup;
+		}
+	}
+
+	struct mlib_interface_config *iface_configs = NULL;
+	uint32_t n_iface_configs = 0;
+
+#ifdef MOXY_DRIVER
 	if (moxy_get_pci_device_count() <= 0) {
 		MLIB_LOG_ERR("mctrl: driver could find the network card");
 		goto cleanup;
 	}
+#else
+	iface_configs = mnet_net_get_detected_interfaces();
+	n_iface_configs = mnet_net_get_detected_interfaces_count();
+#endif
 
-	struct mlib_pool buf_pool = {0};
-	mlib_pool_init(&buf_pool, MLIB_POOL_N);
-
-	/* MOCK: one-time test data, remove */
-	struct mlib_interface_config mock_ifaces[] = {
-		{
-			.type = MNET_INTERFACE_TYPE_PORT,
-			.mtu = 0,
-			.mac = {0x02, 0x0, 0x0, 0x0, 0x0, 0x02},
-			.backend = "moxy",
-			.backend_args = "dev=0,n_rx_q=1,n_tx_q=1",
-			.name = "moxy0",
-			.ifindex = 0,
-		},
-	};
-	for (uint32_t i = 0; i < 1; i++) {
-		if ((res = mapi_iface_set(instance.glts_store.modules, &buf_pool,
-					  &mock_ifaces[i])) < 0)
-			MLIB_LOG_ERR("mock: iface %u failed: err=%d", i, res);
+	if (!iface_configs) {
+		MLIB_LOG_ERR("none of the drivers feteched interfaces. mOS might be misconfigured "
+			     "or misbuilt.");
 	}
+
+	if (instance.n_workers != 0) {
+		for (int i = 0; i < n_iface_configs; i++) {
+			/* Round robin */
+			int worker_idx = i % instance.n_workers;
+			/* pools and workers are referenced by CPU number instead of worker index*/
+			uint32_t cpu = mctrl_dcore_ids[worker_idx];
+
+			if ((res = mapi_iface_set(instance.glts_store.modules, &instance.pool[cpu],
+						  &iface_configs[i])) < 0) {
+				MLIB_LOG_ERR("mock: iface %d failed: err=%d", i, res);
+				continue;
+			}
+		}
+	}
+
+	///* MOCK: one-time test data, remove */
+	// struct mlib_interface_config mock_ifaces[] = {
+	//	{
+	//		.type = MNET_INTERFACE_TYPE_PORT,
+	//		.mtu = 0,
+	//		.mac = {0x02, 0x0, 0x0, 0x0, 0x0, 0x02},
+	//		.backend = "moxy",
+	//		.backend_args = "dev=0,n_rx_q=1,n_tx_q=1",
+	//		.name = "moxy0",
+	//		.ifindex = 0,
+	//	},
+	// };
+	// for (uint32_t i = 0; i < 1; i++) {
+	//	if ((res = mapi_iface_set(instance.glts_store.modules, &buf_pool,
+	//				  &mock_ifaces[i])) < 0)
+	//		MLIB_LOG_ERR("mock: iface %u failed: err=%d", i, res);
+	// }
 
 	/* 260K routes from tests/data/bench/fib/routes.txt; hairpin every adj back out moxy0 to
 	 * TRex */
@@ -144,39 +201,17 @@ int main(void)
 	//  }
 	/* END MOCK */
 
-	/* Processor 0 will always be the boot processor and the end seqeuence */
-	for (int i = 0; i < MCTRL_DCORE_MAX; i++) {
-		if (mctrl_dcore_ids[i] == 0)
-			continue;
-
-		MLIB_LOG_INFO("mctrl: found D-core %lu", mctrl_dcore_ids[i]);
-		instance.n_workers++;
-	}
-
 	for (int idx = 0; idx < instance.n_workers; idx++) {
 		uint64_t i = mctrl_dcore_ids[idx];
-
-		instance.workers[i] = malloc(sizeof(struct mlib_worker));
-		if (!instance.workers[i]) {
-			MLIB_LOG_ERR("mctrl: could not initialize workers");
-			goto cleanup;
-		}
-
-		/* Allocated here on the boot core: the dcore never mallocs.
-		 * Static + shared buf_pool: only correct for one dcore (MOCK) */
-		static struct mlib_frame_pool frame_pool;
-		if ((res = mlib_frame_pool_init(&frame_pool, MLIB_FRAME_POOL_N)) < 0) {
-			MLIB_LOG_ERR("mctrl: frame pool init failed: err=%d", res);
-			goto cleanup;
-		}
-
-		if ((res = mlib_worker_init(instance.workers[i], &buf_pool, &fib_cfg, &frame_pool,
-					    instance.glts_store.modules)) < 0) {
-			MLIB_LOG_ERR("mctrl: failed to initialize worker %d: err=%d", i, res);
+		if ((res = mlib_worker_init(instance.workers[i], &instance.pool[i], &fib_cfg,
+					    &instance.frame_pool[i], instance.glts_store.modules)) <
+		    0) {
+			MLIB_LOG_ERR("mctrl: failed to initialize worker %lu: err=%d", i, res);
 			goto cleanup;
 		}
 	}
 
+#ifdef MOXY_DRIVER
 	/* BENCH: card counters once a second, remove */
 	struct moxy_dev stat_dev;
 	moxy_get_pci_device(0, &stat_dev);
@@ -191,6 +226,7 @@ int main(void)
 	/* Window timer: raw TSC over the host's rate (dmesg: tsc 4499.989 MHz);
 	 * Unikraft's clock_gettime runs ~5.5% slow here */
 	uint64_t last_tsc = __builtin_ia32_rdtsc();
+#endif
 
 #ifdef MOS_LOW_RES_IRQ_MODE
 	// Setup empty irq handler
@@ -230,9 +266,11 @@ int main(void)
 		/* Polls the driver and checks for TCP timeouts*/
 		mctrl_net_poll();
 
-		// #ifdef MOS_LOW_RES_IRQ_MODE
-		// 		mos_idle_halt();
-		// #endif
+#ifdef MOS_LOW_RES_IRQ_MODE
+		mos_idle_halt();
+#endif
+
+#ifdef MOXY_DRIVER
 		clock_gettime(CLOCK_MONOTONIC, &now);
 
 		if (now.tv_sec != last.tv_sec) {
@@ -268,6 +306,7 @@ int main(void)
 #undef PPS
 			mlib_probe_report();
 		}
+#endif
 	}
 
 cleanup:

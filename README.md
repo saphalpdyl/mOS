@@ -23,6 +23,7 @@ Done/In-progress:
 - Unikraft build
 - `End.X`, `End`, `End.DT6`, `H.Encaps`, `H.Encaps.Red` and IPv6 forwarding supported.
 - Benchmarked on a custom 82599 poll-mode driver `moxy` on 10GbE Intel X520-DA2
+- Containerlab support to allow for Maeto port
 
 Not yet:
 
@@ -50,7 +51,7 @@ Benchmark runs will be updated here. *Benchmarking code is AI-assissted and exte
 **FLOW**: TRex → Intel X520-DA2 (82599, PCIe 5GT/s x8) → `moxy` → mOS on Unikraft (QEMU/KVM, VFIO, 1 pinned vCPU) →
 TRex.
 
-260K IPv6 routes and 21K SRv6 End SIDs installed, uniform random destinations.
+281K IPv6 routes and 21K SRv6 End SIDs installed, uniform random destinations.
 
 **AMD Ryzen 9 7950X 16-Core Processor**, 1 core, commit `ab96e3d`
 
@@ -70,9 +71,11 @@ TRex.
 | mOS                | 90% Ipv6 / 10% SRv6 (DFZ) | ~12.5            | ~90%        |
 | VPP 26.10*         | 90% Ipv6 / 10% SRv6 (DFZ) | 6.96             | ~50%        |
 
-VPP: main heap on 2 MB hugepages, `x86_64_v4` (AVX-512) node variants, all plugins but DPDK disabled; config in `bench/vpp/`.
+VPP: main heap on 2 MB hugepages, `x86_64_v4` (AVX-512) node variants, all plugins but DPDK disabled; config in
+`bench/vpp/`.
 
-\* Measured before the hugepage heap, which gave VPP +11% on DFZ at full speed (9.11 → 10.10 Mpps); expect these ~10% higher.
+\* Measured before the hugepage heap, which gave VPP +11% on DFZ at full speed (9.11 → 10.10 Mpps); expect these ~10%
+higher.
 
 ## CPU capped run
 

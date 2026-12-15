@@ -18,6 +18,8 @@
 #include "mos/mctrl/mctrl.h"
 #include "mos/mlib/core/log.h"
 
+#include "stdio.h"
+
 #define MCTRL_PORT	7600
 #define MCTRL_CONN_BUF	16384
 #define MCTRL_REPLY_BUF 16384
@@ -159,6 +161,11 @@ static err_t on_accept(void *arg, struct tcp_pcb *newpcb, err_t err)
 	return err;
 }
 
+static struct mlib_interface_config detected_interfaces[MNET_MAX_INTERFACES] = {0};
+static char backend_args[MNET_MAX_INTERFACES][16];
+static char interface_names[MNET_MAX_INTERFACES][16];
+static uint32_t n_detected_interfaces = 0;
+
 int mctrl_net_init(unsigned int dev_id)
 {
 	struct uk_netdev *dev = uk_netdev_get(dev_id);
@@ -182,7 +189,38 @@ int mctrl_net_init(unsigned int dev_id)
 	netif_set_default(ctrl_nif);
 	netif_set_up(ctrl_nif);
 
+	/* Remember that device_id=0 passed to uk_netdev_get(....) is the control interface. It's
+	 * okay for the interface config array to be 0-indexed, but it has to be i+1 when
+	 * interfacing with uknetdev itself.
+	 */
+	for (int i = 0; i < uk_netdev_count() - 1; i++) {
+		snprintf(interface_names[i], sizeof(interface_names[i]), "Ethernet/%d", i + 1);
+		snprintf(backend_args[i], sizeof(backend_args[i]), "dev=%d", i + 1);
+
+		MLIB_LOG_INFO("found port interface=%s at dev_id=%d", interface_names[i], i + 1);
+
+		detected_interfaces[i] = (struct mlib_interface_config){
+			.type = MNET_INTERFACE_TYPE_PORT,
+			.backend = "uknetdev",
+			.ifindex = i + 1,
+			.name = interface_names[i],
+			.backend_args = backend_args[i],
+		};
+
+		n_detected_interfaces++;
+	}
+
 	return 0;
+}
+
+struct mlib_interface_config *mnet_net_get_detected_interfaces()
+{
+	return detected_interfaces;
+}
+
+uint32_t mnet_net_get_detected_interfaces_count()
+{
+	return n_detected_interfaces;
 }
 
 int mctrl_net_setup_listener(struct mctrl_instance *instance)

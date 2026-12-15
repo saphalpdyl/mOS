@@ -2,47 +2,35 @@
 BUILD_DIR ?= cmake-build-debug
 BIN       ?= $(BUILD_DIR)/mos
 
-S ?=
-comma := ,
-empty :=
-space := $(empty) $(empty)
-S_LIST = $(subst $(space),$(comma),$(strip $(subst $(comma),$(space),$(S))))
+build-everything: kernel-clab mosctl-clab
 
-.PHONY: pa
-pa:
-	@command -v pahole >/dev/null || { echo "pahole not found: sudo apt install dwarves"; exit 1; }
-	@test -n "$(S)" || { echo 'usage: make pa S="mlib_buffer [other_struct ...]" [BIN=path]'; exit 1; }
-	@out=$$(cmake --build $(BUILD_DIR) --target $(notdir $(BIN)) 2>&1) || { echo "$$out"; exit 1; }
-	@pahole -C $(S_LIST) $(BIN) 2>&1 | grep -v 'tag not supported' | grep . || \
-		echo "nothing found for '$(S)' in $(BIN): is the struct actually used in code linked into it?"
+kernel-clab:
+	$(MAKE) -s -C unikraft clab-build
+	cp $(CURDIR)/unikraft/.unikraft/clab-build/mos-kernel_qemu-x86_64 clab/build/
 
-.PHONY: pcaps
-pcaps:
-	uv run --project tools/pcapgen tools/pcapgen/gen.py
-
-PROTO_DIR  := proto
-PROTO_OUT_C  := src/mctrl/proto
-PROTO_OUT_GO := go/mospb/
-NANOPB_GEN := third_party/nanopb/generator/nanopb_generator.py
-
-# nanopb C code for every proto/*.proto (and its .options) into src/mctrl/proto/
-.PHONY: proto
-proto:
-	@command -v protoc >/dev/null || { echo "protoc not found: sudo apt install protobuf-compiler"; exit 1; }
-	@ls $(PROTO_DIR)/*.proto >/dev/null 2>&1 || { echo "no .proto files in $(PROTO_DIR)/"; exit 1; }
-	@mkdir -p $(PROTO_OUT_C)
-	uv run --quiet --no-project --with protobuf python3 $(NANOPB_GEN) -I $(PROTO_DIR) -D $(PROTO_OUT_C) $(PROTO_DIR)/*.proto
-	@mkdir -p $(PROTO_OUT_GO)
-	protoc -I $(PROTO_DIR) --go_out=$(PROTO_OUT_GO) --go_opt=paths=source_relative $(PROTO_DIR)/*.proto
+########################################################
 
 # mosctl, the Go CLI for mctrl; binary in go/bin/
 .PHONY: mosctl-build mosctl
-# go/Makefile does the build, with the git version baked in
 mosctl-build:
 	$(MAKE) -s -C go mosctl
 
 mosctl: mosctl-build
 	go/bin/mosctl $(if $(ADDR),--addr $(ADDR)) $(ARGS)
+
+mosctl-agnostic:
+	$(MAKE) -s -C go mosctl-agnostic
+
+mosctl-clab: export BUILD_TO=$(CURDIR)/clab/build/mosctl
+mosctl-clab: mosctl-agnostic
+
+########################################################
+
+########################################################
+# Extra utils
+.PHONY: pcaps
+pcaps:
+	uv run --project tools/pcapgen tools/pcapgen/gen.py
 
 GRAPH_DOT ?= tests/data/out/mos_graph.dot
 
@@ -79,3 +67,30 @@ perf-record-stress:
 clang-release:
 	CC=clang cmake -S . -B cmake-build-clang-release -G Ninja -DCMAKE_BUILD_TYPE=Release
 	cmake --build cmake-build-clang-release
+
+S ?=
+comma := ,
+empty :=
+space := $(empty) $(empty)
+S_LIST = $(subst $(space),$(comma),$(strip $(subst $(comma),$(space),$(S))))
+pa:
+	@command -v pahole >/dev/null || { echo "pahole not found: sudo apt install dwarves"; exit 1; }
+	@test -n "$(S)" || { echo 'usage: make pa S="mlib_buffer [other_struct ...]" [BIN=path]'; exit 1; }
+	@out=$$(cmake --build $(BUILD_DIR) --target $(notdir $(BIN)) 2>&1) || { echo "$$out"; exit 1; }
+	@pahole -C $(S_LIST) $(BIN) 2>&1 | grep -v 'tag not supported' | grep . || \
+		echo "nothing found for '$(S)' in $(BIN): is the struct actually used in code linked into it?"
+
+########################################################
+# nanopb C code for every proto/*.proto (and its .options) into src/mctrl/proto/
+PROTO_DIR  := proto
+PROTO_OUT_C  := src/mctrl/proto
+PROTO_OUT_GO := go/mospb/
+NANOPB_GEN := third_party/nanopb/generator/nanopb_generator.py
+.PHONY: proto
+proto:
+	@command -v protoc >/dev/null || { echo "protoc not found: sudo apt install protobuf-compiler"; exit 1; }
+	@ls $(PROTO_DIR)/*.proto >/dev/null 2>&1 || { echo "no .proto files in $(PROTO_DIR)/"; exit 1; }
+	@mkdir -p $(PROTO_OUT_C)
+	uv run --quiet --no-project --with protobuf python3 $(NANOPB_GEN) -I $(PROTO_DIR) -D $(PROTO_OUT_C) $(PROTO_DIR)/*.proto
+	@mkdir -p $(PROTO_OUT_GO)
+	protoc -I $(PROTO_DIR) --go_out=$(PROTO_OUT_GO) --go_opt=paths=source_relative $(PROTO_DIR)/*.proto

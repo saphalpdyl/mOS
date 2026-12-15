@@ -51,3 +51,7 @@ unikraft/compile_commands.json
 
 # Datasheets
 *_datasheet.txt
+
+# Containerlab
+clab/build/**
+!clab/build/.gitkeep
