@@ -65,9 +65,17 @@ static __mos_always_inline void mnet_fib_lookup_xn(struct mnet_fib_lpm_hash_tabl
 	}
 
 	MLIB_PROBE_BEGIN(MLIB_PROBE_FIB_SEARCH);
-	for (int i = 0; i < route_table->active_prefix->n_active_prefixes; i++) {
+
+	/* Acquire the pointer once, so that RCU can safely replace the active_prefix ptr without
+	 * the loop re-accessing it everytime */
+	// struct mnet_fib_lpm_hash_table_active_prefix *active_prefix =
+	//	__atomic_load_n(&route_table->active_prefix, __ATOMIC_ACQUIRE);
+	struct mnet_fib_lpm_hash_table_active_prefix *active_prefix =
+		MOS_RCU_LOAD(route_table->active_prefix);
+
+	for (int i = 0; i < active_prefix->n_active_prefixes; i++) {
 		for (int j = 0; j < n; j++) {
-			const uint8_t prefix_len = route_table->active_prefix->active_prefixes[i];
+			const uint8_t prefix_len = active_prefix->active_prefixes[i];
 			meta[j] = mnet_fib_lpm_gen_meta(fib_idx[j], prefix_len);
 
 			const uint64_t hi_mask = route_table->hi_mask[prefix_len];

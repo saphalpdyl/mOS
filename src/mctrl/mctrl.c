@@ -40,16 +40,23 @@ int iface_by_name(void **modules, const char *name)
 	return -ENOENT;
 }
 
-/* 0 when the table is full */
+/* 0 when the table is full; retired slots are skipped like used ones */
 uint32_t free_slot(const uint8_t *used, uint32_t n_max)
 {
 	for (uint32_t slot = 1; slot < n_max; slot++) {
-		if (!used[slot])
+		if (used[slot] == MLIB_GLT_SLOT_FREE)
 			return slot;
 	}
 
 	return 0;
 }
+
+/* used[] is RCU-wrapped; mctrl is its only writer, so a plain read is safe */
+#define FREE_SLOT(table, n_max)                                             \
+	({                                                                  \
+		MOS_RCU_MARK_UNSAFE_OKAY();                                 \
+		free_slot(MOS_RCU_UNSAFE_LOAD_ARR((table)->used), (n_max)); \
+	})
 
 /* -1 for types that point at nothing */
 int lko_target_module(uint32_t lko_type)
@@ -83,7 +90,7 @@ int adj_set(struct mctrl_instance *mi, const mos_adj *a, uint32_t *out_slot)
 
 	uint32_t slot = mctrl_name_to_slot(mi, MNET_WM_ADJ_TABLE, a->name);
 	int is_new = slot == 0;
-	if (is_new && (slot = free_slot(table->used, MNET_FIB_ADJ_MAX_N)) == 0)
+	if (is_new && (slot = FREE_SLOT(table, MNET_FIB_ADJ_MAX_N)) == 0)
 		return -ENOSPC;
 
 	struct mnet_fib_adj_config_static c = {
@@ -125,7 +132,7 @@ int lko_set(struct mctrl_instance *mi, const mos_lko *l, uint32_t *out_slot)
 
 	uint32_t slot = mctrl_name_to_slot(mi, MNET_WM_LKO_TABLE, l->name);
 	int is_new = slot == 0;
-	if (is_new && (slot = free_slot(table->used, MNET_FIB_LKO_MAX_N)) == 0)
+	if (is_new && (slot = FREE_SLOT(table, MNET_FIB_LKO_MAX_N)) == 0)
 		return -ENOSPC;
 
 	struct mnet_fib_lko_config_static c = {
@@ -163,7 +170,7 @@ int seg6_local_set(struct mctrl_instance *mi, const mos_seg6_local *s, uint32_t 
 
 	uint32_t slot = mctrl_name_to_slot(mi, MNET_WM_SEG6_LOCAL_TABLE, s->name);
 	int is_new = slot == 0;
-	if (is_new && (slot = free_slot(table->used, MNET_FIB_SEG6_MAX_N)) == 0)
+	if (is_new && (slot = FREE_SLOT(table, MNET_FIB_SEG6_MAX_N)) == 0)
 		return -ENOSPC;
 
 	struct mnet_fib_seg6_config_static c = {
@@ -195,7 +202,7 @@ int seg6_encap_set(struct mctrl_instance *mi, const mos_seg6_encap *e, uint32_t 
 
 	uint32_t slot = mctrl_name_to_slot(mi, MNET_WM_SEG6_ENCAP_TABLE, e->name);
 	int is_new = slot == 0;
-	if (is_new && (slot = free_slot(table->used, MNET_FIB_SEG6_MAX_N)) == 0)
+	if (is_new && (slot = FREE_SLOT(table, MNET_FIB_SEG6_MAX_N)) == 0)
 		return -ENOSPC;
 
 	mnet_ip6_t sids[8];
@@ -370,6 +377,9 @@ void list_lkos(struct mctrl_instance *mi, uint32_t cursor, mos_reply *rep)
 
 void list_routes(struct mctrl_instance *mi, uint32_t cursor, mos_reply *rep)
 {
+	/* mctrl is the route table's only writer: its own reads need no ordering */
+	MOS_RCU_MARK_UNSAFE_OKAY();
+
 	struct mnet_fib_lpm_hash_table *table = mi->glts_store.modules[MNET_WM_ROUTE_TABLE];
 
 	uint32_t b = cursor;
@@ -378,14 +388,14 @@ void list_routes(struct mctrl_instance *mi, uint32_t cursor, mos_reply *rep)
 
 		uint32_t n = 0;
 		for (int i = 0; i < MNET_LPM_HASH_BUCKET_SIZE; i++)
-			n += bucket->tags[i] != 0;
+			n += MOS_RCU_UNSAFE_LOAD(bucket->tags[i]) != 0;
 
 		/* Whole buckets only, so the cursor never points into one */
 		if (rep->routes_count + n > LIST_PAGE)
 			break;
 
 		for (int i = 0; i < MNET_LPM_HASH_BUCKET_SIZE; i++) {
-			if (bucket->tags[i] == 0)
+			if (MOS_RCU_UNSAFE_LOAD(bucket->tags[i]) == 0)
 				continue;
 
 			struct mnet_fib_lpm_hash_value *e = &bucket->entries[i];
@@ -395,9 +405,9 @@ void list_routes(struct mctrl_instance *mi, uint32_t cursor, mos_reply *rep)
 			memcpy(o->prefix.addr, &e->addr_hi, 8);
 			memcpy(o->prefix.addr + 8, &e->addr_lo, 8);
 			o->prefix.len = (uint8_t)e->meta;
-			o->lko_index = e->lko_idx;
+			o->lko_index = MOS_RCU_UNSAFE_LOAD(e->lko_idx);
 			snprintf(o->lko_name, sizeof(o->lko_name), "%s",
-				 mctrl_slot_to_name(mi, MNET_WM_LKO_TABLE, e->lko_idx));
+				 mctrl_slot_to_name(mi, MNET_WM_LKO_TABLE, o->lko_index));
 		}
 	}
 
@@ -508,15 +518,16 @@ int route_add_batch(struct mctrl_instance *mi, const mos_route_batch *r, uint32_
 /* Field by field without locks: each value is clean, they may be nanoseconds apart */
 int dcores_get_runtime(struct mctrl_instance *mi, mos_reply *rep)
 {
-	for (uint32_t cpu = 0; cpu < MCTRL_DCORE_MAX && rep->dcores_count < MCTRL_DCORE_MAX; cpu++) {
+	for (uint32_t cpu = 0; cpu < MCTRL_DCORE_MAX && rep->dcores_count < MCTRL_DCORE_MAX;
+	     cpu++) {
 		struct mlib_worker_counters *c = &mi->dcore_counters[cpu];
-		if (!__atomic_load_n(&c->in_use, __ATOMIC_ACQUIRE))
+		if (!MOS_RCU_LOAD(c->in_use))
 			continue;
 
 		mos_dcore_runtime *o = &rep->dcores[rep->dcores_count++];
 		o->cpu = cpu;
-		o->loop_counter = __atomic_load_n(&c->worker_loop_counter, __ATOMIC_RELAXED);
-		o->offline = __atomic_load_n(&c->offline, __ATOMIC_RELAXED);
+		o->loop_counter = MOS_RCU_LOAD(c->worker_loop_counter);
+		o->offline = MOS_RCU_LOAD(c->offline);
 	}
 
 	return 0;

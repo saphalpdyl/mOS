@@ -4,6 +4,7 @@
 #include <stdint.h>
 
 #include "mos/mlib/core/table.h"
+#include "mos/mnet/fib/adj.h"
 #include "mos/mnet/fib/lko.h"
 #include "mos/mnet/ip6/ip6_hdr.h"
 
@@ -19,11 +20,17 @@
 #define MNET_SEG6_ENCAPS_H_L2	  0x3
 #define MNET_SEG6_ENCAPS_H_L2_RED 0x4
 
-struct __attribute__((aligned(16))) mnet_fib_seg6_local_entry {
+struct __attribute__((aligned(8))) mnet_fib_seg6_local_entry {
 	uint8_t behavior;
-	uint32_t adj_idx; // Only for EndX
+	uint16_t adj_idx; // Only for EndX
 	uint32_t vrf_idx; // Only for Decap behaviors
 };
+
+_Static_assert(MNET_FIB_ADJ_MAX_N <= 65536,
+	       "adj_idx in seg6_local_entry depends on the fact that adj_idx is uint16_t");
+_Static_assert(
+	sizeof(struct mnet_fib_seg6_local_entry) <= 8,
+	"seg6_local_entry has to be less than 8 bytes because its replace depends on atomic store");
 
 /*
  * precomputed_header is basically this

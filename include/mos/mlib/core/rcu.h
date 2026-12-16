@@ -1,0 +1,34 @@
+/* SPDX-License-Identifier: BSD-3-Clause */
+/*
+ * Copyright (c) 2026 saphalpdyl.
+ */
+
+#ifndef MOS_RCU_H
+#define MOS_RCU_H
+
+/*
+ * Guardrails to find basic RCU-related bugs (like forgetting to atomic load) because
+ * we are all humans
+ */
+#define MOS_RCU(T)       \
+	struct {         \
+		T rcu_v; \
+	}
+#define MOS_RCU_AS_VAL(v) {.rcu_v = (v)}
+
+#define MOS_RCU_LOAD(f)		    __atomic_load_n(&(f).rcu_v, __ATOMIC_ACQUIRE)
+#define MOS_RCU_STORE(f, v)	    __atomic_store_n(&(f).rcu_v, (v), __ATOMIC_RELEASE)
+#define MOS_RCU_STORE_RELAXED(f, v) __atomic_store_n(&(f).rcu_v, (v), __ATOMIC_RELAXED)
+#define MOS_RCU_STORE_SEQ_CST(f, v) __atomic_store_n(&(f).rcu_v, (v), __ATOMIC_SEQ_CST)
+
+/*
+ * Only use when you are absolutely sure that direct access is safe i.e You know what you're doing
+ */
+#define MOS_RCU_UNSAFE_LOAD(f)	   ((void)__mos_rcu_mark_unsafe_okay, ((f).rcu_v))
+#define MOS_RCU_UNSAFE_LOAD_ARR(f) ((void)__mos_rcu_mark_unsafe_okay, &(f)[0].rcu_v)
+#define MOS_RCU_UNSAFE_STORE(f, v) ((f).rcu_v) = ((void)__mos_rcu_mark_unsafe_okay, (v))
+
+/* This marker is required at the top of the function/scope the unsafe macros are used in */
+#define MOS_RCU_MARK_UNSAFE_OKAY() enum { __mos_rcu_mark_unsafe_okay = 1 }
+
+#endif // MOS_RCU_H

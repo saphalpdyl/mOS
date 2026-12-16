@@ -8,6 +8,7 @@
 
 #include "mos/common.h"
 #include "mos/mlib/core/fifo.h"
+#include "mos/mlib/core/rcu.h"
 #include "mos/mlib/graph/frame.h"
 #include "mos/mlib/graph/node.h"
 
@@ -42,9 +43,11 @@ struct mlib_worker {
 };
 
 struct __attribute__((aligned(MLIB_CACHE_LINE_SIZE))) mlib_worker_counters {
-	uint64_t worker_loop_counter; /* Used for synchronization; increment at every loop start */
-	uint8_t offline; /* 1 when the core is halted; only applicable for LOW_RES_IRQ_MODE */
-	uint8_t in_use;	 /* Used to differentiate offline cores and not-in-use cores */
+	MOS_RCU(uint64_t)
+	worker_loop_counter; /* Used for synchronization; increment at every loop start */
+	MOS_RCU(uint8_t)
+	offline; /* 1 when the core is halted; only applicable for LOW_RES_IRQ_MODE */
+	MOS_RCU(uint8_t) in_use; /* Used to differentiate offline cores and not-in-use cores */
 };
 
 _Static_assert(sizeof(struct mlib_worker_counters) == MLIB_CACHE_LINE_SIZE,

@@ -35,6 +35,7 @@ add_library(mlib OBJECT
         src/mlib/graph/worker.c
         src/mlib/graph/graph_dot.c
         src/mlib/graph/drop.c
+        include/mos/mlib/core/rcu.h
 )
 target_include_directories(mlib PUBLIC include)
 # -g stays on in Release so perf can resolve symbols

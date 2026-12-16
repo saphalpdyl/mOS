@@ -144,9 +144,11 @@ static void create_hmap_and_assign_module(struct mctrl_instance *instance, uint3
 
 void mctrl_dcore_counters_init(struct mlib_worker_counters *counters)
 {
+	MOS_RCU_MARK_UNSAFE_OKAY();
+
 	for (int i = 0; i < MCTRL_DCORE_MAX; i++) {
 		/* Set all dcore counters to offline */
-		counters[i].offline = 1;
+		MOS_RCU_UNSAFE_STORE(counters[i].offline, 1);
 	}
 }
 

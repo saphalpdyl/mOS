@@ -21,6 +21,8 @@ static struct mnet_fib_lpm_hash_table_active_prefix *alloc_active_prefix(void)
 
 int mnet_fib_lpm_hash_table_init(struct mnet_fib_lpm_hash_table *table)
 {
+	MOS_RCU_MARK_UNSAFE_OKAY();
+
 	memset(table, 0, sizeof(struct mnet_fib_lpm_hash_table));
 
 	/* Precompute the hi and low mask*/
@@ -33,9 +35,9 @@ int mnet_fib_lpm_hash_table_init(struct mnet_fib_lpm_hash_table *table)
 		table->lo_mask[prefix_len] = mos_ntohll(mnet_ip6_mask64(lo_bits));
 	}
 
-	table->active_prefix = alloc_active_prefix();
+	MOS_RCU_UNSAFE_STORE(table->active_prefix, alloc_active_prefix());
 
-	if (!table->active_prefix)
+	if (!MOS_RCU_UNSAFE_LOAD(table->active_prefix))
 		return -ENOMEM;
 
 	return 0;
@@ -43,13 +45,17 @@ int mnet_fib_lpm_hash_table_init(struct mnet_fib_lpm_hash_table *table)
 
 void mnet_fib_lpm_hash_table_free(struct mnet_fib_lpm_hash_table *table)
 {
-	free(table->active_prefix);
+	MOS_RCU_MARK_UNSAFE_OKAY();
+
+	free(MOS_RCU_UNSAFE_LOAD(table->active_prefix));
 	memset(table, 0, sizeof(struct mnet_fib_lpm_hash_table));
 }
 
 /* On failure the old list stays in place */
 static int recalculate_active_prefixes_arr(struct mnet_fib_lpm_hash_table *table)
 {
+	MOS_RCU_MARK_UNSAFE_OKAY();
+
 	struct mnet_fib_lpm_hash_table_active_prefix *new_prefix = alloc_active_prefix();
 	if (!new_prefix)
 		return -ENOMEM;
@@ -62,18 +68,24 @@ static int recalculate_active_prefixes_arr(struct mnet_fib_lpm_hash_table *table
 		}
 	}
 
-	struct mnet_fib_lpm_hash_table_active_prefix *old_prefix = table->active_prefix;
-	table->active_prefix = new_prefix;
+	/* Save for retiring */
+	struct mnet_fib_lpm_hash_table_active_prefix *old_prefix =
+		MOS_RCU_LOAD(table->active_prefix);
 
-	/* TODO: defer the free once workers read this concurrently */
-	free(old_prefix);
+	/* Retires the old prefix and assigns the new one */
+	MOS_RCU_STORE(table->active_prefix, new_prefix);
+
+	old_prefix->retired_next = table->retired_nexts;
+	table->retired_nexts = old_prefix;
 
 	return 0;
 }
 
+/* C-core only */
 int mnet_fib_lpm_insert_into_bucket(struct mnet_fib_lpm_hash_table *table, uint32_t key,
 				    uint64_t meta, uint64_t hi, uint64_t lo, uint32_t lko_idx)
 {
+
 	/* Only fetching the tags */
 	mnet_fib_lpm_hash_bucket_t *bucket = &table->buckets[key & (MNET_LPM_HASH_BUCKET_N - 1)];
 	int empty = -1;
@@ -81,17 +93,21 @@ int mnet_fib_lpm_insert_into_bucket(struct mnet_fib_lpm_hash_table *table, uint3
 	/* Scan the whole bucket: an existing copy can sit after a hole left by a remove */
 	uint32_t want = create_tag_from_key(key);
 	for (int i = 0; i < MNET_LPM_HASH_BUCKET_SIZE; i++) {
-		uint32_t *tag = &bucket->tags[i];
 
-		if (empty < 0 && bucket->tags[i] == 0) {
+		MOS_RCU_MARK_UNSAFE_OKAY();
+
+		uint32_t tag = MOS_RCU_UNSAFE_LOAD(bucket->tags[i]);
+
+		if (empty < 0 && MOS_RCU_UNSAFE_LOAD(bucket->tags[i]) == 0) {
 			empty = i;
 		}
 
-		if (*tag == want) {
+		if (tag == want) {
 			struct mnet_fib_lpm_hash_value *e = &bucket->entries[i];
 			/* If found a match, return */
 			if (((e->addr_hi ^ hi) | (e->addr_lo ^ lo) | (e->meta ^ meta)) == 0) {
-				e->lko_idx = lko_idx;
+				MOS_RCU_STORE(e->lko_idx, lko_idx);
+				// e->lko_idx = lko_idx;
 				return 0;
 			}
 		}
@@ -100,32 +116,29 @@ int mnet_fib_lpm_insert_into_bucket(struct mnet_fib_lpm_hash_table *table, uint3
 	if (empty < 0)
 		return -ENOBUFS;
 
-	/* If not found a match, and a slot is empty, add*/
-	bucket->entries[empty] = (struct mnet_fib_lpm_hash_value){
-		.addr_hi = hi,
-		.addr_lo = lo,
-		.meta = meta,
-		.lko_idx = lko_idx,
-	};
-	bucket->tags[empty] = create_tag_from_key(key);
-
 	uint8_t prefix_len = mnet_fib_lpm_get_prefix_from_meta(&meta);
-
-	/* Update only on actual change i.e. when counter goes from 0(inactive) to 1(active) */
 	if (table->prefix_counters[prefix_len]++ == 0 &&
 	    /* TODO: Mark move to ccore */
 	    recalculate_active_prefixes_arr(table) != 0) {
 		/* Roll back: a route missing from the active list would never be found */
 		table->prefix_counters[prefix_len]--;
-		bucket->tags[empty] = 0x0;
-		memset(&bucket->entries[empty], 0, sizeof(struct mnet_fib_lpm_hash_value));
-
 		return -ENOMEM;
 	}
+
+	/* If not found a match, and a slot is empty, add*/
+	bucket->entries[empty] = (struct mnet_fib_lpm_hash_value){
+		.addr_hi = hi,
+		.addr_lo = lo,
+		.meta = meta,
+		.lko_idx = MOS_RCU_AS_VAL(lko_idx),
+	};
+
+	MOS_RCU_STORE(bucket->tags[empty], create_tag_from_key(key));
 
 	return 0;
 }
 
+/* C-core only */
 int mnet_fib_lpm_remove_from_bucket(struct mnet_fib_lpm_hash_table *table, uint32_t key,
 				    uint64_t meta, uint64_t hi, uint64_t lo)
 {
@@ -136,17 +149,30 @@ int mnet_fib_lpm_remove_from_bucket(struct mnet_fib_lpm_hash_table *table, uint3
 		return -1;
 
 	mnet_fib_lpm_hash_bucket_t *bucket = &table->buckets[key & (MNET_LPM_HASH_BUCKET_N - 1)];
-	void *ele = &bucket->entries[found_idx];
-	memset(ele, 0, sizeof(struct mnet_fib_lpm_hash_value));
 
-	bucket->tags[found_idx] = 0x0;
-
+	/* TODO: Create a RETIRED bit inside tag that blocks insert */
 	/* If the rebuild fails the stale length only costs an extra probe */
 	uint8_t prefix_len = mnet_fib_lpm_get_prefix_from_meta(&meta);
 
-	/* TODO: Mark move to ccore */
-	if (--table->prefix_counters[prefix_len] == 0)
-		recalculate_active_prefixes_arr(table);
+	/* The route is gone for new lookups */
+	MOS_RCU_STORE(bucket->tags[found_idx], 0x0);
+
+	if (--table->prefix_counters[prefix_len] == 0 &&
+	    recalculate_active_prefixes_arr(table) != 0) {
+		return -ENOMEM;
+	}
 
 	return 0;
+}
+
+void mnet_fib_lpm_hash_table_reclaim(struct mnet_fib_lpm_hash_table *table)
+{
+	struct mnet_fib_lpm_hash_table_active_prefix *p = table->retired_nexts;
+	while (p) {
+		struct mnet_fib_lpm_hash_table_active_prefix *next_p = p->retired_next;
+		free(p);
+		p = next_p;
+	}
+
+	table->retired_nexts = NULL;
 }

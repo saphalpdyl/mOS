@@ -431,6 +431,9 @@ int mlib_worker_run_once(struct mlib_worker *worker)
 __attribute__((__noreturn__)) void mlib_worker_run_loop(struct mlib_worker *worker,
 							struct mlib_worker_counters *counters)
 {
+	MOS_RCU_STORE_RELAXED(counters->offline, 0);
+	MOS_RCU_STORE_RELAXED(counters->in_use, 1);
+	__atomic_thread_fence(__ATOMIC_SEQ_CST);
 
 	// Get an array of rx nodes
 	struct mlib_rte *rx_rtes[MLIB_WORKER_MAX_RTES];
@@ -451,9 +454,11 @@ __attribute__((__noreturn__)) void mlib_worker_run_loop(struct mlib_worker *work
 
 	for (;;) {
 		/* Update counters */
-		counters->worker_loop_counter++;
-		__atomic_store_n(&counters->offline, 0, __ATOMIC_RELEASE);
-		__atomic_store_n(&counters->in_use, 1, __ATOMIC_RELEASE);
+		{
+			MOS_RCU_MARK_UNSAFE_OKAY();
+			MOS_RCU_STORE(counters->worker_loop_counter,
+				      MOS_RCU_UNSAFE_LOAD(counters->worker_loop_counter) + 1);
+		}
 
 		/* RX loop */
 		for (uint32_t i = 0; i < n_rte; i++) {

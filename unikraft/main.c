@@ -19,6 +19,7 @@
 #include "mos/mlib/core/log.h"
 #include "mos/mlib/core/probe.h"
 #include "mos/mnet/fib/adj.h"
+#include "mos/mnet/fib/lpm.h"
 #include "mos/mnet/mnet.h"
 #include "mos/mnet/srv6/seg6.h"
 
@@ -70,15 +71,23 @@ __noreturn void mctrl_dcore_worker_loop(void)
 	for (;;) {
 		if (idle_count >= HLT_AFTER_IDLE_COUNT) {
 			idle_count = 0;
-			__atomic_store_n(&instance.dcore_counters[cpu_idx].offline, 1,
-					 __ATOMIC_RELEASE);
+
+			MOS_RCU_STORE(instance.dcore_counters[cpu_idx].offline, 1);
 			mos_idle_halt();
-			__atomic_store_n(&instance.dcore_counters[cpu_idx].offline, 0,
-					 __ATOMIC_RELEASE);
+			MOS_RCU_STORE_SEQ_CST(instance.dcore_counters[cpu_idx].offline, 0);
 		}
 
-		instance.dcore_counters[cpu_idx].worker_loop_counter++;
-		instance.dcore_counters[cpu_idx].in_use = 1;
+		{
+			MOS_RCU_MARK_UNSAFE_OKAY();
+			MOS_RCU_STORE(
+				instance.dcore_counters[cpu_idx].worker_loop_counter,
+				MOS_RCU_UNSAFE_LOAD(
+					instance.dcore_counters[cpu_idx].worker_loop_counter) +
+					1);
+		}
+
+		MOS_RCU_STORE(instance.dcore_counters[cpu_idx].offline, 0);
+		MOS_RCU_STORE(instance.dcore_counters[cpu_idx].in_use, 1);
 
 		if (mlib_worker_run_once(instance.workers[cpu_idx]) == -ENOBUFS) {
 			idle_count++;
@@ -103,15 +112,16 @@ void mctrl_synchronize(struct mctrl_instance *instance)
 {
 	uint64_t snapshots[MCTRL_DCORE_MAX];
 	for (int i = 0; i < instance->n_workers; i++) {
-		snapshots[i] = __atomic_load_n(&instance->dcore_counters[i].worker_loop_counter,
-					       __ATOMIC_ACQUIRE);
+		snapshots[i] = MOS_RCU_LOAD(
+			instance->dcore_counters[mctrl_dcore_ids[i]].worker_loop_counter);
 	}
 
 	for (int i = 0; i < instance->n_workers; i++) {
 		/* Spin while the dcore is online and the counter hasn't changed */
-		while ((!__atomic_load_n(&instance->dcore_counters[i].offline, __ATOMIC_ACQUIRE)) &&
-		       (__atomic_load_n(&instance->dcore_counters[i].worker_loop_counter,
-					__ATOMIC_ACQUIRE) == snapshots[i])) {
+		while (!MOS_RCU_LOAD(instance->dcore_counters[mctrl_dcore_ids[i]].offline) &&
+		       (MOS_RCU_LOAD(
+				instance->dcore_counters[mctrl_dcore_ids[i]].worker_loop_counter) ==
+			snapshots[i])) {
 			__builtin_ia32_pause();
 		}
 	}
@@ -130,6 +140,10 @@ void mctrl_synchronize(struct mctrl_instance *instance)
 	struct mnet_fib_seg6_local_table *local_table =
 		instance->glts_store.modules[MNET_WM_SEG6_LOCAL_TABLE];
 	mnet_fib_seg6_local_table_reclaim(local_table);
+
+	struct mnet_fib_lpm_hash_table *route_table =
+		instance->glts_store.modules[MNET_WM_ROUTE_TABLE];
+	mnet_fib_lpm_hash_table_reclaim(route_table);
 }
 
 int main(void)

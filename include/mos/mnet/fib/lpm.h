@@ -7,6 +7,7 @@
 #define MOS_LPM_H
 
 #include "mos/mlib/core/log.h"
+#include "mos/mlib/core/rcu.h"
 #include "mos/mlib/core/simd.h"
 #include "mos/mnet/fib/hash.h"
 #include "mos/mnet/fib/lko.h"
@@ -37,7 +38,7 @@ struct mnet_fib_lpm_hash_value {
 	// uint8_t prefix_len;
 	uint64_t meta;
 
-	uint32_t lko_idx;
+	MOS_RCU(uint32_t) lko_idx;
 };
 
 _Static_assert(__alignof(struct mnet_fib_lpm_hash_value) == 8, "");
@@ -51,7 +52,7 @@ static __mos_always_inline uint64_t mnet_fib_lpm_hash_value_is_occupied(uint64_t
 // Fixed size (the loop always runs 8 times; easy to unroll and do SIMD on)
 typedef struct __attribute__((aligned(MLIB_CACHE_LINE_SIZE))) {
 	/* tags have to fit inside cache line*/
-	uint32_t tags[MNET_LPM_HASH_BUCKET_SIZE];
+	MOS_RCU(uint32_t) tags[MNET_LPM_HASH_BUCKET_SIZE];
 
 	struct mnet_fib_lpm_hash_value entries[MNET_LPM_HASH_BUCKET_SIZE];
 } mnet_fib_lpm_hash_bucket_t;
@@ -59,6 +60,8 @@ typedef struct __attribute__((aligned(MLIB_CACHE_LINE_SIZE))) {
 struct __attribute__((aligned(MLIB_CACHE_LINE_SIZE))) mnet_fib_lpm_hash_table_active_prefix {
 	uint8_t active_prefixes[MNET_LPM_N_PREFIX_LENS]; /* longest first */
 	uint8_t n_active_prefixes;
+
+	struct mnet_fib_lpm_hash_table_active_prefix *retired_next;
 };
 
 struct __attribute__((aligned(MLIB_CACHE_LINE_SIZE))) mnet_fib_lpm_hash_table {
@@ -69,7 +72,10 @@ struct __attribute__((aligned(MLIB_CACHE_LINE_SIZE))) mnet_fib_lpm_hash_table {
 	mnet_fib_lpm_hash_bucket_t buckets[MNET_LPM_HASH_BUCKET_N];
 	/* indexes the prefixes; prefixes with non-zero */
 	uint32_t prefix_counters[MNET_LPM_N_PREFIX_LENS];
-	struct mnet_fib_lpm_hash_table_active_prefix *active_prefix;
+	MOS_RCU(struct mnet_fib_lpm_hash_table_active_prefix *) active_prefix;
+
+	/* No-RCU because only ccore writes/reads to/from it */
+	struct mnet_fib_lpm_hash_table_active_prefix *retired_nexts;
 };
 
 _Static_assert(__alignof(struct mnet_fib_lpm_hash_table) == MLIB_CACHE_LINE_SIZE, "");
@@ -102,16 +108,30 @@ static __mos_always_inline uint32_t create_tag_from_key(uint32_t key)
 	return key | 0x80000000;
 }
 
+/* Requires synchronization: called by both d-core and c-core */
 static __mos_always_inline int mnet_fib_lpm_search_in_bucket(struct mnet_fib_lpm_hash_table *table,
-							     uint32_t *lko_idx, uint32_t key,
-							     uint64_t meta, uint64_t hi,
-							     uint64_t lo)
+							     uint32_t *lko_idx, const uint32_t key,
+							     const uint64_t meta, const uint64_t hi,
+							     const uint64_t lo)
 {
 	mnet_fib_lpm_hash_bucket_t *bucket = &table->buckets[(key & (MNET_LPM_HASH_BUCKET_N - 1))];
 	uint32_t want = create_tag_from_key(key);
 
 	// AVX/SSE2
-	uint32_t mask = mlib_u32x16_eq_mask(bucket->tags, want);
+	uint32_t mask;
+	{
+		MOS_RCU_MARK_UNSAFE_OKAY();
+
+		/*
+		 * x86 reads each aligned 4-byte tag whole and never reorders load. Any mix of old
+		 * and new tags are safe. An old tag's entry stays intact until the quiescent state
+		 * anyway. It's unsafe because its not expressible in C's memory model.
+		 *
+		 * The fence stops the compiler from reordering.
+		 */
+		mask = mlib_u32x16_eq_mask(MOS_RCU_UNSAFE_LOAD_ARR(bucket->tags), want);
+		__atomic_thread_fence(__ATOMIC_ACQUIRE);
+	}
 	while (mask) {
 		int i = __builtin_ctz(mask);
 
@@ -125,7 +145,7 @@ static __mos_always_inline int mnet_fib_lpm_search_in_bucket(struct mnet_fib_lpm
 				return -1;
 			}
 #endif
-			*lko_idx = e->lko_idx;
+			*lko_idx = MOS_RCU_LOAD(e->lko_idx);
 			return i;
 		}
 
@@ -142,5 +162,6 @@ int mnet_fib_lpm_remove_from_bucket(struct mnet_fib_lpm_hash_table *table, uint3
 /* Returns 0 or -ENOMEM */
 int mnet_fib_lpm_hash_table_init(struct mnet_fib_lpm_hash_table *table);
 void mnet_fib_lpm_hash_table_free(struct mnet_fib_lpm_hash_table *table);
+void mnet_fib_lpm_hash_table_reclaim(struct mnet_fib_lpm_hash_table *table);
 
 #endif // MOS_LPM_H

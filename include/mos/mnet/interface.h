@@ -13,7 +13,8 @@
 #define MNET_INTERFACE_TYPE_TUN	 0x3
 #define MNET_INTERFACE_TYPE_LO	 0x4
 
-#define MNET_INTERFACE_FLAG_USED 0x1
+#define MNET_INTERFACE_FLAG_USED    0x1
+#define MNET_INTERFACE_FLAG_RETIRED 0x2
 
 /* Port capabilties for. eg. null driver is purely tx*/
 #define MNET_IF_CAP_RX	  (1u << 0)
@@ -24,6 +25,7 @@
 #include "mos/common.h"
 #include "mos/mlib/core/buffer.h"
 #include "mos/mlib/core/buffer_pool.h"
+#include "mos/mlib/core/rcu.h"
 #include "mos/mnet/ethernet/mac.h"
 
 #include "ip6/ip6.h"
@@ -46,7 +48,7 @@ struct __attribute__((aligned(64))) mnet_interface_backend {
 };
 
 struct __attribute__((aligned(MLIB_CACHE_LINE_SIZE))) mnet_interface {
-	uint8_t flags;
+	MOS_RCU(uint8_t) flags;
 	char name[16];
 	uint32_t ifindex;
 	uint32_t mtu;
@@ -75,6 +77,9 @@ struct mnet_interface_table {
 
 	/* The array is expected to have gaps; n_interfaces should not be used to loop through */
 	uint16_t n_interfaces;
+
+	struct mnet_interface retired_ifaces[MNET_MAX_INTERFACES];
+	uint16_t n_retired_ifaces;
 };
 
 /* NULL if ifindex is out of range or the slot is free */
@@ -85,7 +90,10 @@ mnet_interface_table_get(struct mnet_interface_table *table, uint32_t ifindex)
 		return NULL;
 
 	struct mnet_interface *iface = &table->ifaces[ifindex];
-	if (!(iface->flags & MNET_INTERFACE_FLAG_USED))
+	uint8_t iface_flags = MOS_RCU_LOAD(iface->flags);
+
+	if ((!(iface_flags & MNET_INTERFACE_FLAG_USED)) ||
+	    (iface_flags & MNET_INTERFACE_FLAG_RETIRED))
 		return NULL;
 
 	return iface;
@@ -96,5 +104,7 @@ int mnet_interface_table_set(struct mnet_interface_table *table, uint32_t ifinde
 			     const struct mnet_interface *iface);
 /* Closes the port, if any, and frees the slot */
 int mnet_interface_table_clear(struct mnet_interface_table *table, uint32_t ifindex);
+
+void mnet_interface_table_reclaim(struct mnet_interface_table *table);
 
 #endif // MOS_INTERFACE_H

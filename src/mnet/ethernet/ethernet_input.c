@@ -46,7 +46,7 @@ uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this_node_r
 		struct mnet_interface_table *table = worker->modules[MNET_WM_IFACE_TABLE];
 
 #ifndef NDEBUG
-		if (__mos_unlikely(buf->rx_if >= table->n_interfaces)) {
+		if (__mos_unlikely(buf->rx_if >= MNET_MAX_INTERFACES)) {
 			MLIB_LOG_ERR("rx_if should not be more than n_interfaces; rx node "
 				     "is inserting the wrong if indexes");
 			nexts[i] = NODE_NEXT_DROP;
