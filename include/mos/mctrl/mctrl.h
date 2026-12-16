@@ -16,16 +16,20 @@
 int iface_by_name(void **modules, const char *name);
 uint32_t free_slot(const uint8_t *used, uint32_t n_max);
 int lko_target_module(uint32_t lko_type);
-int adj_set(struct mctrl_instance *mi, const mos_adj *a, uint32_t *out_slot);
-int lko_set(struct mctrl_instance *mi, const mos_lko *l, uint32_t *out_slot);
-int seg6_local_set(struct mctrl_instance *mi, const mos_seg6_local *s, uint32_t *out_slot);
-int seg6_encap_set(struct mctrl_instance *mi, const mos_seg6_encap *e, uint32_t *out_slot);
+/* replace 0: -EEXIST for an existing name; 1: replace it */
+int adj_set(struct mctrl_instance *mi, const mos_adj *a, int replace, uint32_t *out_slot);
+int lko_set(struct mctrl_instance *mi, const mos_lko *l, int replace, uint32_t *out_slot);
+int seg6_local_set(struct mctrl_instance *mi, const mos_seg6_local *s, int replace,
+		   uint32_t *out_slot);
+int seg6_encap_set(struct mctrl_instance *mi, const mos_seg6_encap *e, int replace,
+		   uint32_t *out_slot);
 int route_from_msg(struct mctrl_instance *mi, const mos_route *r, int with_lko,
 		   struct mnet_fib_route_config_static *c);
 int route_add(struct mctrl_instance *mi, const mos_route *r);
 int route_add_batch(struct mctrl_instance *mi, const mos_route_batch *r, uint32_t *count);
 int route_del(struct mctrl_instance *mi, const mos_route *r);
-int named_del(struct mctrl_instance *mi, uint8_t module, const char *name,
+int route_show(struct mctrl_instance *mi, const mos_route *r, mos_reply *rep);
+int named_del(struct mctrl_instance *mi, uint8_t module, const mos_key *key,
 	      int (*clear)(void **modules, uint32_t slot));
 void list_ifaces(struct mctrl_instance *mi, uint32_t cursor, mos_reply *rep);
 void list_adjs(struct mctrl_instance *mi, uint32_t cursor, mos_reply *rep);

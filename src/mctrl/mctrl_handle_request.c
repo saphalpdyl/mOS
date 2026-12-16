@@ -33,16 +33,22 @@ int mctrl_handle_request(struct mctrl_instance *instance, uint8_t *buf, uint32_t
 	int res;
 	switch (req.which_op) {
 	case mos_request_adj_set_tag:
-		res = adj_set(instance, &req.op.adj_set, &rep.index);
+		res = adj_set(instance, &req.op.adj_set, 0, &rep.index);
+		break;
+	case mos_request_adj_replace_tag:
+		res = adj_set(instance, &req.op.adj_replace, 1, &rep.index);
 		break;
 	case mos_request_adj_del_tag:
-		res = named_del(instance, MNET_WM_ADJ_TABLE, req.op.adj_del, mapi_adj_clear);
+		res = named_del(instance, MNET_WM_ADJ_TABLE, &req.op.adj_del, mapi_adj_clear);
 		break;
 	case mos_request_lko_set_tag:
-		res = lko_set(instance, &req.op.lko_set, &rep.index);
+		res = lko_set(instance, &req.op.lko_set, 0, &rep.index);
+		break;
+	case mos_request_lko_replace_tag:
+		res = lko_set(instance, &req.op.lko_replace, 1, &rep.index);
 		break;
 	case mos_request_lko_del_tag:
-		res = named_del(instance, MNET_WM_LKO_TABLE, req.op.lko_del, mapi_lko_clear);
+		res = named_del(instance, MNET_WM_LKO_TABLE, &req.op.lko_del, mapi_lko_clear);
 		break;
 	case mos_request_route_add_tag:
 		res = route_add(instance, &req.op.route_add);
@@ -53,18 +59,27 @@ int mctrl_handle_request(struct mctrl_instance *instance, uint8_t *buf, uint32_t
 	case mos_request_route_del_tag:
 		res = route_del(instance, &req.op.route_del);
 		break;
+	case mos_request_route_show_tag:
+		res = route_show(instance, &req.op.route_show, &rep);
+		break;
 	case mos_request_seg6_local_set_tag:
-		res = seg6_local_set(instance, &req.op.seg6_local_set, &rep.index);
+		res = seg6_local_set(instance, &req.op.seg6_local_set, 0, &rep.index);
+		break;
+	case mos_request_seg6_local_replace_tag:
+		res = seg6_local_set(instance, &req.op.seg6_local_replace, 1, &rep.index);
 		break;
 	case mos_request_seg6_local_del_tag:
-		res = named_del(instance, MNET_WM_SEG6_LOCAL_TABLE, req.op.seg6_local_del,
+		res = named_del(instance, MNET_WM_SEG6_LOCAL_TABLE, &req.op.seg6_local_del,
 				mapi_seg6_local_clear);
 		break;
 	case mos_request_seg6_encap_set_tag:
-		res = seg6_encap_set(instance, &req.op.seg6_encap_set, &rep.index);
+		res = seg6_encap_set(instance, &req.op.seg6_encap_set, 0, &rep.index);
+		break;
+	case mos_request_seg6_encap_replace_tag:
+		res = seg6_encap_set(instance, &req.op.seg6_encap_replace, 1, &rep.index);
 		break;
 	case mos_request_seg6_encap_del_tag:
-		res = named_del(instance, MNET_WM_SEG6_ENCAP_TABLE, req.op.seg6_encap_del,
+		res = named_del(instance, MNET_WM_SEG6_ENCAP_TABLE, &req.op.seg6_encap_del,
 				mapi_seg6_encap_clear);
 		break;
 	case mos_request_list_tag:

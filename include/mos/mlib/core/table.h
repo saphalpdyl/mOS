@@ -14,12 +14,43 @@
 #include "mos/common.h"
 #include "mos/mlib/core/rcu.h"
 
-#define MLIB_GLT_SLOT_STATE_MASK 0x1
+/*
+ * A whole lot of MACRO spaghetti here. So read carefully:
+ *
+ * This macro describes the structure of almost of the GLTs (Global Lookup Tables) in mOS with an
+ * exception to interface table and route lookup table.
+ *
+ * General rules to follow when making changes:
+ *	- It's SPMC. So, sometimes its okay to UNSAFE_LOAD/_STORE values (Don't spray atomic
+ * load/store everywhere).
+ *	- Ideally, try to keep everything atomic or double buffer type.
+ *
+ * TYPE OF TABLES BASED ON THEIR REPLACE PATTERNS:
+ *	- ATOMIC: If the struct can be fit inside an aligned 8-byte area,
+ * glt_type=MLIB_GLT_TYPE_ATOMIC makes sense here. The replace is performed as a single atomic
+ * load-store, which means reader never see a torn up value. Sure, there is a chance that the data
+ * may change for a small time for a packet in-flight, but on a bigger scale, it should not matter
+ * much (the pkt is just routed wrong and dropped).
+ *
+ *	- DOUBLE BUFFER: The idea dervies from how graphics rendering is done. Front buffer (elts)
+ * and back buffer(shadow_elts), are flipped back and forth with edits made to inactive element.
+ * These are for struct which are larger than what atomic can guarantee.
+ *
+ *	- BARRIER: This is the last option for very large structs for which double buffering would
+ * be too expensive (big size; shadow has to fight constantly with other data to fit in the cache)
+ * or too cumbersome to carry out as one single swap. An example is interfaces. Barrier derives from
+ * VPP's stop-the-world barrier where the workers are temporarily halted after they
+ * run-to-completion for the previous loop. The caller has to ensure that the operation does not
+ * take long than 50us (70us is what a 1024-slot ring buffer can absorb packets for).
+ *
+ */
+
+#define MLIB_GLT_SLOT_STATE_MASK 0x3
 #define MLIB_GLT_SLOT_FREE	 0 /* No read; yes write */
 #define MLIB_GLT_SLOT_USED	 1 /* Yes read; no write */
+#define MLIB_GLT_SLOT_RETIRED	 2 /* No read; no write (used for RCU)*/
 #define MLIB_GLT_GET_STATE(s)	 ((s) & MLIB_GLT_SLOT_STATE_MASK)
 
-#define MLIB_GLT_SLOT_RETIRED 2 /* No read; no write (used for RCU)*/
 #define MLIB_GLT_SLOT_FLIPPED 4 /* Yes read; no write */
 
 #define MLIB_GLT_TYPE_ATOMIC	 0
@@ -37,7 +68,7 @@
 #define _MLIB_GLT_STRUCT_FIELDS1(object, n_max) \
 	object elts[n_max];                     \
 	object shadow_elts[n_max];              \
-	uint8_t flipped_elts[n_max];            \
+	uint32_t flipped_elts[n_max];           \
 	uint32_t n_flipped_elts;
 
 // #########################################################################################
@@ -45,19 +76,17 @@
 #define MLIB_GLT_REPLACE_HANDLER(b)	MLIB_GLT_REPLACE_HANDLER_(_MLIB_GLT_REPLACE_HANDLER, b)
 
 #define _MLIB_GLT_REPLACE_HANDLER0(t_ptr, o_val, v_val, slot_val) \
-	do {                                                      \
-		MOS_RCU_STORE_ANY((o_val), &(v_val));             \
-	} while (0)
-#define _MLIB_GLT_REPLACE_HANDLER2(t_ptr, o_val, v_val, slot_val) \
-	do {                                                      \
-		(o_val) = (v_val);                                \
-	} while (0)
-#define _MLIB_GLT_REPLACE_HANDLER1(t_ptr, o_val, v_val, slot_val)          \
-	do { /* Write to shadow slot; No RCU */                            \
-		(t_ptr)->shadow_elts[(slot_val)] = (v_val);                \
-		MOS_RCU_STORE(((o_val).flipped), 1);                       \
-		(t_ptr)->flipped_elts[(t_ptr)->n_flipped_elts] = (slot_val); \
-		(t_ptr)->n_flipped_elts++;                                 \
+	MOS_RCU_STORE_ANY((o_val), &(v_val));
+
+#define _MLIB_GLT_REPLACE_HANDLER2(t_ptr, o_val, v_val, slot_val) (o_val) = (v_val);
+
+#define _MLIB_GLT_REPLACE_HANDLER1(t_ptr, o_val, v_val, slot_val)                                  \
+	do { /* Write to shadow slot; No RCU */                                                    \
+		(t_ptr)->shadow_elts[(slot_val)] = (v_val);                                        \
+		MOS_RCU_STORE((t_ptr)->used[(slot_val)],                                           \
+			      MOS_RCU_UNSAFE_LOAD(t_ptr->used[slot_val]) | MLIB_GLT_SLOT_FLIPPED); \
+		(t_ptr)->flipped_elts[(t_ptr)->n_flipped_elts] = (slot_val);                       \
+		(t_ptr)->n_flipped_elts++;                                                         \
 	} while (0)
 
 // #########################################################################################
@@ -73,58 +102,85 @@
 #define _MLIB_GLT_GET_SIGNATURE_(a, b) a##b
 #define MLIB_GLT_GET_SIGNATURE(b)      _MLIB_GLT_GET_SIGNATURE_(_MLIB_GLT_GET_SIGNATURE, b)
 
-#define _MLIB_GLT_GET_SIGNATURE_DEFAULT(object, table_name, n_max)                          \
-	static __mos_always_inline __attribute__((unused)) struct object *table_name##_get( \
-		struct table_name *t, uint32_t slot)                                        \
-	{                                                                                   \
-		if (slot == table_name##_IDX_INVALID || slot >= n_max)                      \
-			return NULL;                                                        \
-                                                                                            \
-		if (MOS_RCU_LOAD(t->used[slot]) != MLIB_GLT_SLOT_USED) {                    \
-			/* Free or retired */                                               \
-			return NULL;                                                        \
-		}                                                                           \
-                                                                                            \
-		return &t->elts[slot];                                                      \
+#define _MLIB_GLT_GET_SIGNATURE_DEFAULT(object, table_name, n_max)                           \
+	static __mos_always_inline __attribute__((unused)) struct object *table_name##_get(  \
+		struct table_name *t, uint32_t slot)                                         \
+	{                                                                                    \
+		if (slot == table_name##_IDX_INVALID || slot >= n_max)                       \
+			return NULL;                                                         \
+                                                                                             \
+		if (MLIB_GLT_GET_STATE(MOS_RCU_LOAD(t->used[slot])) != MLIB_GLT_SLOT_USED) { \
+			/* Free or retired */                                                \
+			return NULL;                                                         \
+		}                                                                            \
+                                                                                             \
+		return &t->elts[slot];                                                       \
 	}
 #define _MLIB_GLT_GET_SIGNATURE2(table_name, object, n_max) \
 	_MLIB_GLT_GET_SIGNATURE_DEFAULT(object, table_name, n_max)
 
 /* Get for double buffer type requires checking the flag and switching to the shadow*/
-#define _MLIB_GLT_GET_SIGNATURE1(table_name, object, n_max)                                 \
-	static __mos_always_inline __attribute__((unused)) struct object *table_name##_get( \
-		struct table_name *t, uint32_t slot)                                        \
-	{                                                                                   \
-		if (slot == table_name##_IDX_INVALID || slot >= n_max)                      \
-			return NULL;                                                        \
-                                                                                            \
-		if (MOS_RCU_LOAD(t->used[slot]) != MLIB_GLT_SLOT_USED) {                    \
-			/* Free or retired */                                               \
-			return NULL;                                                        \
-		}                                                                           \
-                                                                                            \
-		struct object *o = &t->elts[slot];                                          \
-		o = MOS_RCU_LOAD(o->flipped) == 1 ? &t->shadow_elts[slot] : o;              \
-		return o;                                                                   \
+#define _MLIB_GLT_GET_SIGNATURE1(table_name, object, n_max)                                   \
+	static __mos_always_inline __attribute__((unused)) struct object *table_name##_get(   \
+		struct table_name *t, uint32_t slot)                                          \
+	{                                                                                     \
+		if (slot == table_name##_IDX_INVALID || slot >= n_max)                        \
+			return NULL;                                                          \
+                                                                                              \
+		uint8_t used = MOS_RCU_LOAD((t)->used[slot]);                                 \
+		if (MLIB_GLT_GET_STATE(used) != MLIB_GLT_SLOT_USED) {                         \
+			/* Free or retired */                                                 \
+			return NULL;                                                          \
+		}                                                                             \
+                                                                                              \
+		return used & MLIB_GLT_SLOT_FLIPPED ? &t->shadow_elts[slot] : &t->elts[slot]; \
 	}
 
 /* Get for ATOMIC requires returning a value through the out pointer because __atomic_load returns
  * values */
-#define _MLIB_GLT_GET_SIGNATURE0(table_name, object, n_max)                      \
-	static __mos_always_inline __attribute__((unused)) int table_name##_get( \
-		struct table_name *t, uint32_t slot, struct object *out)         \
-	{                                                                        \
-		if (slot == table_name##_IDX_INVALID || slot >= n_max)           \
-			return -ENONET;                                          \
-                                                                                 \
-		if (MOS_RCU_LOAD(t->used[slot]) != MLIB_GLT_SLOT_USED) {         \
-			/* Free or retired */                                    \
-			return -ENONET;                                          \
-		}                                                                \
-                                                                                 \
-		MOS_RCU_LOAD_ANY(t->elts[slot], out);                            \
-		return 0;                                                        \
+#define _MLIB_GLT_GET_SIGNATURE0(table_name, object, n_max)                                  \
+	static __mos_always_inline __attribute__((unused)) int table_name##_get(             \
+		struct table_name *t, uint32_t slot, struct object *out)                     \
+	{                                                                                    \
+		if (slot == table_name##_IDX_INVALID || slot >= n_max)                       \
+			return -EINVAL;                                                      \
+                                                                                             \
+		if (MLIB_GLT_GET_STATE(MOS_RCU_LOAD(t->used[slot])) != MLIB_GLT_SLOT_USED) { \
+			/* Free or retired */                                                \
+			return -ENOENT;                                                      \
+		}                                                                            \
+                                                                                             \
+		MOS_RCU_LOAD_ANY(t->elts[slot], out);                                        \
+		return 0;                                                                    \
 	}
+
+// #########################################################################################
+#define _MLIB_GLT_REPLACE_RECLAIM_HANDLER_(a, b) a##b
+#define MLIB_GLT_REPLACE_RECLAIM_HANDLER(b) \
+	_MLIB_GLT_REPLACE_RECLAIM_HANDLER_(_MLIB_GLT_REPLACE_RECLAIM_HANDLER, b)
+
+#define _MLIB_GLT_REPLACE_RECLAIM_HANDLER0(t_ptr, \
+					   n_max) /* Atomic has no replace-reclaim mechanism */
+#define _MLIB_GLT_REPLACE_RECLAIM_HANDLER2( \
+	t_ptr, n_max) /* Barrier has nothing to replace-reclaim either */
+
+#define _MLIB_GLT_REPLACE_RECLAIM_HANDLER1(t_ptr, n_max)                                 \
+	do {                                                                             \
+		for (uint32_t i = 0; i < (t_ptr)->n_flipped_elts; i++) {                 \
+			MOS_RCU_MARK_UNSAFE_OKAY();                                      \
+                                                                                         \
+			int flipped_slot = (t_ptr)->flipped_elts[i];                     \
+			__builtin_memcpy(&((t_ptr)->elts[flipped_slot]),                 \
+					 &((t_ptr)->shadow_elts[flipped_slot]),          \
+					 sizeof(t->elts[0]));                            \
+			MOS_RCU_STORE((t_ptr)->used[flipped_slot],                       \
+				      MOS_RCU_UNSAFE_LOAD((t_ptr)->used[flipped_slot]) & \
+					      ~MLIB_GLT_SLOT_FLIPPED);                   \
+		}                                                                        \
+		uint32_t total_flipped_elts = (t_ptr)->n_flipped_elts;                   \
+		(t_ptr)->n_flipped_elts = 0;                                             \
+		return total_flipped_elts;                                               \
+	} while (0)
 
 /*
  *
@@ -168,8 +224,14 @@
 			return -EINVAL;                                                           \
                                                                                                   \
 		uint8_t state = MOS_RCU_UNSAFE_LOAD(t->used[slot]);                               \
-		if (state & MLIB_GLT_SLOT_RETIRED)                                                \
-			return -EBUSY;                                                            \
+                                                                                                  \
+		if (MLIB_GLT_GET_STATE(state) == MLIB_GLT_SLOT_USED)                              \
+			return -EEXIST;                                                           \
+                                                                                                  \
+		if ((state & MLIB_GLT_SLOT_FLIPPED) ||                                            \
+		    (MLIB_GLT_GET_STATE(state) == MLIB_GLT_SLOT_RETIRED))                         \
+			return -EAGAIN;                                                           \
+                                                                                                  \
 		if (MLIB_GLT_GET_STATE(state) == MLIB_GLT_SLOT_FREE)                              \
 			t->n_elts++;                                                              \
                                                                                                   \
@@ -185,8 +247,14 @@
 			return -EINVAL;                                                           \
                                                                                                   \
 		uint8_t used = MOS_RCU_UNSAFE_LOAD(t->used[slot]);                                \
-		if (used & MLIB_GLT_SLOT_FLIPPED)                                                 \
-			return -EBUSY;                                                            \
+		if (MLIB_GLT_GET_STATE(used) == MLIB_GLT_SLOT_FREE) {                             \
+			return table_name##_set(t, slot, elt);                                    \
+		}                                                                                 \
+                                                                                                  \
+		/* If the slot is flipped or retired, try again on another synchronize */         \
+		if ((used & MLIB_GLT_SLOT_FLIPPED) ||                                             \
+		    (MLIB_GLT_GET_STATE(used) == MLIB_GLT_SLOT_RETIRED))                          \
+			return -EAGAIN;                                                           \
                                                                                                   \
 		MLIB_GLT_REPLACE_HANDLER(glt_type)(t, t->elts[slot], elt, slot);                  \
 		return 0;                                                                         \
@@ -200,7 +268,8 @@
 			return -EINVAL;                                                           \
                                                                                                   \
 		/* Free or already retired: nothing to do */                                      \
-		if (MOS_RCU_UNSAFE_LOAD(t->used[slot]) != MLIB_GLT_SLOT_USED)                     \
+		uint8_t used = MOS_RCU_UNSAFE_LOAD(t->used[slot]);                                \
+		if (MLIB_GLT_GET_STATE(used) != MLIB_GLT_SLOT_USED)                               \
 			return 0;                                                                 \
                                                                                                   \
 		if (t->refs[slot] > 0) {                                                          \
@@ -208,7 +277,7 @@
 		}                                                                                 \
                                                                                                   \
 		/* Readers stop finding it now; reused only after reclaim */                      \
-		MOS_RCU_STORE(t->used[slot], MLIB_GLT_SLOT_RETIRED);                              \
+		MOS_RCU_STORE(t->used[slot], used | MLIB_GLT_SLOT_RETIRED);                       \
 		t->reclaim_q[t->n_reclaims++] = slot;                                             \
 		t->n_elts--;                                                                      \
 		return 0;                                                                         \
@@ -230,7 +299,7 @@
 		if (slot == table_name##_IDX_INVALID || slot >= n_max)                            \
 			return -EINVAL;                                                           \
                                                                                                   \
-		if (MOS_RCU_UNSAFE_LOAD(t->used[slot]) != MLIB_GLT_SLOT_USED)                     \
+		if (MLIB_GLT_GET_STATE(MOS_RCU_UNSAFE_LOAD(t->used[slot])) != MLIB_GLT_SLOT_USED) \
 			return -ENOENT;                                                           \
                                                                                                   \
 		t->refs[slot]++;                                                                  \
@@ -257,6 +326,10 @@
 			MOS_RCU_STORE_RELAXED(t->used[t->reclaim_q[i]], MLIB_GLT_SLOT_FREE);      \
 		}                                                                                 \
 		t->n_reclaims = 0;                                                                \
+                                                                                                  \
+		/* Only makes sense for double buffered tables which require flip-backs*/         \
+		MLIB_GLT_REPLACE_RECLAIM_HANDLER(glt_type)(t, n_max);                             \
+		/* Double buffer reclaim handler returns early */                                 \
 		return 0;                                                                         \
 	}
 

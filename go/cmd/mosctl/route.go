@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"net/netip"
 	"strconv"
 
 	"github.com/spf13/cobra"
@@ -106,6 +107,102 @@ func routeCmd() *cobra.Command {
 	}
 	del.Flags().Uint32Var(&delFib, "fib", 0, "FIB (VRF) index")
 
-	cmd.AddCommand(add, del, load)
+	cmd.AddCommand(routeListCmd(), routeGetCmd(), routeShowCmd(), add, del, load)
 	return cmd
+}
+
+func routeListCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "list",
+		Short: "List routes",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			all, err := mos().List(mospb.ObjectType_OBJECT_ROUTE)
+			if err != nil {
+				return err
+			}
+			return printRoutes(all.Routes, refBoth)
+		},
+	}
+}
+
+// mOS has no get op yet: lists every route and keeps the ones with this prefix, in any FIB
+func routeGetCmd() *cobra.Command {
+	var showName bool
+
+	get := &cobra.Command{
+		Use:   "get <prefix>",
+		Short: "Show the route for one prefix",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			prefix, err := parsePrefix(args[0])
+			if err != nil {
+				return err
+			}
+			want := formatPrefix(prefix)
+
+			all, err := mos().List(mospb.ObjectType_OBJECT_ROUTE)
+			if err != nil {
+				return err
+			}
+
+			var found []*mospb.Route
+			for _, r := range all.Routes {
+				if formatPrefix(r.Prefix) == want {
+					found = append(found, r)
+				}
+			}
+			if len(found) == 0 {
+				return fmt.Errorf("no route for %s", want)
+			}
+			return printRoutes(found, refStyle(showName))
+		},
+	}
+	get.Flags().BoolVarP(&showName, "showname", "s", false,
+		"names instead of indexes for what it points at (the index when it has no name)")
+	return get
+}
+
+// show is a lookup, not a key: the route a packet to this address takes
+func routeShowCmd() *cobra.Command {
+	var fib uint32
+	var showName bool
+
+	show := &cobra.Command{
+		Use:   "show <address>",
+		Short: "Show the route a packet to this address takes (longest prefix match)",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			addr, err := netip.ParseAddr(args[0])
+			if err != nil {
+				return err
+			}
+			if !addr.Is6() || addr.Is4In6() {
+				return fmt.Errorf("%q is not an IPv6 address", args[0])
+			}
+
+			bytes := addr.As16()
+			route, err := mos().RouteShow(&mospb.Route{
+				FibIndex: fib,
+				Prefix:   &mospb.Ip6Prefix{Addr: bytes[:], Len: 128},
+			})
+			if err != nil {
+				return err
+			}
+			return printRoutes([]*mospb.Route{route}, refStyle(showName))
+		},
+	}
+	show.Flags().Uint32Var(&fib, "fib", 0, "FIB (VRF) index")
+	show.Flags().BoolVarP(&showName, "showname", "s", false,
+		"names instead of indexes for what it points at (the index when it has no name)")
+	return show
+}
+
+func printRoutes(routes []*mospb.Route, ref func(name string, index uint32) string) error {
+	out := newTable()
+	fmt.Fprintln(out, "FIB\tPREFIX\tLKO")
+	for _, r := range routes {
+		fmt.Fprintf(out, "%d\t%s\t%s\n", r.FibIndex, formatPrefix(r.Prefix), ref(r.LkoName, r.LkoIndex))
+	}
+	return out.Flush()
 }

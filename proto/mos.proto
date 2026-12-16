@@ -60,6 +60,12 @@ enum object_type {
   OBJECT_SEG6_ENCAP = 6;
 }
 
+// An object's own key: its name or its index (slot), never both
+message key {
+  string name = 1;
+  uint32 index = 2;
+}
+
 message ip6_prefix {
   bytes addr = 1;
   uint32 len = 2;
@@ -149,15 +155,16 @@ message request {
     interface iface_set = 10;
     string iface_del = 11;
     adj adj_set = 12;
-    string adj_del = 13;
+    key adj_del = 13;
     lko lko_set = 14;
-    string lko_del = 15;
+    key lko_del = 15;
     route route_add = 16;
     route route_del = 17;
+
     seg6_local seg6_local_set = 18;
-    string seg6_local_del = 19;
+    key seg6_local_del = 19;
     seg6_encap seg6_encap_set = 20;
-    string seg6_encap_del = 21;
+    key seg6_encap_del = 21;
     list list = 22;
 
     // Lifecycle commands
@@ -165,7 +172,14 @@ message request {
     // Value is ignored
     uint32 dcores_get_runtime = 24;
 
+    // Like the _set ops, but an existing name is replaced instead of -EEXIST
+    adj adj_replace = 25;
+    lko lko_replace = 26;
+    seg6_local seg6_local_replace = 27;
+    seg6_encap seg6_encap_replace = 28;
+
     route_batch route_batch = 30;
+    route route_show = 40; // Lookup the route to its LPM
   }
 }
 
@@ -173,7 +187,7 @@ message reply {
   uint32 id = 1;
   // 0 or a negative errno
   int32 err = 2;
-  // _set: the object's index
+  // _set and _replace: the object's index
   uint32 index = 3;
   
   // list only: one of these is filled, by the requested type

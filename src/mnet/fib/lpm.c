@@ -146,7 +146,7 @@ int mnet_fib_lpm_remove_from_bucket(struct mnet_fib_lpm_hash_table *table, uint3
 	int found_idx = mnet_fib_lpm_search_in_bucket(table, &lko_idx, key, meta, hi, lo);
 
 	if (found_idx < 0)
-		return -1;
+		return -ENONET;
 
 	mnet_fib_lpm_hash_bucket_t *bucket = &table->buckets[key & (MNET_LPM_HASH_BUCKET_N - 1)];
 

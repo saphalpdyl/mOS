@@ -117,7 +117,8 @@ int mapi_iface_set(void **modules, struct mlib_pool *pool, const struct mlib_int
 	return 0;
 }
 
-int mapi_lko_set(void **modules, uint32_t slot, const struct mnet_fib_lko_config_static *c)
+static int lko_write(void **modules, uint32_t slot, const struct mnet_fib_lko_config_static *c,
+		     int replace)
 {
 	struct mnet_fib_lko_table *table = modules[MNET_WM_LKO_TABLE];
 
@@ -145,7 +146,8 @@ int mapi_lko_set(void **modules, uint32_t slot, const struct mnet_fib_lko_config
 		.next_type = c->next_type,
 	};
 
-	res = mnet_fib_lko_table_set(table, slot, lko);
+	res = replace ? mnet_fib_lko_table_replace(table, slot, lko)
+		      : mnet_fib_lko_table_set(table, slot, lko);
 	if (res != 0) {
 		lko_target_unref(modules, c->next_type, c->index);
 		return res;
@@ -157,7 +159,8 @@ int mapi_lko_set(void **modules, uint32_t slot, const struct mnet_fib_lko_config
 	return 0;
 }
 
-int mapi_adj_set(void **modules, uint32_t slot, const struct mnet_fib_adj_config_static *c)
+static int adj_write(void **modules, uint32_t slot, const struct mnet_fib_adj_config_static *c,
+		     int replace)
 {
 	struct mnet_fib_adj_table *table = modules[MNET_WM_ADJ_TABLE];
 	struct mnet_interface_table *iface_table = modules[MNET_WM_IFACE_TABLE];
@@ -181,7 +184,8 @@ int mapi_adj_set(void **modules, uint32_t slot, const struct mnet_fib_adj_config
 	}
 	adj.rewrite = hdr;
 
-	return mnet_fib_adj_table_set(table, slot, adj);
+	return replace ? mnet_fib_adj_table_replace(table, slot, adj)
+		       : mnet_fib_adj_table_set(table, slot, adj);
 }
 
 int mapi_route_add(void **modules, const struct mnet_fib_route_config_static *c)
@@ -222,7 +226,8 @@ int mapi_route_add(void **modules, const struct mnet_fib_route_config_static *c)
 	return 0;
 }
 
-int mapi_seg6_local_set(void **modules, uint32_t slot, const struct mnet_fib_seg6_config_static *c)
+static int seg6_local_write(void **modules, uint32_t slot,
+			    const struct mnet_fib_seg6_config_static *c, int replace)
 {
 	struct mnet_fib_seg6_local_table *table = modules[MNET_WM_SEG6_LOCAL_TABLE];
 	struct mnet_fib_adj_table *adj_table = modules[MNET_WM_ADJ_TABLE];
@@ -248,7 +253,8 @@ int mapi_seg6_local_set(void **modules, uint32_t slot, const struct mnet_fib_seg
 		.vrf_idx = c->vrf_index,
 	};
 
-	res = mnet_fib_seg6_local_table_set(table, slot, s_entry);
+	res = replace ? mnet_fib_seg6_local_table_replace(table, slot, s_entry)
+		      : mnet_fib_seg6_local_table_set(table, slot, s_entry);
 	if (res != 0) {
 		if (c->behavior == MNET_SEG6_LOCAL_END_X)
 			mnet_fib_adj_table_unref(adj_table, c->adj_index);
@@ -291,8 +297,8 @@ static void configure_srh_for_encap(struct mnet_ip6_hdr_ext_srh *srh_hdr,
 		sizeof(struct mnet_ip6_hdr_ext_srh) + sizeof(mnet_ip6_t) * (c->n_sids - red);
 }
 
-int mapi_seg6_encap_set(void **modules, uint32_t slot,
-			const struct mnet_fib_seg6_encap_config_static *c)
+static int seg6_encap_write(void **modules, uint32_t slot,
+			    const struct mnet_fib_seg6_encap_config_static *c, int replace)
 {
 	struct mnet_fib_seg6_encap_table *table = modules[MNET_WM_SEG6_ENCAP_TABLE];
 
@@ -349,7 +355,53 @@ int mapi_seg6_encap_set(void **modules, uint32_t slot,
 
 	memcpy(&e->rewrite_hdr, &ip6_hdr, sizeof(struct mnet_ip6_header));
 
-	return mnet_fib_seg6_encap_table_set(table, slot, entry);
+	return replace ? mnet_fib_seg6_encap_table_replace(table, slot, entry)
+		       : mnet_fib_seg6_encap_table_set(table, slot, entry);
+}
+
+/* set: free slots only, -EEXIST on a used one. replace: set, or replace a used one */
+
+int mapi_lko_set(void **modules, uint32_t slot, const struct mnet_fib_lko_config_static *c)
+{
+	return lko_write(modules, slot, c, 0);
+}
+
+int mapi_lko_replace(void **modules, uint32_t slot, const struct mnet_fib_lko_config_static *c)
+{
+	return lko_write(modules, slot, c, 1);
+}
+
+int mapi_adj_set(void **modules, uint32_t slot, const struct mnet_fib_adj_config_static *c)
+{
+	return adj_write(modules, slot, c, 0);
+}
+
+int mapi_adj_replace(void **modules, uint32_t slot, const struct mnet_fib_adj_config_static *c)
+{
+	return adj_write(modules, slot, c, 1);
+}
+
+int mapi_seg6_local_set(void **modules, uint32_t slot, const struct mnet_fib_seg6_config_static *c)
+{
+	return seg6_local_write(modules, slot, c, 0);
+}
+
+int mapi_seg6_local_replace(void **modules, uint32_t slot,
+			    const struct mnet_fib_seg6_config_static *c)
+{
+	return seg6_local_write(modules, slot, c, 1);
+}
+
+int mapi_seg6_encap_set(void **modules, uint32_t slot,
+			const struct mnet_fib_seg6_encap_config_static *c)
+{
+	return seg6_encap_write(modules, slot, c, 0);
+}
+
+int mapi_seg6_encap_replace(void **modules, uint32_t slot,
+			    const struct mnet_fib_seg6_encap_config_static *c)
+{
+	return seg6_encap_write(modules, slot, c, 1);
 }
 
 /* Busy is checked before unreffing, so a refused delete changes nothing */

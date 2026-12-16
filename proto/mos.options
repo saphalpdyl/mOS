@@ -9,10 +9,7 @@ mos.seg6_local.name max_size:32
 mos.seg6_local.adj_name max_size:32
 mos.seg6_encap.name max_size:32
 mos.request.iface_del max_size:32
-mos.request.adj_del max_size:32
-mos.request.lko_del max_size:32
-mos.request.seg6_local_del max_size:32
-mos.request.seg6_encap_del max_size:32
+mos.key.name max_size:32
 
 # Addresses
 mos.ip6_prefix.addr max_size:16 fixed_length:true

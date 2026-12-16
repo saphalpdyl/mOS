@@ -16,9 +16,11 @@
 #include "mos/mnet/endian.h"
 #include "mos/mnet/ethernet/ethernet.h"
 #include "mos/mnet/fib/adj.h"
+#include "mos/mnet/fib/hash.h"
 #include "mos/mnet/fib/lko.h"
 #include "mos/mnet/fib/lpm.h"
 #include "mos/mnet/interface.h"
+#include "mos/mnet/ip6/ip6.h"
 #include "mos/mnet/ip6/ip6_hdr.h"
 #include "mos/mnet/mnet.h"
 #include "mos/mnet/srv6/seg6.h"
@@ -74,22 +76,65 @@ int lko_target_module(uint32_t lko_type)
 	}
 }
 
-/* An existing name keeps its slot; a new name is recorded only once mapi accepted it */
+/* All ASCII digits: kept for indexes, so no name can look like one */
+static int name_is_index(const char *name)
+{
+	if (name[0] == '\0')
+		return 0;
 
-int adj_set(struct mctrl_instance *mi, const mos_adj *a, uint32_t *out_slot)
+	for (const char *c = name; *c; c++) {
+		if (*c < '0' || *c > '9')
+			return 0;
+	}
+
+	return 1;
+}
+
+/* The object's own key: a name or an index, never both. An index only reaches an existing
+ * object, so only replace and del allow it. *slot is 0 for a name not used yet */
+static int object_key(struct mctrl_instance *mi, uint8_t module, const char *name, uint32_t index,
+		      int allow_index, uint32_t *slot)
+{
+	if ((name[0] != '\0') == (index != 0))
+		return -EINVAL;
+
+	if (index != 0) {
+		if (!allow_index)
+			return -EINVAL;
+		/* Every object has a name, so a slot without one holds nothing */
+		if (mctrl_slot_to_name(mi, module, index)[0] == '\0')
+			return -ENOENT;
+		*slot = index;
+		return 0;
+	}
+
+	if (name_is_index(name))
+		return -EINVAL;
+
+	*slot = mctrl_name_to_slot(mi, module, name);
+	return 0;
+}
+
+/* set: -EEXIST for an existing name. replace: an existing name or index keeps its slot.
+ * A new name is recorded only once mapi accepted it */
+
+int adj_set(struct mctrl_instance *mi, const mos_adj *a, int replace, uint32_t *out_slot)
 {
 	void **modules = mi->glts_store.modules;
 	struct mnet_fib_adj_table *table = modules[MNET_WM_ADJ_TABLE];
 
-	if (a->name[0] == '\0')
-		return -EINVAL;
+	uint32_t slot;
+	int res = object_key(mi, MNET_WM_ADJ_TABLE, a->name, a->index, replace, &slot);
+	if (res < 0)
+		return res;
 
 	int ifindex = iface_by_name(modules, a->iface_name);
 	if (ifindex < 0)
 		return ifindex;
 
-	uint32_t slot = mctrl_name_to_slot(mi, MNET_WM_ADJ_TABLE, a->name);
 	int is_new = slot == 0;
+	if (!is_new && !replace)
+		return -EEXIST;
 	if (is_new && (slot = FREE_SLOT(table, MNET_FIB_ADJ_MAX_N)) == 0)
 		return -ENOSPC;
 
@@ -101,7 +146,7 @@ int adj_set(struct mctrl_instance *mi, const mos_adj *a, uint32_t *out_slot)
 	};
 	memcpy(c.far_da, a->far_da, sizeof(c.far_da));
 
-	int res = mapi_adj_set(modules, slot, &c);
+	res = replace ? mapi_adj_replace(modules, slot, &c) : mapi_adj_set(modules, slot, &c);
 	if (res < 0)
 		return res;
 
@@ -114,13 +159,15 @@ int adj_set(struct mctrl_instance *mi, const mos_adj *a, uint32_t *out_slot)
 	return 0;
 }
 
-int lko_set(struct mctrl_instance *mi, const mos_lko *l, uint32_t *out_slot)
+int lko_set(struct mctrl_instance *mi, const mos_lko *l, int replace, uint32_t *out_slot)
 {
 	void **modules = mi->glts_store.modules;
 	struct mnet_fib_lko_table *table = modules[MNET_WM_LKO_TABLE];
 
-	if (l->name[0] == '\0')
-		return -EINVAL;
+	uint32_t slot;
+	int res = object_key(mi, MNET_WM_LKO_TABLE, l->name, l->index, replace, &slot);
+	if (res < 0)
+		return res;
 
 	uint32_t target = 0;
 	int target_module = lko_target_module((uint32_t)l->type);
@@ -130,8 +177,9 @@ int lko_set(struct mctrl_instance *mi, const mos_lko *l, uint32_t *out_slot)
 			return -ENOENT;
 	}
 
-	uint32_t slot = mctrl_name_to_slot(mi, MNET_WM_LKO_TABLE, l->name);
 	int is_new = slot == 0;
+	if (!is_new && !replace)
+		return -EEXIST;
 	if (is_new && (slot = FREE_SLOT(table, MNET_FIB_LKO_MAX_N)) == 0)
 		return -ENOSPC;
 
@@ -140,7 +188,7 @@ int lko_set(struct mctrl_instance *mi, const mos_lko *l, uint32_t *out_slot)
 		.next_type = (uint32_t)l->type,
 	};
 
-	int res = mapi_lko_set(modules, slot, &c);
+	res = replace ? mapi_lko_replace(modules, slot, &c) : mapi_lko_set(modules, slot, &c);
 	if (res < 0)
 		return res;
 
@@ -153,13 +201,16 @@ int lko_set(struct mctrl_instance *mi, const mos_lko *l, uint32_t *out_slot)
 	return 0;
 }
 
-int seg6_local_set(struct mctrl_instance *mi, const mos_seg6_local *s, uint32_t *out_slot)
+int seg6_local_set(struct mctrl_instance *mi, const mos_seg6_local *s, int replace,
+		   uint32_t *out_slot)
 {
 	void **modules = mi->glts_store.modules;
 	struct mnet_fib_seg6_local_table *table = modules[MNET_WM_SEG6_LOCAL_TABLE];
 
-	if (s->name[0] == '\0')
-		return -EINVAL;
+	uint32_t slot;
+	int res = object_key(mi, MNET_WM_SEG6_LOCAL_TABLE, s->name, s->index, replace, &slot);
+	if (res < 0)
+		return res;
 
 	uint32_t adj = 0;
 	if (s->behavior == mos_seg6_local_behavior_SEG6_LOCAL_END_X) {
@@ -168,8 +219,9 @@ int seg6_local_set(struct mctrl_instance *mi, const mos_seg6_local *s, uint32_t 
 			return -ENOENT;
 	}
 
-	uint32_t slot = mctrl_name_to_slot(mi, MNET_WM_SEG6_LOCAL_TABLE, s->name);
 	int is_new = slot == 0;
+	if (!is_new && !replace)
+		return -EEXIST;
 	if (is_new && (slot = FREE_SLOT(table, MNET_FIB_SEG6_MAX_N)) == 0)
 		return -ENOSPC;
 
@@ -179,7 +231,8 @@ int seg6_local_set(struct mctrl_instance *mi, const mos_seg6_local *s, uint32_t 
 		.behavior = (uint8_t)s->behavior,
 	};
 
-	int res = mapi_seg6_local_set(modules, slot, &c);
+	res = replace ? mapi_seg6_local_replace(modules, slot, &c)
+		      : mapi_seg6_local_set(modules, slot, &c);
 	if (res < 0)
 		return res;
 
@@ -192,16 +245,20 @@ int seg6_local_set(struct mctrl_instance *mi, const mos_seg6_local *s, uint32_t 
 	return 0;
 }
 
-int seg6_encap_set(struct mctrl_instance *mi, const mos_seg6_encap *e, uint32_t *out_slot)
+int seg6_encap_set(struct mctrl_instance *mi, const mos_seg6_encap *e, int replace,
+		   uint32_t *out_slot)
 {
 	void **modules = mi->glts_store.modules;
 	struct mnet_fib_seg6_encap_table *table = modules[MNET_WM_SEG6_ENCAP_TABLE];
 
-	if (e->name[0] == '\0')
-		return -EINVAL;
+	uint32_t slot;
+	int res = object_key(mi, MNET_WM_SEG6_ENCAP_TABLE, e->name, e->index, replace, &slot);
+	if (res < 0)
+		return res;
 
-	uint32_t slot = mctrl_name_to_slot(mi, MNET_WM_SEG6_ENCAP_TABLE, e->name);
 	int is_new = slot == 0;
+	if (!is_new && !replace)
+		return -EEXIST;
 	if (is_new && (slot = FREE_SLOT(table, MNET_FIB_SEG6_MAX_N)) == 0)
 		return -ENOSPC;
 
@@ -216,7 +273,8 @@ int seg6_encap_set(struct mctrl_instance *mi, const mos_seg6_encap *e, uint32_t 
 	};
 	memcpy(c.encap_sa, e->encap_sa, sizeof(c.encap_sa));
 
-	int res = mapi_seg6_encap_set(modules, slot, &c);
+	res = replace ? mapi_seg6_encap_replace(modules, slot, &c)
+		      : mapi_seg6_encap_set(modules, slot, &c);
 	if (res < 0)
 		return res;
 
@@ -269,15 +327,56 @@ int route_del(struct mctrl_instance *mi, const mos_route *r)
 	return mapi_route_del(mi->glts_store.modules, &c);
 }
 
-/* Deletes: the name goes only after mapi removed the object */
-int named_del(struct mctrl_instance *mi, uint8_t module, const char *name,
+/* Longest prefix match for r's address in r's FIB, like ip6-lookup: active prefix lengths
+ * are longest first, so the first hit is the route a packet to that address takes */
+int route_show(struct mctrl_instance *mi, const mos_route *r, mos_reply *rep)
+{
+	struct mnet_fib_lpm_hash_table *table = mi->glts_store.modules[MNET_WM_ROUTE_TABLE];
+
+	if (!r->has_prefix)
+		return -EINVAL;
+
+	struct mnet_fib_lpm_hash_table_active_prefix *active = MOS_RCU_LOAD(table->active_prefix);
+
+	for (uint8_t i = 0; i < active->n_active_prefixes; i++) {
+		uint8_t len = active->active_prefixes[i];
+
+		uint64_t hi, lo;
+		mnet_ip6_mask(&hi, &lo, r->prefix.addr, len);
+		uint64_t meta = mnet_fib_lpm_gen_meta(r->fib_index, len);
+		uint32_t key = mnet_fib_hash_gen(MNET_FIB_HASH_SEED, &meta, &hi, &lo);
+
+		uint32_t lko_index;
+		if (mnet_fib_lpm_search_in_bucket(table, &lko_index, key, meta, hi, lo) < 0)
+			continue;
+
+		mos_route *o = &rep->routes[rep->routes_count++];
+		o->fib_index = r->fib_index;
+		o->has_prefix = true;
+		memcpy(o->prefix.addr, &hi, 8);
+		memcpy(o->prefix.addr + 8, &lo, 8);
+		o->prefix.len = len;
+		o->lko_index = lko_index;
+		snprintf(o->lko_name, sizeof(o->lko_name), "%s",
+			 mctrl_slot_to_name(mi, MNET_WM_LKO_TABLE, lko_index));
+		return 0;
+	}
+
+	return -ENOENT;
+}
+
+/* Deletes by name or index: the name goes only after mapi removed the object */
+int named_del(struct mctrl_instance *mi, uint8_t module, const mos_key *key,
 	      int (*clear)(void **modules, uint32_t slot))
 {
-	uint32_t slot = mctrl_name_to_slot(mi, module, name);
+	uint32_t slot;
+	int res = object_key(mi, module, key->name, key->index, 1, &slot);
+	if (res < 0)
+		return res;
 	if (slot == 0)
 		return -ENOENT;
 
-	int res = clear(mi->glts_store.modules, slot);
+	res = clear(mi->glts_store.modules, slot);
 	if (res < 0)
 		return res;
 

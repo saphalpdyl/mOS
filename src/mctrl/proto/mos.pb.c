@@ -6,6 +6,9 @@
 #error Regenerate this file with the current version of nanopb generator.
 #endif
 
+PB_BIND(mos_key, mos_key, AUTO)
+
+
 PB_BIND(mos_ip6_prefix, mos_ip6_prefix, AUTO)
 
 

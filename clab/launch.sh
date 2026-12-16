@@ -60,7 +60,7 @@ done
 if [ -f "$CONFIG" ]; then
 	(
 		for i in $(seq 120); do
-			if mosctl list iface >/dev/null 2>&1; then
+			if mosctl iface list >/dev/null 2>&1; then
 				mosctl load-config "$CONFIG"
 				exit
 			fi

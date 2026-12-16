@@ -21,6 +21,14 @@ int mapi_seg6_local_set(void **modules, uint32_t slot,
 int mapi_seg6_encap_set(void **modules, uint32_t slot,
 			const struct mnet_fib_seg6_encap_config_static *c);
 
+/* Like _set, but a used slot is replaced instead of -EEXIST */
+int mapi_lko_replace(void **modules, uint32_t slot, const struct mnet_fib_lko_config_static *c);
+int mapi_adj_replace(void **modules, uint32_t slot, const struct mnet_fib_adj_config_static *c);
+int mapi_seg6_local_replace(void **modules, uint32_t slot,
+			    const struct mnet_fib_seg6_config_static *c);
+int mapi_seg6_encap_replace(void **modules, uint32_t slot,
+			    const struct mnet_fib_seg6_encap_config_static *c);
+
 /* -EBUSY while something still points at it */
 int mapi_adj_clear(void **modules, uint32_t slot);
 int mapi_lko_clear(void **modules, uint32_t slot);

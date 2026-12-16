@@ -14,7 +14,6 @@
 #define MNET_FIB_ADJ_MAX_N 1024
 
 struct __attribute__((aligned(32))) mnet_fib_adj {
-	MOS_RCU(uint8_t) flipped;
 	uint32_t parent_lko;
 	mnet_ether_mac_t dst_mac;
 	struct mnet_ethernet_header rewrite;

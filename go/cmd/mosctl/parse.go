@@ -42,6 +42,10 @@ func parsePrefix(s string) (*mospb.Ip6Prefix, error) {
 		return nil, fmt.Errorf("%q is not an IPv6 prefix", s)
 	}
 
+	if prefix.Masked() != prefix {
+		return nil, fmt.Errorf("%q has invalid prefix for a given prefix length", s)
+	}
+
 	bytes := prefix.Addr().As16()
 	return &mospb.Ip6Prefix{Addr: bytes[:], Len: uint32(prefix.Bits())}, nil
 }

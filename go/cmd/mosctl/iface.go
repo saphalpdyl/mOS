@@ -1,6 +1,9 @@
 package main
 
 import (
+	"fmt"
+	"strings"
+
 	"github.com/spf13/cobra"
 
 	"github.com/saphalpdyl/mos/go/mosclient"
@@ -65,6 +68,63 @@ func ifaceCmd() *cobra.Command {
 	set.Flags().StringVar(&backend, "backend", "", "port backend, e.g. uknetdev")
 	set.Flags().StringVar(&backendArgs, "backend-args", "", "backend arguments, e.g. dev=0")
 
-	cmd.AddCommand(set, delCmd("an interface", (*mosclient.Client).IfaceDel))
+	cmd.AddCommand(ifaceListCmd(), ifaceGetCmd(), set, delCmd("an interface", "<name>", (*mosclient.Client).IfaceDel))
 	return cmd
+}
+
+func ifaceListCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "list",
+		Short: "List interfaces",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			all, err := mos().List(mospb.ObjectType_OBJECT_INTERFACE)
+			if err != nil {
+				return err
+			}
+			return printIfaces(all.Ifaces)
+		},
+	}
+}
+
+// mOS has no get op yet: lists every entry and keeps the match
+func ifaceGetCmd() *cobra.Command {
+	get := &cobra.Command{
+		Use:   "get <name|index>",
+		Short: "Show one interface",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			k, err := mosclient.ParseKey(args[0])
+			if err != nil {
+				return err
+			}
+
+			all, err := mos().List(mospb.ObjectType_OBJECT_INTERFACE)
+			if err != nil {
+				return err
+			}
+			for _, i := range all.Ifaces {
+				if keyMatches(k, i.Name, i.Index) {
+					return printIfaces([]*mospb.Interface{i})
+				}
+			}
+			return fmt.Errorf("no iface %s", args[0])
+		},
+	}
+	return get
+}
+
+func printIfaces(ifaces []*mospb.Interface) error {
+	out := newTable()
+	fmt.Fprintln(out, "INDEX\tNAME\tTYPE\tMTU\tMAC\tADDRS\tBACKEND\tARGS")
+	for _, i := range ifaces {
+		var addrs []string
+		for _, a := range i.Addrs {
+			addrs = append(addrs, formatPrefix(a))
+		}
+		fmt.Fprintf(out, "%d\t%s\t%s\t%d\t%s\t%s\t%s\t%s\n", i.Index, formatName(i.Name), i.Type,
+			i.Mtu, formatMAC(i.Mac), formatName(strings.Join(addrs, ",")), formatName(i.Backend),
+			formatName(i.BackendArgs))
+	}
+	return out.Flush()
 }

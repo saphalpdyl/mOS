@@ -3,18 +3,43 @@ package mosclient
 // One method per request in proto/mos.proto. Arguments and results are the proto structs, so
 // the proto stays the one definition of every field.
 
-import "github.com/saphalpdyl/mos/go/mospb"
+import (
+	"fmt"
+	"strconv"
+
+	"github.com/saphalpdyl/mos/go/mospb"
+)
 
 // mos.route_batch.routes max_count in proto/mos.options
 const RouteBatchMax = 256
 
-// set is for _set requests: returns the index mOS gave the object
+// set is for _set and _replace requests: returns the index mOS gave the object
 func (c *Client) set(req *mospb.Request) (uint32, error) {
 	reply, err := c.do(req)
 	if err != nil {
 		return 0, err
 	}
 	return reply.Index, nil
+}
+
+// ParseKey reads an object's own key as a user typed it: all ASCII digits is its index (slot),
+// anything else its name. mOS refuses all-digit names, so the two never clash
+func ParseKey(s string) (*mospb.Key, error) {
+	if s == "" {
+		return nil, fmt.Errorf("empty name")
+	}
+
+	for _, r := range s {
+		if r < '0' || r > '9' {
+			return &mospb.Key{Name: s}, nil
+		}
+	}
+
+	index, err := strconv.ParseUint(s, 10, 32)
+	if err != nil {
+		return nil, fmt.Errorf("index %s: %w", s, err)
+	}
+	return &mospb.Key{Index: uint32(index)}, nil
 }
 
 func (c *Client) ok(req *mospb.Request) error {
@@ -34,32 +59,72 @@ func (c *Client) AdjSet(a *mospb.Adj) (uint32, error) {
 	return c.set(&mospb.Request{Op: &mospb.Request_AdjSet{AdjSet: a}})
 }
 
-func (c *Client) AdjDel(name string) error {
-	return c.ok(&mospb.Request{Op: &mospb.Request_AdjDel{AdjDel: name}})
+// AdjReplace is AdjSet, but an existing name is replaced instead of EEXIST
+func (c *Client) AdjReplace(a *mospb.Adj) (uint32, error) {
+	return c.set(&mospb.Request{Op: &mospb.Request_AdjReplace{AdjReplace: a}})
+}
+
+// AdjDel takes a name or an index, see ParseKey
+func (c *Client) AdjDel(key string) error {
+	k, err := ParseKey(key)
+	if err != nil {
+		return err
+	}
+	return c.ok(&mospb.Request{Op: &mospb.Request_AdjDel{AdjDel: k}})
 }
 
 func (c *Client) LkoSet(l *mospb.Lko) (uint32, error) {
 	return c.set(&mospb.Request{Op: &mospb.Request_LkoSet{LkoSet: l}})
 }
 
-func (c *Client) LkoDel(name string) error {
-	return c.ok(&mospb.Request{Op: &mospb.Request_LkoDel{LkoDel: name}})
+// LkoReplace is LkoSet, but an existing name is replaced instead of EEXIST
+func (c *Client) LkoReplace(l *mospb.Lko) (uint32, error) {
+	return c.set(&mospb.Request{Op: &mospb.Request_LkoReplace{LkoReplace: l}})
+}
+
+// LkoDel takes a name or an index, see ParseKey
+func (c *Client) LkoDel(key string) error {
+	k, err := ParseKey(key)
+	if err != nil {
+		return err
+	}
+	return c.ok(&mospb.Request{Op: &mospb.Request_LkoDel{LkoDel: k}})
 }
 
 func (c *Client) Seg6LocalSet(s *mospb.Seg6Local) (uint32, error) {
 	return c.set(&mospb.Request{Op: &mospb.Request_Seg6LocalSet{Seg6LocalSet: s}})
 }
 
-func (c *Client) Seg6LocalDel(name string) error {
-	return c.ok(&mospb.Request{Op: &mospb.Request_Seg6LocalDel{Seg6LocalDel: name}})
+// Seg6LocalReplace is Seg6LocalSet, but an existing name is replaced instead of EEXIST
+func (c *Client) Seg6LocalReplace(s *mospb.Seg6Local) (uint32, error) {
+	return c.set(&mospb.Request{Op: &mospb.Request_Seg6LocalReplace{Seg6LocalReplace: s}})
+}
+
+// Seg6LocalDel takes a name or an index, see ParseKey
+func (c *Client) Seg6LocalDel(key string) error {
+	k, err := ParseKey(key)
+	if err != nil {
+		return err
+	}
+	return c.ok(&mospb.Request{Op: &mospb.Request_Seg6LocalDel{Seg6LocalDel: k}})
 }
 
 func (c *Client) Seg6EncapSet(e *mospb.Seg6Encap) (uint32, error) {
 	return c.set(&mospb.Request{Op: &mospb.Request_Seg6EncapSet{Seg6EncapSet: e}})
 }
 
-func (c *Client) Seg6EncapDel(name string) error {
-	return c.ok(&mospb.Request{Op: &mospb.Request_Seg6EncapDel{Seg6EncapDel: name}})
+// Seg6EncapReplace is Seg6EncapSet, but an existing name is replaced instead of EEXIST
+func (c *Client) Seg6EncapReplace(e *mospb.Seg6Encap) (uint32, error) {
+	return c.set(&mospb.Request{Op: &mospb.Request_Seg6EncapReplace{Seg6EncapReplace: e}})
+}
+
+// Seg6EncapDel takes a name or an index, see ParseKey
+func (c *Client) Seg6EncapDel(key string) error {
+	k, err := ParseKey(key)
+	if err != nil {
+		return err
+	}
+	return c.ok(&mospb.Request{Op: &mospb.Request_Seg6EncapDel{Seg6EncapDel: k}})
 }
 
 func (c *Client) RouteAdd(r *mospb.Route) error {
@@ -68,6 +133,19 @@ func (c *Client) RouteAdd(r *mospb.Route) error {
 
 func (c *Client) RouteDel(r *mospb.Route) error {
 	return c.ok(&mospb.Request{Op: &mospb.Request_RouteDel{RouteDel: r}})
+}
+
+// RouteShow is the longest prefix match for r.Prefix's address in r.FibIndex: the route a
+// packet to that address takes. The prefix length in r is ignored
+func (c *Client) RouteShow(r *mospb.Route) (*mospb.Route, error) {
+	reply, err := c.do(&mospb.Request{Op: &mospb.Request_RouteShow{RouteShow: r}})
+	if err != nil {
+		return nil, err
+	}
+	if len(reply.Routes) == 0 {
+		return nil, fmt.Errorf("mOS sent no route")
+	}
+	return reply.Routes[0], nil
 }
 
 // RouteAddBatch adds routes RouteBatchMax at a time and returns how many were added.

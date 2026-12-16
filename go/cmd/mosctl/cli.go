@@ -10,11 +10,14 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
+	"text/tabwriter"
 
 	"github.com/spf13/cobra"
 
 	"github.com/saphalpdyl/mos/go/mosclient"
+	"github.com/saphalpdyl/mos/go/mospb"
 )
 
 // Connection shared by every command in this process; redialed if --addr changes
@@ -39,6 +42,11 @@ func printIndex(index uint32, err error) error {
 	return nil
 }
 
+// newTable is for list and get output; Flush it when done
+func newTable() *tabwriter.Writer {
+	return tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
+}
+
 func printOK(err error) error {
 	if err != nil {
 		return err
@@ -47,16 +55,49 @@ func printOK(err error) error {
 	return nil
 }
 
-// delCmd is "del <name>" for any object deleted by name: delCmd("an adjacency", (*mosclient.Client).AdjDel)
-func delCmd(what string, del func(c *mosclient.Client, name string) error) *cobra.Command {
+// delCmd is "del <key>" for any object deleted by its key:
+// delCmd("an adjacency", "<name|index>", (*mosclient.Client).AdjDel)
+func delCmd(what, key string, del func(c *mosclient.Client, key string) error) *cobra.Command {
 	return &cobra.Command{
-		Use:   "del <name>",
+		Use:   "del " + key,
 		Short: "Delete " + what,
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return printOK(del(mos(), args[0]))
 		},
 	}
+}
+
+// keyMatches is for get: k from mosclient.ParseKey against one listed object
+func keyMatches(k *mospb.Key, name string, index uint32) bool {
+	if k.Name != "" {
+		return name == k.Name
+	}
+	return index == k.Index
+}
+
+// Columns that point at another object: list shows both, get the index, or with
+// --showname the name (the index when it has none, e.g. made inside mOS)
+func refBoth(name string, index uint32) string {
+	return fmt.Sprintf("%s (%d)", formatName(name), index)
+}
+
+func refIndex(_ string, index uint32) string {
+	return strconv.FormatUint(uint64(index), 10)
+}
+
+func refName(name string, index uint32) string {
+	if name == "" {
+		return refIndex(name, index)
+	}
+	return name
+}
+
+func refStyle(showName bool) func(name string, index uint32) string {
+	if showName {
+		return refName
+	}
+	return refIndex
 }
 
 // pick looks s up in a name -> value map; the error lists the valid names
