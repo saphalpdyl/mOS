@@ -354,21 +354,22 @@ void list_lkos(struct mctrl_instance *mi, uint32_t cursor, mos_reply *rep)
 
 	uint32_t slot = cursor ? cursor : 1;
 	for (; slot < MNET_FIB_LKO_MAX_N && rep->lkos_count < LIST_PAGE; slot++) {
-		struct mnet_fib_lko *lko = mnet_fib_lko_table_get(table, slot);
-		if (!lko)
+		struct mnet_fib_lko lko;
+		int res = mnet_fib_lko_table_get(table, slot, &lko);
+		if (res != 0)
 			continue;
 
 		mos_lko *o = &rep->lkos[rep->lkos_count++];
 		snprintf(o->name, sizeof(o->name), "%s",
 			 mctrl_slot_to_name(mi, MNET_WM_LKO_TABLE, slot));
 		o->index = slot;
-		o->type = (mos_lko_type)lko->next_type;
+		o->type = (mos_lko_type)lko.next_type;
 
-		int target_module = lko_target_module(lko->next_type);
+		int target_module = lko_target_module(lko.next_type);
 		if (target_module >= 0) {
-			o->target_index = lko->index;
+			o->target_index = lko.index;
 			snprintf(o->target_name, sizeof(o->target_name), "%s",
-				 mctrl_slot_to_name(mi, (uint8_t)target_module, lko->index));
+				 mctrl_slot_to_name(mi, (uint8_t)target_module, lko.index));
 		}
 	}
 
@@ -420,21 +421,22 @@ void list_seg6_locals(struct mctrl_instance *mi, uint32_t cursor, mos_reply *rep
 
 	uint32_t slot = cursor ? cursor : 1;
 	for (; slot < MNET_FIB_SEG6_MAX_N && rep->seg6_locals_count < LIST_PAGE; slot++) {
-		struct mnet_fib_seg6_local_entry *s = mnet_fib_seg6_local_table_get(table, slot);
-		if (!s)
+		struct mnet_fib_seg6_local_entry s;
+		int res = mnet_fib_seg6_local_table_get(table, slot, &s);
+		if (res != 0)
 			continue;
 
 		mos_seg6_local *o = &rep->seg6_locals[rep->seg6_locals_count++];
 		snprintf(o->name, sizeof(o->name), "%s",
 			 mctrl_slot_to_name(mi, MNET_WM_SEG6_LOCAL_TABLE, slot));
 		o->index = slot;
-		o->behavior = (mos_seg6_local_behavior)s->behavior;
-		o->vrf_index = s->vrf_idx;
+		o->behavior = (mos_seg6_local_behavior)s.behavior;
+		o->vrf_index = s.vrf_idx;
 
-		if (s->behavior == MNET_SEG6_LOCAL_END_X) {
-			o->adj_index = s->adj_idx;
+		if (s.behavior == MNET_SEG6_LOCAL_END_X) {
+			o->adj_index = s.adj_idx;
 			snprintf(o->adj_name, sizeof(o->adj_name), "%s",
-				 mctrl_slot_to_name(mi, MNET_WM_ADJ_TABLE, s->adj_idx));
+				 mctrl_slot_to_name(mi, MNET_WM_ADJ_TABLE, s.adj_idx));
 		}
 	}
 

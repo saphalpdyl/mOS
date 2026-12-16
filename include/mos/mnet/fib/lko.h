@@ -34,6 +34,6 @@ struct __attribute__((aligned(8))) mnet_fib_lko {
 _Static_assert(sizeof(struct mnet_fib_lko) <= 8,
 	       "LKOs replace is handled through atomic store which requires it to be <= 8 bytes");
 
-MLIB_GLT_DECLARE(mnet_fib_lko_table, mnet_fib_lko, MNET_FIB_LKO_MAX_N)
+MLIB_GLT_DECLARE(mnet_fib_lko_table, mnet_fib_lko, MNET_FIB_LKO_MAX_N, MLIB_GLT_TYPE_ATOMIC)
 
 #endif // MOS_LKR_H

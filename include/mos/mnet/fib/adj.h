@@ -14,16 +14,16 @@
 #define MNET_FIB_ADJ_MAX_N 1024
 
 struct __attribute__((aligned(32))) mnet_fib_adj {
+	MOS_RCU(uint8_t) flipped;
 	uint32_t parent_lko;
 	mnet_ether_mac_t dst_mac;
 	struct mnet_ethernet_header rewrite;
 
-	uint32_t ref_count;
 	uint32_t tx_if;
 };
 
 _Static_assert(sizeof(struct mnet_fib_adj) == 32, "");
 
-MLIB_GLT_DECLARE(mnet_fib_adj_table, mnet_fib_adj, MNET_FIB_ADJ_MAX_N)
+MLIB_GLT_DECLARE(mnet_fib_adj_table, mnet_fib_adj, MNET_FIB_ADJ_MAX_N, MLIB_GLT_TYPE_DBL_BUFFER)
 
 #endif // MOS_ADJ_H

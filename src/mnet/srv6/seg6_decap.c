@@ -96,18 +96,21 @@ static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this
 #endif
 
 		struct seg6_encap_data *data = rte->data;
-		struct mnet_fib_seg6_local_entry *s_entry = mnet_fib_seg6_local_table_get(
-			data->table, ((struct mnet_scratch *)buf->scratch)->seg6_idx);
+		struct mnet_fib_seg6_local_entry s_entry;
+		int res = mnet_fib_seg6_local_table_get(
+			data->table, ((struct mnet_scratch *)buf->scratch)->seg6_idx, &s_entry);
+
 		struct mnet_scratch *scr = (struct mnet_scratch *)buf->scratch;
-		if (__mos_unlikely(!s_entry)) {
+
+		if (__mos_unlikely(res != 0)) {
 			MLIB_LOG_ERR("got a localsid without corresponding entry");
 			nexts[i] = NODE_NEXT_DROP;
 			continue;
 		}
 
-		switch (s_entry->behavior) {
+		switch (s_entry.behavior) {
 		case MNET_SEG6_LOCAL_END_DT6:
-			scr->fib_idx = s_entry->vrf_idx;
+			scr->fib_idx = s_entry.vrf_idx;
 
 			if (__mos_unlikely(scr->ip6_ext_hdrs.upper_proto != MNET_IP_PROTO_IP6)) {
 				MLIB_LOG_ERR("DT6 decapped without a IP6 header");

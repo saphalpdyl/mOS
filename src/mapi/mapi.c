@@ -127,10 +127,13 @@ int mapi_lko_set(void **modules, uint32_t slot, const struct mnet_fib_lko_config
 	}
 
 	/* Saved before the overwrite, to unref what the slot pointed at */
-	struct mnet_fib_lko *old = mnet_fib_lko_table_get(table, slot);
-	struct mnet_fib_lko old_lko = old ? *old : (struct mnet_fib_lko){0};
+	struct mnet_fib_lko old;
+	int res = mnet_fib_lko_table_get(table, slot, &old);
+	int had_old = res == 0;
 
-	int res = lko_target_ref(modules, c->next_type, c->index);
+	struct mnet_fib_lko old_lko = had_old ? old : (struct mnet_fib_lko){0};
+
+	res = lko_target_ref(modules, c->next_type, c->index);
 	if (res != 0) {
 		MLIB_LOG_ERR("lko %u: nothing to point at (type %u, index %u)", slot, c->next_type,
 			     c->index);
@@ -148,7 +151,7 @@ int mapi_lko_set(void **modules, uint32_t slot, const struct mnet_fib_lko_config
 		return res;
 	}
 
-	if (old)
+	if (had_old)
 		lko_target_unref(modules, old_lko.next_type, old_lko.index);
 
 	return 0;
@@ -168,7 +171,6 @@ int mapi_adj_set(void **modules, uint32_t slot, const struct mnet_fib_adj_config
 	struct mnet_fib_adj adj = {
 		.tx_if = c->tx_if,
 		.parent_lko = c->lko_index,
-		.ref_count = c->ref_count,
 	};
 
 	struct mnet_ethernet_header hdr = {.ether_type = c->ether_type};
@@ -226,13 +228,14 @@ int mapi_seg6_local_set(void **modules, uint32_t slot, const struct mnet_fib_seg
 	struct mnet_fib_adj_table *adj_table = modules[MNET_WM_ADJ_TABLE];
 
 	/* Saved before the overwrite, to unref the adj an End.X pointed at */
-	struct mnet_fib_seg6_local_entry *old = mnet_fib_seg6_local_table_get(table, slot);
-	uint32_t old_adj = old && old->behavior == MNET_SEG6_LOCAL_END_X
-				   ? old->adj_idx
+	struct mnet_fib_seg6_local_entry old;
+	int res = mnet_fib_seg6_local_table_get(table, slot, &old);
+	uint32_t old_adj = (res == 0 && old.behavior == MNET_SEG6_LOCAL_END_X)
+				   ? old.adj_idx
 				   : mnet_fib_adj_table_IDX_INVALID;
 
 	if (c->behavior == MNET_SEG6_LOCAL_END_X) {
-		int res = mnet_fib_adj_table_ref(adj_table, c->adj_index);
+		res = mnet_fib_adj_table_ref(adj_table, c->adj_index);
 		if (res != 0) {
 			MLIB_LOG_ERR("seg6 local %u: no adj at adj_index %u", slot, c->adj_index);
 			return res;
@@ -245,7 +248,7 @@ int mapi_seg6_local_set(void **modules, uint32_t slot, const struct mnet_fib_seg
 		.vrf_idx = c->vrf_index,
 	};
 
-	int res = mnet_fib_seg6_local_table_set(table, slot, s_entry);
+	res = mnet_fib_seg6_local_table_set(table, slot, s_entry);
 	if (res != 0) {
 		if (c->behavior == MNET_SEG6_LOCAL_END_X)
 			mnet_fib_adj_table_unref(adj_table, c->adj_index);
@@ -365,15 +368,16 @@ int mapi_lko_clear(void **modules, uint32_t slot)
 {
 	struct mnet_fib_lko_table *table = modules[MNET_WM_LKO_TABLE];
 
-	struct mnet_fib_lko *lko = mnet_fib_lko_table_get(table, slot);
-	if (!lko)
+	struct mnet_fib_lko lko;
+	int res = mnet_fib_lko_table_get(table, slot, &lko);
+	if (res != 0)
 		return -ENOENT;
 	if (table->refs[slot] > 0)
 		return -EBUSY;
 
-	struct mnet_fib_lko old = *lko;
+	struct mnet_fib_lko old = lko;
 
-	int res = mnet_fib_lko_table_clear(table, slot);
+	res = mnet_fib_lko_table_clear(table, slot);
 	if (res != 0)
 		return res;
 
@@ -386,15 +390,16 @@ int mapi_seg6_local_clear(void **modules, uint32_t slot)
 	struct mnet_fib_seg6_local_table *table = modules[MNET_WM_SEG6_LOCAL_TABLE];
 	struct mnet_fib_adj_table *adj_table = modules[MNET_WM_ADJ_TABLE];
 
-	struct mnet_fib_seg6_local_entry *entry = mnet_fib_seg6_local_table_get(table, slot);
-	if (!entry)
+	struct mnet_fib_seg6_local_entry entry;
+	int res = mnet_fib_seg6_local_table_get(table, slot, &entry);
+	if (res != 0)
 		return -ENOENT;
 	if (table->refs[slot] > 0)
 		return -EBUSY;
 
-	struct mnet_fib_seg6_local_entry old = *entry;
+	struct mnet_fib_seg6_local_entry old = entry;
 
-	int res = mnet_fib_seg6_local_table_clear(table, slot);
+	res = mnet_fib_seg6_local_table_clear(table, slot);
 	if (res != 0)
 		return res;
 

@@ -21,6 +21,11 @@
 #define MOS_RCU_STORE_RELAXED(f, v) __atomic_store_n(&(f).rcu_v, (v), __ATOMIC_RELAXED)
 #define MOS_RCU_STORE_SEQ_CST(f, v) __atomic_store_n(&(f).rcu_v, (v), __ATOMIC_SEQ_CST)
 
+#define MOS_RCU_LOAD_ANY(f, ret)	__atomic_load(&(f).rcu_v, ret, __ATOMIC_ACQUIRE)
+#define MOS_RCU_STORE_ANY(f, v)		__atomic_store(&(f).rcu_v, (v), __ATOMIC_RELEASE)
+#define MOS_RCU_STORE_RELAXED_ANY(f, v) __atomic_store(&(f).rcu_v, (v), __ATOMIC_RELAXED)
+#define MOS_RCU_STORE_SEQ_CST_ANY(f, v) __atomic_store(&(f).rcu_v, (v), __ATOMIC_SEQ_CST)
+
 /*
  * Only use when you are absolutely sure that direct access is safe i.e You know what you're doing
  */

@@ -14,12 +14,19 @@
 /* These define globally recognized indices to access global modules referenced in worker->modules
  */
 enum MNET_WORKER_MODULE {
+	/* ATOMIC */
 	MNET_WM_LKO_TABLE,
+	/* DOUBLE BUFFER */
 	MNET_WM_ADJ_TABLE,
+	/* ATOMIC */
 	MNET_WM_ROUTE_TABLE, /* Doesn't use a macro */
+	/* BARRIER */
 	MNET_WM_IFACE_TABLE, /* Doesn't use a macro */
-	MNET_WM_NH_TABLE,    /* Doesn't exist */
+	/* DOUBLE BUFFER */
+	MNET_WM_NH_TABLE, /* Doesn't exist */
+	/* ATOMIC */
 	MNET_WM_SEG6_LOCAL_TABLE,
+	/* DOUBLE BUFFER */
 	MNET_WM_SEG6_ENCAP_TABLE,
 };
 

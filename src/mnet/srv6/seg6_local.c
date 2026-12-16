@@ -107,16 +107,18 @@ static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this
 #endif
 
 		struct seg6_encap_data *data = rte->data;
-		struct mnet_fib_seg6_local_entry *s_entry = mnet_fib_seg6_local_table_get(
-			data->table, ((struct mnet_scratch *)buf->scratch)->seg6_idx);
+		struct mnet_fib_seg6_local_entry s_entry;
+		int res = mnet_fib_seg6_local_table_get(
+			data->table, ((struct mnet_scratch *)buf->scratch)->seg6_idx, &s_entry);
+
 		struct mnet_ip6_header *hdr = mlib_buffer_get_data(buf);
-		if (__mos_unlikely(!s_entry)) {
+		if (__mos_unlikely(res != 0)) {
 			MLIB_LOG_ERR("got a localsid without corresponding entry");
 			nexts[i] = NODE_NEXT_DROP;
 			continue;
 		}
 
-		switch (s_entry->behavior) {
+		switch (s_entry.behavior) {
 		case MNET_SEG6_LOCAL_END:
 			if (__mos_unlikely(seg6_advance(srh_hdr, hdr) != 0)) {
 				MLIB_LOG_ERR("seg6 end could not advance");
@@ -131,7 +133,7 @@ static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this
 				nexts[i] = NODE_NEXT_DROP;
 				break;
 			}
-			((struct mnet_scratch *)buf->scratch)->adj_idx = s_entry->adj_idx;
+			((struct mnet_scratch *)buf->scratch)->adj_idx = s_entry.adj_idx;
 			nexts[i] = NODE_NEXT_IP6_REWRITE;
 			break;
 

@@ -7,4 +7,4 @@
 
 #include "mos/mlib/core/table.h"
 
-MLIB_GLT_DEFINE(mnet_fib_adj_table, mnet_fib_adj, MNET_FIB_ADJ_MAX_N)
+MLIB_GLT_DEFINE(mnet_fib_adj_table, mnet_fib_adj, MNET_FIB_ADJ_MAX_N, MLIB_GLT_TYPE_DBL_BUFFER)

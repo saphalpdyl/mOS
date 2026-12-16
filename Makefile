@@ -27,6 +27,19 @@ mosctl-clab: mosctl-agnostic
 ########################################################
 
 ########################################################
+# Turn off boost and cap CPU 10 (dcore) to 2.5 Ghz
+cap-cpu:
+	echo 0 | sudo tee /sys/devices/system/cpu/cpufreq/boost
+	echo 2500000 | sudo tee /sys/devices/system/cpu/cpu10/cpufreq/scaling_max_freq
+	echo 2500000 | sudo tee /sys/devices/system/cpu/cpu26/cpufreq/scaling_max_freq
+
+no-cap-cpu:
+	echo 1 | sudo tee /sys/devices/system/cpu/cpufreq/boost
+	echo 5883197 | sudo tee /sys/devices/system/cpu/cpu10/cpufreq/scaling_max_freq
+	echo 5883197 | sudo tee /sys/devices/system/cpu/cpu26/cpufreq/scaling_max_freq
+########################################################
+
+########################################################
 # Extra utils
 .PHONY: pcaps
 pcaps:

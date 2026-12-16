@@ -43,13 +43,16 @@ _Static_assert(
 /* 5 SIDs goes to fast path, >5 goes through the slow path*/
 #define MNET_SEG6_ENCAP_REWRITE_SLOW_PATH_THRES_N 5
 struct __attribute__((aligned(64))) mnet_fib_seg6_encap_entry {
+	MOS_RCU(uint8_t) flipped;
 	uint8_t behavior;
 	uint8_t rewrite_hdr[MNET_SEG6_ENCAP_REWRITE_MAX_SIZE];
 	uint8_t n_sids;
 	uint16_t rewrite_hdr_size;
 };
 
-MLIB_GLT_DECLARE(mnet_fib_seg6_local_table, mnet_fib_seg6_local_entry, MNET_FIB_SEG6_MAX_N)
-MLIB_GLT_DECLARE(mnet_fib_seg6_encap_table, mnet_fib_seg6_encap_entry, MNET_FIB_SEG6_MAX_N)
+MLIB_GLT_DECLARE(mnet_fib_seg6_local_table, mnet_fib_seg6_local_entry, MNET_FIB_SEG6_MAX_N,
+		 MLIB_GLT_TYPE_ATOMIC)
+MLIB_GLT_DECLARE(mnet_fib_seg6_encap_table, mnet_fib_seg6_encap_entry, MNET_FIB_SEG6_MAX_N,
+		 MLIB_GLT_TYPE_DBL_BUFFER)
 
 #endif // MOS_SEG6_H

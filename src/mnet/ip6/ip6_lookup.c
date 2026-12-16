@@ -138,14 +138,16 @@ static __mos_always_inline void mnet_process_pkt_group(struct mlib_worker *worke
 			continue;
 		}
 
-		struct mnet_fib_lko *lko = mnet_fib_lko_table_get(lko_table, lko_idx[i]);
-		if (__mos_unlikely(!lko)) {
-			MLIB_LOG_DEBUG("err: route points at an unset lko %u", lko_idx[i]);
+		struct mnet_fib_lko lko;
+		int res = mnet_fib_lko_table_get(lko_table, lko_idx[i], &lko);
+		if (__mos_unlikely(res != 0)) {
+			MLIB_LOG_DEBUG("err: route points at an unset lko %u, got err=%d",
+				       lko_idx[i], res);
 			nexts[pos + i] = NODE_NEXT_DROP;
 			continue;
 		}
 
-		if (lko->next_type != MNET_FIB_LKO_LOCAL && hdrs[i]->hop_limit <= 1) {
+		if (lko.next_type != MNET_FIB_LKO_LOCAL && hdrs[i]->hop_limit <= 1) {
 			/* TODO: Replace with ICMP write */
 			MLIB_LOG_DEBUG("err: non-local ip6 packet with hop limit <= 1");
 			nexts[pos + i] = NODE_NEXT_DROP;
@@ -153,15 +155,15 @@ static __mos_always_inline void mnet_process_pkt_group(struct mlib_worker *worke
 		}
 
 #ifndef NDEBUG
-		if (lko->next_type >= MNET_FIB_LKO_N_TYPES) {
+		if (lko.next_type >= MNET_FIB_LKO_N_TYPES) {
 			MLIB_LOG_DEBUG("err: unknown LKO next_type");
 			nexts[pos + i] = NODE_NEXT_DROP;
 			continue;
 		}
 #endif
 
-		((struct mnet_scratch *)buf[i]->scratch)->obj_idx = lko->index;
-		nexts[pos + i] = mnet_lko_to_next[lko->next_type];
+		((struct mnet_scratch *)buf[i]->scratch)->obj_idx = lko.index;
+		nexts[pos + i] = mnet_lko_to_next[lko.next_type];
 	}
 }
 
