@@ -14,8 +14,8 @@
 #include "mos/mlib/core/buffer.h"
 #include "mos/mlib/graph/worker.h"
 #include "mos/mnet/ethernet/ethernet.h"
-
 #include "mos/mnet/srv6/seg6.h"
+
 #include "test_common.h"
 #include "test_pcap_common.h"
 
@@ -37,7 +37,7 @@
 	memcpy(config.interfaces[1].mac, (const uint8_t[]){0x02, 0, 0, 0, 0, 0x03}, 6);           \
 	config.n_interfaces = 2;                                                                  \
 	lkos[1] = (struct mnet_fib_lko_config_static){.index = 1,                                 \
-						      .next_type = MNET_FIB_LKO_LOCALSID_DECAP};       \
+						      .next_type = MNET_FIB_LKO_LOCALSID_DECAP};  \
 	lkos[2] = (struct mnet_fib_lko_config_static){.index = 2, .next_type = MNET_FIB_LKO_ADJ}; \
 	config.n_static_lkos = 3;                                                                 \
 	adjs[1] = adjs[0];                                                                        \

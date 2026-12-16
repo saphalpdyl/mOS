@@ -24,4 +24,7 @@ typedef struct mlib_rte *mlib_rte_handle_t;
 #define __mos_likely(x)	  __builtin_expect(!!(x), 1)
 #define __mos_unlikely(x) __builtin_expect(!!(x), 0)
 
+#define __mos_cacheline_boundary(x) \
+	__attribute__((aligned(MLIB_CACHE_LINE_SIZE))) uint8_t _clb##x[0]
+
 #endif // MOS_COMMON_H

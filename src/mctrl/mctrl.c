@@ -504,3 +504,20 @@ int route_add_batch(struct mctrl_instance *mi, const mos_route_batch *r, uint32_
 
 	return 0;
 }
+
+/* Field by field without locks: each value is clean, they may be nanoseconds apart */
+int dcores_get_runtime(struct mctrl_instance *mi, mos_reply *rep)
+{
+	for (uint32_t cpu = 0; cpu < MCTRL_DCORE_MAX && rep->dcores_count < MCTRL_DCORE_MAX; cpu++) {
+		struct mlib_worker_counters *c = &mi->dcore_counters[cpu];
+		if (!__atomic_load_n(&c->in_use, __ATOMIC_ACQUIRE))
+			continue;
+
+		mos_dcore_runtime *o = &rep->dcores[rep->dcores_count++];
+		o->cpu = cpu;
+		o->loop_counter = __atomic_load_n(&c->worker_loop_counter, __ATOMIC_RELAXED);
+		o->offline = __atomic_load_n(&c->offline, __ATOMIC_RELAXED);
+	}
+
+	return 0;
+}

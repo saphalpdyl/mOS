@@ -142,8 +142,17 @@ static void create_hmap_and_assign_module(struct mctrl_instance *instance, uint3
 	instance->obj_map.maps[mod_id] = hmap;
 }
 
+void mctrl_dcore_counters_init(struct mlib_worker_counters *counters)
+{
+	for (int i = 0; i < MCTRL_DCORE_MAX; i++) {
+		/* Set all dcore counters to offline */
+		counters[i].offline = 1;
+	}
+}
+
 int mctrl_lifecycle_init(struct mctrl_instance *instance)
 {
+	mctrl_dcore_counters_init(instance->dcore_counters);
 
 	struct mnet_fib_lko_table *lko_table = alloc_table(sizeof(*lko_table));
 	struct mnet_fib_adj_table *adj_table = alloc_table(sizeof(*adj_table));
@@ -170,8 +179,10 @@ int mctrl_lifecycle_init(struct mctrl_instance *instance)
 	create_hmap_and_assign_module(instance, MNET_WM_ADJ_TABLE, adj_table, MNET_FIB_ADJ_MAX_N);
 	create_hmap_and_assign_module(instance, MNET_WM_ROUTE_TABLE, hash_table, 0);
 	create_hmap_and_assign_module(instance, MNET_WM_IFACE_TABLE, iface_table, 0);
-	create_hmap_and_assign_module(instance, MNET_WM_SEG6_LOCAL_TABLE, seg6_local_table, MNET_FIB_SEG6_MAX_N);
-	create_hmap_and_assign_module(instance, MNET_WM_SEG6_ENCAP_TABLE, seg6_encap_table, MNET_FIB_SEG6_MAX_N);
+	create_hmap_and_assign_module(instance, MNET_WM_SEG6_LOCAL_TABLE, seg6_local_table,
+				      MNET_FIB_SEG6_MAX_N);
+	create_hmap_and_assign_module(instance, MNET_WM_SEG6_ENCAP_TABLE, seg6_encap_table,
+				      MNET_FIB_SEG6_MAX_N);
 
 	return 0;
 

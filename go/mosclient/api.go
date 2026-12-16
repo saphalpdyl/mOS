@@ -92,6 +92,15 @@ func (c *Client) DcoresStart() error {
 	return c.ok(&mospb.Request{Op: &mospb.Request_DcoresStart{DcoresStart: true}})
 }
 
+// DcoresGetRuntime returns one entry per dcore in use
+func (c *Client) DcoresGetRuntime() ([]*mospb.DcoreRuntime, error) {
+	reply, err := c.do(&mospb.Request{Op: &mospb.Request_DcoresGetRuntime{}})
+	if err != nil {
+		return nil, err
+	}
+	return reply.Dcores, nil
+}
+
 // List fetches every page of one object type into one reply; only that type's list is filled
 func (c *Client) List(t mospb.ObjectType) (*mospb.Reply, error) {
 	all := &mospb.Reply{}

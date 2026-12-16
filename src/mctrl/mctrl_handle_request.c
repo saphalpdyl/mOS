@@ -75,7 +75,9 @@ int mctrl_handle_request(struct mctrl_instance *instance, uint8_t *buf, uint32_t
 		__atomic_store_n(&instance->mctrl__atomic_global_dcores_start, 1, __ATOMIC_RELEASE);
 		res = 0;
 		break;
-
+	case mos_request_dcores_get_runtime_tag:
+		res = dcores_get_runtime(instance, &rep);
+		break;
 	default:
 		/* iface set/del: a port added at runtime would never be polled yet */
 		res = -EOPNOTSUPP;

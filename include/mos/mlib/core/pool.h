@@ -29,13 +29,13 @@
 
 #define MLIB_POOL_DECLARE(name, type, idx_invalid)                                           \
 	static const uint32_t name##_IDX_INVALID __attribute__((unused)) = (idx_invalid);    \
-	/* First handed-out index */                                                          \
+	/* First handed-out index */                                                         \
 	static const uint32_t name##_IDX_FIRST __attribute__((unused)) = (idx_invalid) == 0; \
                                                                                              \
-	struct name {                                                                        \
+	struct __attribute__((aligned(64))) name {                                           \
 		type *elts;                                                                  \
 		uint32_t *free_idxs;                                                         \
-		uint32_t n_total; /* slots, including a reserved slot 0 */                  \
+		uint32_t n_total; /* slots, including a reserved slot 0 */                   \
 		uint32_t n_free;                                                             \
 	};                                                                                   \
                                                                                              \
@@ -60,7 +60,7 @@
                                                                                                   \
 		memset(pool, 0, sizeof(*pool));                                                   \
                                                                                                   \
-		/* Must fit the int returned by alloc, and stay below a non-zero invalid idx */  \
+		/* Must fit the int returned by alloc, and stay below a non-zero invalid idx */   \
 		if (n_total == 0 || n_total >= INT32_MAX)                                         \
 			return -EINVAL;                                                           \
 		if (name##_IDX_INVALID != 0 && n_total > name##_IDX_INVALID)                      \

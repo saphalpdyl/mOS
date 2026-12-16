@@ -57,7 +57,15 @@ struct mctrl_instance {
 	/* writer: mctrl.c for dcores start request */
 	/* reader: all d-cores */
 	int mctrl__atomic_global_dcores_start;
+
+	__mos_cacheline_boundary(0);
+
+	/* Dcore counters; 64B cacheline-aligned to prevent false sharing */
+	struct mlib_worker_counters dcore_counters[MCTRL_DCORE_MAX];
 };
+
+_Static_assert(((offsetof(struct mctrl_instance, dcore_counters)) % MLIB_CACHE_LINE_SIZE) == 0,
+	       "dcore_counters must be cache-line aligned");
 
 /* 0 if no slot has that name */
 uint32_t mctrl_name_to_slot(struct mctrl_instance *instance, uint8_t glt_mod_id, const char *key);

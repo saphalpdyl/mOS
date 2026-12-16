@@ -113,6 +113,7 @@ int mnet_fib_lpm_insert_into_bucket(struct mnet_fib_lpm_hash_table *table, uint3
 
 	/* Update only on actual change i.e. when counter goes from 0(inactive) to 1(active) */
 	if (table->prefix_counters[prefix_len]++ == 0 &&
+	    /* TODO: Mark move to ccore */
 	    recalculate_active_prefixes_arr(table) != 0) {
 		/* Roll back: a route missing from the active list would never be found */
 		table->prefix_counters[prefix_len]--;
@@ -142,6 +143,8 @@ int mnet_fib_lpm_remove_from_bucket(struct mnet_fib_lpm_hash_table *table, uint3
 
 	/* If the rebuild fails the stale length only costs an extra probe */
 	uint8_t prefix_len = mnet_fib_lpm_get_prefix_from_meta(&meta);
+
+	/* TODO: Mark move to ccore */
 	if (--table->prefix_counters[prefix_len] == 0)
 		recalculate_active_prefixes_arr(table);
 

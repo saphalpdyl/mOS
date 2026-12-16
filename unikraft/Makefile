@@ -48,8 +48,11 @@ qemu:
 	  -netdev tap,id=n4,ifname=tap1,script=no,downscript=no,vhost=on \
 	  -device virtio-net-pci,netdev=n4,addr=0x6
 
-clab-qemu: export KERNEL_FILE=$(CURDIR)/../clab/build/most-kernel_qemu-x86_64
+clab-qemu: export KERNEL_FILE=$(CURDIR)/../clab/build/mos-kernel_qemu-x86_64
 clab-qemu: qemu
+
+moxy-qemu: export KERNEL_FILE=$(CURDIR)/.unikraft/moxy-build/mos-kernel_qemu-x86_64
+moxy-qemu: qemu
 
 ap: build qemu
 

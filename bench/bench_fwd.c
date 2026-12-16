@@ -28,12 +28,11 @@
 #include "mos/mlib/graph/worker.h"
 #include "mos/mnet/endian.h"
 #include "mos/mnet/fib/lko.h"
-
 #include "mos/mnet/srv6/seg6.h"
 
-#define BATCH 1024 /* run_once calls between clock reads */
-#define MAX_SAMPLES (1u << 22) /* ~25 s of frames at ~40 Mpps */
-#define SPIKE_FACTOR 10	       /* a frame this many times p50 counts as a spike */
+#define BATCH	     1024	/* run_once calls between clock reads */
+#define MAX_SAMPLES  (1u << 22) /* ~25 s of frames at ~40 Mpps */
+#define SPIKE_FACTOR 10		/* a frame this many times p50 counts as a spike */
 
 /* Builtins, not <x86intrin.h>: Unikraft builds with -nostdinc */
 static inline uint64_t tsc(void)
@@ -141,7 +140,8 @@ static int load_fib_file(const char *path, struct fib_file *ff)
 			continue;
 		}
 
-		if (sscanf(line, "r %16" SCNx64 "%16" SCNx64 " %u %u", &hi, &lo, &plen, &lko) != 4 ||
+		if (sscanf(line, "r %16" SCNx64 "%16" SCNx64 " %u %u", &hi, &lo, &plen, &lko) !=
+			    4 ||
 		    plen > 128) {
 			fprintf(stderr, "%s:%" PRIu32 ": bad line\n", path, ln);
 			res = -1;
@@ -231,14 +231,21 @@ int main(int argc, char **argv)
 		{.behavior = MNET_SEG6_LOCAL_END},
 		{.behavior = MNET_SEG6_LOCAL_END_DT6, .vrf_index = 1},
 	};
-#define SID(a, b) {0xfc, 0x00, 0x00, (a), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, (b)}
+#define SID(a, b)                                                           \
+	{                                                                   \
+		0xfc, 0x00, 0x00, (a), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, (b) \
+	}
 	static mnet_ip6_t sids3[] = {SID(2, 1), SID(3, 1), SID(4, 1)};
-	static mnet_ip6_t sids6[] = {SID(2, 1), SID(2, 2), SID(2, 3), SID(2, 4), SID(2, 5), SID(2, 6)};
+	static mnet_ip6_t sids6[] = {SID(2, 1), SID(2, 2), SID(2, 3),
+				     SID(2, 4), SID(2, 5), SID(2, 6)};
 #undef SID
 #define ENCAP_SA {0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff}
 	struct mnet_fib_seg6_encap_config_static encaps[] = {
 		{.behavior = MNET_SEG6_ENCAPS_H, .encap_sa = ENCAP_SA, .sids = sids3, .n_sids = 3},
-		{.behavior = MNET_SEG6_ENCAPS_H_RED, .encap_sa = ENCAP_SA, .sids = sids3, .n_sids = 3},
+		{.behavior = MNET_SEG6_ENCAPS_H_RED,
+		 .encap_sa = ENCAP_SA,
+		 .sids = sids3,
+		 .n_sids = 3},
 		{.behavior = MNET_SEG6_ENCAPS_H, .encap_sa = ENCAP_SA, .sids = sids6, .n_sids = 6},
 	};
 #undef ENCAP_SA
@@ -383,8 +390,9 @@ int main(int argc, char **argv)
 	if (n_lat) {
 		double us = ns_per_cycle / 1e3;
 		printf("RESULT %.2f %.1f %.1f %.1f %.1f %.1f %llu\n", (double)rx / elapsed / 1e6,
-		       elapsed * 1e9 / (double)rx, pct(lat, n_lat, 50) * us, pct(lat, n_lat, 99) * us,
-		       pct(lat, n_lat, 99.99) * us, lat[n_lat - 1] * us, (unsigned long long)drops);
+		       elapsed * 1e9 / (double)rx, pct(lat, n_lat, 50) * us,
+		       pct(lat, n_lat, 99) * us, pct(lat, n_lat, 99.99) * us, lat[n_lat - 1] * us,
+		       (unsigned long long)drops);
 	}
 	free(lat);
 

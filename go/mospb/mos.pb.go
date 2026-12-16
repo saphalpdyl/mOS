@@ -757,6 +757,69 @@ func (x *RouteBatch) GetRoutes() []*Route {
 	return nil
 }
 
+// One dcore, for lc show-cores
+type DcoreRuntime struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Cpu   uint32                 `protobuf:"varint,1,opt,name=cpu,proto3" json:"cpu,omitempty"`
+	// Loop passes so far; goes up while the dcore runs
+	LoopCounter uint64 `protobuf:"varint,2,opt,name=loop_counter,json=loopCounter,proto3" json:"loop_counter,omitempty"`
+	// Halted in idle mode, or not started yet
+	Offline       bool `protobuf:"varint,3,opt,name=offline,proto3" json:"offline,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DcoreRuntime) Reset() {
+	*x = DcoreRuntime{}
+	mi := &file_mos_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DcoreRuntime) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DcoreRuntime) ProtoMessage() {}
+
+func (x *DcoreRuntime) ProtoReflect() protoreflect.Message {
+	mi := &file_mos_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DcoreRuntime.ProtoReflect.Descriptor instead.
+func (*DcoreRuntime) Descriptor() ([]byte, []int) {
+	return file_mos_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *DcoreRuntime) GetCpu() uint32 {
+	if x != nil {
+		return x.Cpu
+	}
+	return 0
+}
+
+func (x *DcoreRuntime) GetLoopCounter() uint64 {
+	if x != nil {
+		return x.LoopCounter
+	}
+	return 0
+}
+
+func (x *DcoreRuntime) GetOffline() bool {
+	if x != nil {
+		return x.Offline
+	}
+	return false
+}
+
 type Seg6Local struct {
 	state    protoimpl.MessageState `protogen:"open.v1"`
 	Name     string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
@@ -773,7 +836,7 @@ type Seg6Local struct {
 
 func (x *Seg6Local) Reset() {
 	*x = Seg6Local{}
-	mi := &file_mos_proto_msgTypes[6]
+	mi := &file_mos_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -785,7 +848,7 @@ func (x *Seg6Local) String() string {
 func (*Seg6Local) ProtoMessage() {}
 
 func (x *Seg6Local) ProtoReflect() protoreflect.Message {
-	mi := &file_mos_proto_msgTypes[6]
+	mi := &file_mos_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -798,7 +861,7 @@ func (x *Seg6Local) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Seg6Local.ProtoReflect.Descriptor instead.
 func (*Seg6Local) Descriptor() ([]byte, []int) {
-	return file_mos_proto_rawDescGZIP(), []int{6}
+	return file_mos_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *Seg6Local) GetName() string {
@@ -856,7 +919,7 @@ type Seg6Encap struct {
 
 func (x *Seg6Encap) Reset() {
 	*x = Seg6Encap{}
-	mi := &file_mos_proto_msgTypes[7]
+	mi := &file_mos_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -868,7 +931,7 @@ func (x *Seg6Encap) String() string {
 func (*Seg6Encap) ProtoMessage() {}
 
 func (x *Seg6Encap) ProtoReflect() protoreflect.Message {
-	mi := &file_mos_proto_msgTypes[7]
+	mi := &file_mos_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -881,7 +944,7 @@ func (x *Seg6Encap) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Seg6Encap.ProtoReflect.Descriptor instead.
 func (*Seg6Encap) Descriptor() ([]byte, []int) {
-	return file_mos_proto_rawDescGZIP(), []int{7}
+	return file_mos_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *Seg6Encap) GetName() string {
@@ -930,7 +993,7 @@ type List struct {
 
 func (x *List) Reset() {
 	*x = List{}
-	mi := &file_mos_proto_msgTypes[8]
+	mi := &file_mos_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -942,7 +1005,7 @@ func (x *List) String() string {
 func (*List) ProtoMessage() {}
 
 func (x *List) ProtoReflect() protoreflect.Message {
-	mi := &file_mos_proto_msgTypes[8]
+	mi := &file_mos_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -955,7 +1018,7 @@ func (x *List) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use List.ProtoReflect.Descriptor instead.
 func (*List) Descriptor() ([]byte, []int) {
-	return file_mos_proto_rawDescGZIP(), []int{8}
+	return file_mos_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *List) GetType() ObjectType {
@@ -991,6 +1054,7 @@ type Request struct {
 	//	*Request_Seg6EncapDel
 	//	*Request_List
 	//	*Request_DcoresStart
+	//	*Request_DcoresGetRuntime
 	//	*Request_RouteBatch
 	Op            isRequest_Op `protobuf_oneof:"op"`
 	unknownFields protoimpl.UnknownFields
@@ -999,7 +1063,7 @@ type Request struct {
 
 func (x *Request) Reset() {
 	*x = Request{}
-	mi := &file_mos_proto_msgTypes[9]
+	mi := &file_mos_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1011,7 +1075,7 @@ func (x *Request) String() string {
 func (*Request) ProtoMessage() {}
 
 func (x *Request) ProtoReflect() protoreflect.Message {
-	mi := &file_mos_proto_msgTypes[9]
+	mi := &file_mos_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1024,7 +1088,7 @@ func (x *Request) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Request.ProtoReflect.Descriptor instead.
 func (*Request) Descriptor() ([]byte, []int) {
-	return file_mos_proto_rawDescGZIP(), []int{9}
+	return file_mos_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *Request) GetId() uint32 {
@@ -1167,6 +1231,15 @@ func (x *Request) GetDcoresStart() bool {
 	return false
 }
 
+func (x *Request) GetDcoresGetRuntime() uint32 {
+	if x != nil {
+		if x, ok := x.Op.(*Request_DcoresGetRuntime); ok {
+			return x.DcoresGetRuntime
+		}
+	}
+	return 0
+}
+
 func (x *Request) GetRouteBatch() *RouteBatch {
 	if x != nil {
 		if x, ok := x.Op.(*Request_RouteBatch); ok {
@@ -1233,7 +1306,13 @@ type Request_List struct {
 }
 
 type Request_DcoresStart struct {
+	// Lifecycle commands
 	DcoresStart bool `protobuf:"varint,23,opt,name=dcores_start,json=dcoresStart,proto3,oneof"`
+}
+
+type Request_DcoresGetRuntime struct {
+	// Value is ignored
+	DcoresGetRuntime uint32 `protobuf:"varint,24,opt,name=dcores_get_runtime,json=dcoresGetRuntime,proto3,oneof"`
 }
 
 type Request_RouteBatch struct {
@@ -1268,6 +1347,8 @@ func (*Request_List) isRequest_Op() {}
 
 func (*Request_DcoresStart) isRequest_Op() {}
 
+func (*Request_DcoresGetRuntime) isRequest_Op() {}
+
 func (*Request_RouteBatch) isRequest_Op() {}
 
 type Reply struct {
@@ -1280,20 +1361,22 @@ type Reply struct {
 	// list only: one of these is filled, by the requested type
 	NextCursor uint32 `protobuf:"varint,4,opt,name=next_cursor,json=nextCursor,proto3" json:"next_cursor,omitempty"`
 	// For batched requests
-	Count         uint32       `protobuf:"varint,5,opt,name=count,proto3" json:"count,omitempty"`
-	Ifaces        []*Interface `protobuf:"bytes,10,rep,name=ifaces,proto3" json:"ifaces,omitempty"`
-	Adjs          []*Adj       `protobuf:"bytes,11,rep,name=adjs,proto3" json:"adjs,omitempty"`
-	Lkos          []*Lko       `protobuf:"bytes,12,rep,name=lkos,proto3" json:"lkos,omitempty"`
-	Routes        []*Route     `protobuf:"bytes,13,rep,name=routes,proto3" json:"routes,omitempty"`
-	Seg6Locals    []*Seg6Local `protobuf:"bytes,14,rep,name=seg6_locals,json=seg6Locals,proto3" json:"seg6_locals,omitempty"`
-	Seg6Encaps    []*Seg6Encap `protobuf:"bytes,15,rep,name=seg6_encaps,json=seg6Encaps,proto3" json:"seg6_encaps,omitempty"`
+	Count      uint32       `protobuf:"varint,5,opt,name=count,proto3" json:"count,omitempty"`
+	Ifaces     []*Interface `protobuf:"bytes,10,rep,name=ifaces,proto3" json:"ifaces,omitempty"`
+	Adjs       []*Adj       `protobuf:"bytes,11,rep,name=adjs,proto3" json:"adjs,omitempty"`
+	Lkos       []*Lko       `protobuf:"bytes,12,rep,name=lkos,proto3" json:"lkos,omitempty"`
+	Routes     []*Route     `protobuf:"bytes,13,rep,name=routes,proto3" json:"routes,omitempty"`
+	Seg6Locals []*Seg6Local `protobuf:"bytes,14,rep,name=seg6_locals,json=seg6Locals,proto3" json:"seg6_locals,omitempty"`
+	Seg6Encaps []*Seg6Encap `protobuf:"bytes,15,rep,name=seg6_encaps,json=seg6Encaps,proto3" json:"seg6_encaps,omitempty"`
+	// dcores_get_runtime only
+	Dcores        []*DcoreRuntime `protobuf:"bytes,16,rep,name=dcores,proto3" json:"dcores,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Reply) Reset() {
 	*x = Reply{}
-	mi := &file_mos_proto_msgTypes[10]
+	mi := &file_mos_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1305,7 +1388,7 @@ func (x *Reply) String() string {
 func (*Reply) ProtoMessage() {}
 
 func (x *Reply) ProtoReflect() protoreflect.Message {
-	mi := &file_mos_proto_msgTypes[10]
+	mi := &file_mos_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1318,7 +1401,7 @@ func (x *Reply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Reply.ProtoReflect.Descriptor instead.
 func (*Reply) Descriptor() ([]byte, []int) {
-	return file_mos_proto_rawDescGZIP(), []int{10}
+	return file_mos_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *Reply) GetId() uint32 {
@@ -1398,6 +1481,13 @@ func (x *Reply) GetSeg6Encaps() []*Seg6Encap {
 	return nil
 }
 
+func (x *Reply) GetDcores() []*DcoreRuntime {
+	if x != nil {
+		return x.Dcores
+	}
+	return nil
+}
+
 var File_mos_proto protoreflect.FileDescriptor
 
 const file_mos_proto_rawDesc = "" +
@@ -1442,7 +1532,11 @@ const file_mos_proto_rawDesc = "" +
 	"\tlko_index\x18\x04 \x01(\rR\blkoIndex\"1\n" +
 	"\vroute_batch\x12\"\n" +
 	"\x06routes\x18\x01 \x03(\v2\n" +
-	".mos.routeR\x06routes\"\xc1\x01\n" +
+	".mos.routeR\x06routes\"^\n" +
+	"\rdcore_runtime\x12\x10\n" +
+	"\x03cpu\x18\x01 \x01(\rR\x03cpu\x12!\n" +
+	"\floop_counter\x18\x02 \x01(\x04R\vloopCounter\x12\x18\n" +
+	"\aoffline\x18\x03 \x01(\bR\aoffline\"\xc1\x01\n" +
 	"\n" +
 	"seg6_local\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
@@ -1460,7 +1554,7 @@ const file_mos_proto_rawDesc = "" +
 	"\x04sids\x18\x05 \x03(\fR\x04sids\"D\n" +
 	"\x04list\x12$\n" +
 	"\x04type\x18\x01 \x01(\x0e2\x10.mos.object_typeR\x04type\x12\x16\n" +
-	"\x06cursor\x18\x02 \x01(\rR\x06cursor\"\x80\x05\n" +
+	"\x06cursor\x18\x02 \x01(\rR\x06cursor\"\xb0\x05\n" +
 	"\arequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\rR\x02id\x12-\n" +
 	"\tiface_set\x18\n" +
@@ -1479,10 +1573,11 @@ const file_mos_proto_rawDesc = "" +
 	"\x0eseg6_encap_set\x18\x14 \x01(\v2\x0f.mos.seg6_encapH\x00R\fseg6EncapSet\x12&\n" +
 	"\x0eseg6_encap_del\x18\x15 \x01(\tH\x00R\fseg6EncapDel\x12\x1f\n" +
 	"\x04list\x18\x16 \x01(\v2\t.mos.listH\x00R\x04list\x12#\n" +
-	"\fdcores_start\x18\x17 \x01(\bH\x00R\vdcoresStart\x123\n" +
+	"\fdcores_start\x18\x17 \x01(\bH\x00R\vdcoresStart\x12.\n" +
+	"\x12dcores_get_runtime\x18\x18 \x01(\rH\x00R\x10dcoresGetRuntime\x123\n" +
 	"\vroute_batch\x18\x1e \x01(\v2\x10.mos.route_batchH\x00R\n" +
 	"routeBatchB\x04\n" +
-	"\x02op\"\xe2\x02\n" +
+	"\x02op\"\x8e\x03\n" +
 	"\x05reply\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\rR\x02id\x12\x10\n" +
 	"\x03err\x18\x02 \x01(\x05R\x03err\x12\x14\n" +
@@ -1499,7 +1594,8 @@ const file_mos_proto_rawDesc = "" +
 	"\vseg6_locals\x18\x0e \x03(\v2\x0f.mos.seg6_localR\n" +
 	"seg6Locals\x120\n" +
 	"\vseg6_encaps\x18\x0f \x03(\v2\x0f.mos.seg6_encapR\n" +
-	"seg6Encaps*\x8b\x01\n" +
+	"seg6Encaps\x12*\n" +
+	"\x06dcores\x18\x10 \x03(\v2\x12.mos.dcore_runtimeR\x06dcores*\x8b\x01\n" +
 	"\x0einterface_type\x12\x19\n" +
 	"\x15INTERFACE_TYPE_UNSPEC\x10\x00\x12\x17\n" +
 	"\x13INTERFACE_TYPE_PORT\x10\x01\x12\x16\n" +
@@ -1552,7 +1648,7 @@ func file_mos_proto_rawDescGZIP() []byte {
 }
 
 var file_mos_proto_enumTypes = make([]protoimpl.EnumInfo, 5)
-var file_mos_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
+var file_mos_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
 var file_mos_proto_goTypes = []any{
 	(InterfaceType)(0),     // 0: mos.interface_type
 	(LkoType)(0),           // 1: mos.lko_type
@@ -1565,11 +1661,12 @@ var file_mos_proto_goTypes = []any{
 	(*Lko)(nil),            // 8: mos.lko
 	(*Route)(nil),          // 9: mos.route
 	(*RouteBatch)(nil),     // 10: mos.route_batch
-	(*Seg6Local)(nil),      // 11: mos.seg6_local
-	(*Seg6Encap)(nil),      // 12: mos.seg6_encap
-	(*List)(nil),           // 13: mos.list
-	(*Request)(nil),        // 14: mos.request
-	(*Reply)(nil),          // 15: mos.reply
+	(*DcoreRuntime)(nil),   // 11: mos.dcore_runtime
+	(*Seg6Local)(nil),      // 12: mos.seg6_local
+	(*Seg6Encap)(nil),      // 13: mos.seg6_encap
+	(*List)(nil),           // 14: mos.list
+	(*Request)(nil),        // 15: mos.request
+	(*Reply)(nil),          // 16: mos.reply
 }
 var file_mos_proto_depIdxs = []int32{
 	0,  // 0: mos.interface.type:type_name -> mos.interface_type
@@ -1585,21 +1682,22 @@ var file_mos_proto_depIdxs = []int32{
 	8,  // 10: mos.request.lko_set:type_name -> mos.lko
 	9,  // 11: mos.request.route_add:type_name -> mos.route
 	9,  // 12: mos.request.route_del:type_name -> mos.route
-	11, // 13: mos.request.seg6_local_set:type_name -> mos.seg6_local
-	12, // 14: mos.request.seg6_encap_set:type_name -> mos.seg6_encap
-	13, // 15: mos.request.list:type_name -> mos.list
+	12, // 13: mos.request.seg6_local_set:type_name -> mos.seg6_local
+	13, // 14: mos.request.seg6_encap_set:type_name -> mos.seg6_encap
+	14, // 15: mos.request.list:type_name -> mos.list
 	10, // 16: mos.request.route_batch:type_name -> mos.route_batch
 	6,  // 17: mos.reply.ifaces:type_name -> mos.interface
 	7,  // 18: mos.reply.adjs:type_name -> mos.adj
 	8,  // 19: mos.reply.lkos:type_name -> mos.lko
 	9,  // 20: mos.reply.routes:type_name -> mos.route
-	11, // 21: mos.reply.seg6_locals:type_name -> mos.seg6_local
-	12, // 22: mos.reply.seg6_encaps:type_name -> mos.seg6_encap
-	23, // [23:23] is the sub-list for method output_type
-	23, // [23:23] is the sub-list for method input_type
-	23, // [23:23] is the sub-list for extension type_name
-	23, // [23:23] is the sub-list for extension extendee
-	0,  // [0:23] is the sub-list for field type_name
+	12, // 21: mos.reply.seg6_locals:type_name -> mos.seg6_local
+	13, // 22: mos.reply.seg6_encaps:type_name -> mos.seg6_encap
+	11, // 23: mos.reply.dcores:type_name -> mos.dcore_runtime
+	24, // [24:24] is the sub-list for method output_type
+	24, // [24:24] is the sub-list for method input_type
+	24, // [24:24] is the sub-list for extension type_name
+	24, // [24:24] is the sub-list for extension extendee
+	0,  // [0:24] is the sub-list for field type_name
 }
 
 func init() { file_mos_proto_init() }
@@ -1607,7 +1705,7 @@ func file_mos_proto_init() {
 	if File_mos_proto != nil {
 		return
 	}
-	file_mos_proto_msgTypes[9].OneofWrappers = []any{
+	file_mos_proto_msgTypes[10].OneofWrappers = []any{
 		(*Request_IfaceSet)(nil),
 		(*Request_IfaceDel)(nil),
 		(*Request_AdjSet)(nil),
@@ -1622,6 +1720,7 @@ func file_mos_proto_init() {
 		(*Request_Seg6EncapDel)(nil),
 		(*Request_List)(nil),
 		(*Request_DcoresStart)(nil),
+		(*Request_DcoresGetRuntime)(nil),
 		(*Request_RouteBatch)(nil),
 	}
 	type x struct{}
@@ -1630,7 +1729,7 @@ func file_mos_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_mos_proto_rawDesc), len(file_mos_proto_rawDesc)),
 			NumEnums:      5,
-			NumMessages:   11,
+			NumMessages:   12,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

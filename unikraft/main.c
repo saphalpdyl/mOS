@@ -18,9 +18,13 @@
 #include "mos/mlib/core/buffer_pool.h"
 #include "mos/mlib/core/log.h"
 #include "mos/mlib/core/probe.h"
+#include "mos/mnet/fib/adj.h"
+#include "mos/mnet/mnet.h"
+#include "mos/mnet/srv6/seg6.h"
 
 #include "moxy.h"
 #include "uk_moxy.h"
+#include "uktest/scenarios.h"
 #include "unistd.h"
 
 #define MCTRL_CONTROL_DEV_ID   0x0
@@ -33,6 +37,8 @@ UK_LIBPARAM_PARAM_ARR(mctrl_dcore_ids, __u64, MCTRL_DCORE_MAX,
 struct mctrl_instance instance = {0};
 extern uint64_t mos_bench_drop_pkts;
 
+void mctrl_synchronize(struct mctrl_instance *instance);
+
 __noreturn void mctrl_dcore_worker_loop(void)
 {
 	/*
@@ -43,7 +49,8 @@ __noreturn void mctrl_dcore_worker_loop(void)
 	if (uk_lcpu_init(this_lcpu) != 0)
 		uk_lcpu_halt();
 
-	uint64_t idx = uk_pcpuvar_current_get(uk_pcpuvar_cpu_idx);
+	uint64_t cpu_idx = uk_pcpuvar_current_get(uk_pcpuvar_cpu_idx);
+
 #ifdef MOS_LOW_RES_IRQ_MODE
 	if (mos_idle_dcore_init() != 0) {
 		for (;;) {
@@ -63,10 +70,17 @@ __noreturn void mctrl_dcore_worker_loop(void)
 	for (;;) {
 		if (idle_count >= HLT_AFTER_IDLE_COUNT) {
 			idle_count = 0;
+			__atomic_store_n(&instance.dcore_counters[cpu_idx].offline, 1,
+					 __ATOMIC_RELEASE);
 			mos_idle_halt();
+			__atomic_store_n(&instance.dcore_counters[cpu_idx].offline, 0,
+					 __ATOMIC_RELEASE);
 		}
 
-		if (mlib_worker_run_once(instance.workers[idx]) == -ENOBUFS) {
+		instance.dcore_counters[cpu_idx].worker_loop_counter++;
+		instance.dcore_counters[cpu_idx].in_use = 1;
+
+		if (mlib_worker_run_once(instance.workers[cpu_idx]) == -ENOBUFS) {
 			idle_count++;
 			continue;
 		}
@@ -80,8 +94,43 @@ __noreturn void mctrl_dcore_worker_loop(void)
 				    __ATOMIC_ACQUIRE) == 1)
 			break;
 	}
-	mlib_worker_run_loop(instance.workers[idx]);
+	mlib_worker_run_loop(instance.workers[cpu_idx], &instance.dcore_counters[cpu_idx]);
 };
+
+/* RCU pattern: spins until it detects changes in all dcore counters (quiescent state) and applies
+ * removes */
+void mctrl_synchronize(struct mctrl_instance *instance)
+{
+	uint64_t snapshots[MCTRL_DCORE_MAX];
+	for (int i = 0; i < instance->n_workers; i++) {
+		snapshots[i] = __atomic_load_n(&instance->dcore_counters[i].worker_loop_counter,
+					       __ATOMIC_ACQUIRE);
+	}
+
+	for (int i = 0; i < instance->n_workers; i++) {
+		/* Spin while the dcore is online and the counter hasn't changed */
+		while ((!__atomic_load_n(&instance->dcore_counters[i].offline, __ATOMIC_ACQUIRE)) &&
+		       (__atomic_load_n(&instance->dcore_counters[i].worker_loop_counter,
+					__ATOMIC_ACQUIRE) == snapshots[i])) {
+			__builtin_ia32_pause();
+		}
+	}
+
+	/* Quiescent region; free to remove */
+	struct mnet_fib_lko_table *lko_table = instance->glts_store.modules[MNET_WM_LKO_TABLE];
+	mnet_fib_lko_table_reclaim(lko_table);
+
+	struct mnet_fib_adj_table *adj_table = instance->glts_store.modules[MNET_WM_ADJ_TABLE];
+	mnet_fib_adj_table_reclaim(adj_table);
+
+	struct mnet_fib_seg6_encap_table *encap_table =
+		instance->glts_store.modules[MNET_WM_SEG6_ENCAP_TABLE];
+	mnet_fib_seg6_encap_table_reclaim(encap_table);
+
+	struct mnet_fib_seg6_local_table *local_table =
+		instance->glts_store.modules[MNET_WM_SEG6_LOCAL_TABLE];
+	mnet_fib_seg6_local_table_reclaim(local_table);
+}
 
 int main(void)
 {
@@ -142,9 +191,30 @@ int main(void)
 		MLIB_LOG_ERR("mctrl: driver could find the network card");
 		goto cleanup;
 	}
+
+	/* MOCK: one-time test data, remove */
+	struct mlib_interface_config mock_ifaces[] = {
+		{
+			.type = MNET_INTERFACE_TYPE_PORT,
+			.mtu = 0,
+			.mac = {0x02, 0x0, 0x0, 0x0, 0x0, 0x02},
+			.backend = "moxy",
+			.backend_args = "dev=0,n_rx_q=1,n_tx_q=1",
+			.name = "Ethernet/moxy0",
+			.ifindex = 0,
+		},
+	};
+
+	iface_configs = (struct mlib_interface_config *)&mock_ifaces;
+	n_iface_configs = 1;
+
+	MLIB_LOG_INFO(
+		"mctrl: running moxy-build, will ignore all other non-moxy supported interfaces");
+
 #else
 	iface_configs = mnet_net_get_detected_interfaces();
 	n_iface_configs = mnet_net_get_detected_interfaces_count();
+
 #endif
 
 	if (!iface_configs) {
@@ -167,39 +237,25 @@ int main(void)
 		}
 	}
 
-	///* MOCK: one-time test data, remove */
-	// struct mlib_interface_config mock_ifaces[] = {
-	//	{
-	//		.type = MNET_INTERFACE_TYPE_PORT,
-	//		.mtu = 0,
-	//		.mac = {0x02, 0x0, 0x0, 0x0, 0x0, 0x02},
-	//		.backend = "moxy",
-	//		.backend_args = "dev=0,n_rx_q=1,n_tx_q=1",
-	//		.name = "moxy0",
-	//		.ifindex = 0,
-	//	},
-	// };
-	// for (uint32_t i = 0; i < 1; i++) {
-	//	if ((res = mapi_iface_set(instance.glts_store.modules, &buf_pool,
-	//				  &mock_ifaces[i])) < 0)
-	//		MLIB_LOG_ERR("mock: iface %u failed: err=%d", i, res);
-	// }
-
 	/* 260K routes from tests/data/bench/fib/routes.txt; hairpin every adj back out moxy0 to
 	 * TRex */
 	static struct mos_config fib_cfg;
 	mos_config_init(&fib_cfg);
-	// if ((res = mos_uktest_config(&fib_cfg, "fib")) < 0) {
-	//	MLIB_LOG_ERR("mock: fib config failed: err=%d", res);
-	//	goto cleanup;
-	// }
-	//  fib_cfg.n_interfaces = 0;
-	//  const uint8_t trex_mac[6] = {0x90, 0xe2, 0xba, 0xeb, 0x01, 0x88};
-	//  for (uint32_t i = 0; i < fib_cfg.n_static_adjs; i++) {
-	//	fib_cfg.static_adjs[i].tx_if = 0;
-	//	memcpy(fib_cfg.static_adjs[i].far_da, trex_mac, sizeof(trex_mac));
-	//  }
+
+#ifdef MOXY_DRIVER
+	/* START MOCK */
+	if ((res = mos_uktest_config(&fib_cfg, "fib")) < 0) {
+		MLIB_LOG_ERR("mock: fib config failed: err=%d", res);
+		goto cleanup;
+	}
+	fib_cfg.n_interfaces = 0;
+	const uint8_t trex_mac[6] = {0x90, 0xe2, 0xba, 0xeb, 0x01, 0x88};
+	for (uint32_t i = 0; i < fib_cfg.n_static_adjs; i++) {
+		fib_cfg.static_adjs[i].tx_if = 0;
+		memcpy(fib_cfg.static_adjs[i].far_da, trex_mac, sizeof(trex_mac));
+	}
 	/* END MOCK */
+#endif
 
 	for (int idx = 0; idx < instance.n_workers; idx++) {
 		uint64_t i = mctrl_dcore_ids[idx];
@@ -265,6 +321,9 @@ int main(void)
 
 		/* Polls the driver and checks for TCP timeouts*/
 		mctrl_net_poll();
+
+		/* Wait until quiescent state and synchronize */
+		mctrl_synchronize(&instance);
 
 #ifdef MOS_LOW_RES_IRQ_MODE
 		mos_idle_halt();

@@ -108,6 +108,15 @@ message route_batch {
   repeated route routes = 1;
 }
 
+// One dcore, for lc show-cores
+message dcore_runtime {
+  uint32 cpu = 1;
+  // Loop passes so far; goes up while the dcore runs
+  uint64 loop_counter = 2;
+  // Halted in idle mode, or not started yet
+  bool offline = 3;
+}
+
 message seg6_local {
   string name = 1;
   uint32 index = 2;
@@ -151,7 +160,10 @@ message request {
     string seg6_encap_del = 21;
     list list = 22;
 
+    // Lifecycle commands
     bool dcores_start = 23;
+    // Value is ignored
+    uint32 dcores_get_runtime = 24;
 
     route_batch route_batch = 30;
   }
@@ -176,4 +188,7 @@ message reply {
   repeated route routes = 13;
   repeated seg6_local seg6_locals = 14;
   repeated seg6_encap seg6_encaps = 15;
+
+  // dcores_get_runtime only
+  repeated dcore_runtime dcores = 16;
 }

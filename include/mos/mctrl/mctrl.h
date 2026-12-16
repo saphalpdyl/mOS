@@ -34,6 +34,7 @@ void list_routes(struct mctrl_instance *mi, uint32_t cursor, mos_reply *rep);
 void list_seg6_locals(struct mctrl_instance *mi, uint32_t cursor, mos_reply *rep);
 void list_seg6_encaps(struct mctrl_instance *mi, uint32_t cursor, mos_reply *rep);
 int list(struct mctrl_instance *mi, const mos_list *l, mos_reply *rep);
+int dcores_get_runtime(struct mctrl_instance *mi, mos_reply *rep);
 
 int mctrl_handle_request(struct mctrl_instance *instance, uint8_t *buf, uint32_t len,
 			 uint8_t *reply, uint32_t reply_len);
