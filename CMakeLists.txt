@@ -73,6 +73,10 @@ add_library(mnet OBJECT
         src/mnet/srv6/seg6_encap.c
         src/mnet/control/punt.c
         src/mnet/control/punt.c
+        src/mnet/ip6/ip6_icmp_rewrite.c
+        src/mnet/ip6/ip6_icmp_input.c
+        include/mos/mnet/ip6/icmp6.h
+        src/mnet/ip6/ip6_local.c
 )
 target_link_libraries(mnet PUBLIC mlib)
 

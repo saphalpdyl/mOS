@@ -8,7 +8,6 @@
 #include <stdint.h>
 
 #include "mos/common.h"
-#include "mos/mnet/scratch/scratch.h"
 
 /* https://en.wikipedia.org/wiki/List_of_IP_protocol_numbers */
 #define MNET_IP6_EXT_PROTO_ROUTING 43

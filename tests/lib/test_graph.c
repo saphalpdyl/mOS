@@ -12,6 +12,23 @@
 
 #include "test_common.h"
 
+/* mlib_worker_init requires interface-tx@punt; fwd_tests has no mnet to provide it */
+static uint32_t punt_stub_process_frame(struct mlib_worker *worker, mlib_rte_handle_t rte,
+					mlib_frame_handle_t frame)
+{
+	(void)worker;
+	(void)rte;
+	(void)frame;
+
+	return 0;
+}
+
+MLIB_NODE_REGISTER(punt_stub) = {
+	.name = "interface-tx@punt",
+	.process_frame = punt_stub_process_frame,
+	.type = MLIB_NODE_TYPE_INTERNAL,
+};
+
 TEST(test_graph_run_once_with_send)
 {
 	struct mlib_pool pool;
@@ -26,7 +43,8 @@ TEST(test_graph_run_once_with_send)
 	CHECK(mlib_frame_pool_init(&frame_pool, MLIB_FRAME_POOL_N) == 0);
 
 	struct mlib_worker worker;
-	res = mlib_worker_init(&worker, &pool, &config, &frame_pool, NULL);
+	struct mlib_worker_global_data global_data = {.n_workers = 1};
+	res = mlib_worker_init(&worker, &pool, &config, &frame_pool, NULL, &global_data, 0);
 
 	CHECK(res == 0);
 
@@ -43,7 +61,8 @@ TEST(test_graph_run_once_with_send)
 		if (strcmp(node->name, "send") == 0)
 			CHECK(rte->counter_calls == 1);
 
-		CHECK(rte->counter_packets == 290);
+		if (strcmp(node->name, "drop") == 0 || strcmp(node->name, "send") == 0)
+			CHECK(rte->counter_packets == 290);
 	}
 
 	CHECK(pool.n_free == MLIB_POOL_N);

@@ -13,6 +13,7 @@
 #include "mos/mnet/fib/hash.h"
 #include "mos/mnet/fib/lko.h"
 #include "mos/mnet/fib/lpm.h"
+#include "mos/mnet/ip6/icmp6.h"
 #include "mos/mnet/ip6/ip6.h"
 #include "mos/mnet/ip6/ip6_hdr.h"
 #include "mos/mnet/mnet.h"
@@ -24,7 +25,8 @@ enum {
 	NODE_NEXT_SEG6_LOCAL,
 	NODE_NEXT_SEG6_LOCAL_DECAP,
 	NODE_NEXT_SEG6_ENCAP,
-	NODE_NEXT_ICMP,
+	NODE_NEXT_IP6_LOCAL,
+	NODE_NEXT_ICMP_REWRITE,
 };
 
 static __mos_always_inline struct mnet_fib_lpm_hash_table *
@@ -148,9 +150,10 @@ static __mos_always_inline void mnet_process_pkt_group(struct mlib_worker *worke
 		}
 
 		if (lko.next_type != MNET_FIB_LKO_LOCAL && hdrs[i]->hop_limit <= 1) {
-			/* TODO: Replace with ICMP write */
 			MLIB_LOG_DEBUG("err: non-local ip6 packet with hop limit <= 1");
-			nexts[pos + i] = NODE_NEXT_DROP;
+			nexts[pos + i] = NODE_NEXT_ICMP_REWRITE;
+			((struct mnet_scratch *)buf[i]->scratch)->icmp.type =
+				MNET_ICMP6_TYPE_TIME_EXCD;
 			continue;
 		}
 
@@ -232,9 +235,14 @@ MLIB_NODE_REGISTER(ip6_lookup) = {
 	.init = init,
 	.deinit = deinit,
 	.process_frame = process_frame,
-	.nexts = {[NODE_NEXT_DROP] = "drop",
-		  [NODE_NEXT_IP6_REWRITE] = "ip6-rewrite",
-		  [NODE_NEXT_SEG6_LOCAL] = "seg6-local",
-		  [NODE_NEXT_SEG6_LOCAL_DECAP] = "seg6-local-decap",
-		  [NODE_NEXT_SEG6_ENCAP] = "seg6-encap"},
+	.nexts =
+		{
+			[NODE_NEXT_DROP] = "drop",
+			[NODE_NEXT_IP6_REWRITE] = "ip6-rewrite",
+			[NODE_NEXT_SEG6_LOCAL] = "seg6-local",
+			[NODE_NEXT_SEG6_LOCAL_DECAP] = "seg6-local-decap",
+			[NODE_NEXT_SEG6_ENCAP] = "seg6-encap",
+			[NODE_NEXT_IP6_LOCAL] = "ip6-local",
+			[NODE_NEXT_ICMP_REWRITE] = "ip6-icmp-rewrite",
+		},
 };

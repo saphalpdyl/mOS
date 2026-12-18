@@ -63,11 +63,11 @@ static uint32_t fetch_ack_seq(struct mlib_ring *ring, uint32_t seq, uint32_t max
 /* Cleans up to max, checks they are numbered from seq, acks them all; returns how many */
 static uint32_t clean_ack_seq(struct mlib_ring *ring, uint32_t seq, uint32_t max)
 {
-	struct mlib_ring_desc out[N * 2];
+	uint32_t out[N * 2];
 
 	uint32_t n = mlib_ring_clean(ring, out, max);
 	for (uint32_t i = 0; i < n; i++)
-		CHECK(out[i].buf_idx == seq + i);
+		CHECK(out[i] == seq + i);
 
 	mlib_ring_ack_clean(ring, n);
 	return n;
@@ -117,11 +117,12 @@ TEST(test_ring_empty)
 {
 	struct mlib_ring ring;
 	struct mlib_ring_desc out[N];
+	uint32_t cleaned[N];
 
 	ring_setup(&ring, 0);
 
 	CHECK(mlib_ring_fetch(&ring, out, N) == 0);
-	CHECK(mlib_ring_clean(&ring, out, N) == 0);
+	CHECK(mlib_ring_clean(&ring, cleaned, N) == 0);
 
 	ring_destroy(&ring);
 }
@@ -138,8 +139,9 @@ TEST(test_ring_add_fetch_clean_roundtrip)
 
 	/* Everything handed back: empty again */
 	struct mlib_ring_desc out[N];
+	uint32_t cleaned[N];
 	CHECK(mlib_ring_fetch(&ring, out, N) == 0);
-	CHECK(mlib_ring_clean(&ring, out, N) == 0);
+	CHECK(mlib_ring_clean(&ring, cleaned, N) == 0);
 
 	ring_destroy(&ring);
 }
@@ -183,6 +185,7 @@ TEST(test_ring_clean_stops_at_head)
 {
 	struct mlib_ring ring;
 	struct mlib_ring_desc out[N];
+	uint32_t cleaned[N];
 
 	ring_setup(&ring, 0);
 
@@ -193,7 +196,7 @@ TEST(test_ring_clean_stops_at_head)
 	CHECK(mlib_ring_ack_fetch(&ring, 2) == 0);
 
 	CHECK(clean_ack_seq(&ring, 0, N) == 2);
-	CHECK(mlib_ring_clean(&ring, out, N) == 0);
+	CHECK(mlib_ring_clean(&ring, cleaned, N) == 0);
 
 	ring_destroy(&ring);
 }
@@ -351,13 +354,13 @@ static void *stress_producer(void *arg)
 	for (uint32_t i = 0; i < STRESS_BUFS; i++)
 		free_bufs[i] = i;
 
-	struct mlib_ring_desc cleaned[STRESS_BATCH];
+	uint32_t cleaned[STRESS_BATCH];
 	uint64_t seq = 0;
 
 	while (seq < STRESS_ITEMS) {
 		uint32_t n_got = mlib_ring_clean(&s->ring, cleaned, STRESS_BATCH);
 		for (uint32_t i = 0; i < n_got; i++)
-			free_bufs[n_free++] = cleaned[i].buf_idx;
+			free_bufs[n_free++] = cleaned[i];
 		mlib_ring_ack_clean(&s->ring, n_got);
 
 		if (n_free == 0)

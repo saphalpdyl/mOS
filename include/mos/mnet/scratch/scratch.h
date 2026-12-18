@@ -11,12 +11,13 @@
 
 #define MNET_L2_TYPE_BROADCAST 0x1
 #define MNET_L2_TYPE_UNICAST   0x2
-#define MNET_L2_TYPE_MULTICAST 0x3
+#define MNET_L2_TYPE_MULTICAST 0x4
 
-#define MNET_L3_TYPE_UNICAST	0x1
-#define MNET_L3_TYPE_MULTICAST	0x2
-#define MNET_L3_TYPE_BROADCAST	0x3
-#define MNET_L3_TYPE_LINK_LOCAL 0x10
+#define MNET_L3_TYPE_UNICAST	 0x1
+#define MNET_L3_TYPE_MULTICAST	 0x2
+#define MNET_L3_TYPE_BROADCAST	 0x4
+#define MNET_L3_TYPE_UNSPECIFIED 0x0
+#define MNET_L3_TYPE_LINK_LOCAL	 0x10
 
 #define MNET_L3_TYPE_CAST_MASK	0x0F
 #define MNET_L3_TYPE_SCOPE_MASK 0xF0
@@ -39,13 +40,16 @@ struct __attribute__((packed)) mnet_scratch {
 	uint8_t l3_flag; /* MNET_L3_TYPE_* */
 	uint32_t fib_idx;
 
-	/* LKO-specific */
 	union {
 		uint32_t obj_idx; /* Used by writers */
 
 		/* Used by readers*/
 		uint32_t adj_idx;
 		uint32_t seg6_idx;
+		struct {
+			uint8_t type;
+			uint8_t code;
+		} icmp;
 	};
 	struct mnet_ip6_ext_hdr_scratch ip6_ext_hdrs;
 };

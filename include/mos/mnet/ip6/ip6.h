@@ -16,11 +16,18 @@
 
 typedef uint8_t mnet_ip6_t[MNET_IP6_ADDR_SIZE];
 
+static const mnet_ip6_t MNET_IP6_UNSPECIFIED_ADDR = {0};
+
 static __mos_always_inline int mnet_ip6_is_link_local(const mnet_ip6_t ip6)
 {
 	/* 0xfe for the first bit and the first two bits of the second byte must be 10 to be a part
 	 * of fe80::/10 (Link local prefix) */
 	return (ip6[0] == 0xFE && (ip6[1] & 0xc0) == 0x80) ? 1 : 0;
+}
+
+static __mos_always_inline int mnet_ip6_is_unspecified(const mnet_ip6_t ip6)
+{
+	return memcmp(ip6, MNET_IP6_UNSPECIFIED_ADDR, sizeof(mnet_ip6_t)) == 0 ? 1 : 0;
 }
 
 static __mos_always_inline int mnet_ip6_is_multicast(const mnet_ip6_t ip6)
@@ -62,6 +69,31 @@ static __mos_always_inline void mnet_ip6_mask(uint64_t *out_hi, uint64_t *out_lo
 {
 	mnet_ip6_load(out_hi, out_lo, addr);
 	mnet_ip6_mask_u64(out_hi, out_lo, prefix_len);
+}
+
+/* Internet checksum (RFC 1071): adds len bytes to sum, high byte first */
+static __mos_always_inline uint32_t mnet_csum_add(uint32_t sum, const uint8_t *p, uint32_t len)
+{
+	while (len > 1) {
+		sum += ((uint32_t)p[0] << 8) | p[1];
+		p += 2;
+		len -= 2;
+	}
+
+	/* Odd byte left: high half of a word whose low half is 0 */
+	if (len == 1)
+		sum += (uint32_t)p[0] << 8;
+
+	return sum;
+}
+
+/* Folds the carries into 16 bits and inverts */
+static __mos_always_inline uint16_t mnet_csum_finish(uint32_t sum)
+{
+	while (sum > 0xFFFF)
+		sum = (sum & 0xFFFF) + (sum >> 16);
+
+	return (uint16_t)~sum;
 }
 
 #endif // MOS_IP6_H

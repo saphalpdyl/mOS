@@ -165,6 +165,10 @@ static struct mlib_interface_config detected_interfaces[MNET_MAX_INTERFACES] = {
 static char backend_args[MNET_MAX_INTERFACES][16];
 static char interface_names[MNET_MAX_INTERFACES][16];
 static uint32_t n_detected_interfaces = 0;
+static mnet_ip6_t iface_addrs[] = {
+	{0xfe, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xfe, 0, 0, 0x02},
+	{0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff},
+};
 
 int mctrl_net_init(unsigned int dev_id)
 {
@@ -205,6 +209,8 @@ int mctrl_net_init(unsigned int dev_id)
 			.ifindex = i + 1,
 			.name = interface_names[i],
 			.backend_args = backend_args[i],
+			.ip6_addrs = iface_addrs,
+			.n_ip6_addrs = 2,
 		};
 
 		n_detected_interfaces++;
