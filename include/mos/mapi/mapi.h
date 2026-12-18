@@ -11,13 +11,10 @@
 
 /* modules: the table pointers, indexed by MNET_WM_*. 0 or a negative errno */
 int mapi_iface_set(void **modules, struct mlib_pool *pool, const struct mlib_interface_config *c);
-int mapi_lko_set(void **modules, uint32_t slot,
-		 const struct mnet_fib_lko_config_static *c);
-int mapi_adj_set(void **modules, uint32_t slot,
-		 const struct mnet_fib_adj_config_static *c);
+int mapi_lko_set(void **modules, uint32_t slot, const struct mnet_fib_lko_config_static *c);
+int mapi_adj_set(void **modules, uint32_t slot, const struct mnet_fib_adj_config_static *c);
 int mapi_route_add(void **modules, const struct mnet_fib_route_config_static *c);
-int mapi_seg6_local_set(void **modules, uint32_t slot,
-			const struct mnet_fib_seg6_config_static *c);
+int mapi_seg6_local_set(void **modules, uint32_t slot, const struct mnet_fib_seg6_config_static *c);
 int mapi_seg6_encap_set(void **modules, uint32_t slot,
 			const struct mnet_fib_seg6_encap_config_static *c);
 

@@ -86,8 +86,6 @@
 		worker_res = mnet_interface_global_open_all(                                \
 			mctrl->glts_store.modules, config.interfaces, config.n_interfaces); \
 	if (worker_res == 0)                                                                \
-		worker_res = test_open_punt_standin(mctrl->glts_store.modules);             \
-	if (worker_res == 0)                                                                \
 		worker_res = mlib_worker_init(&worker, &pool, &config, &frame_pool,         \
 					      mctrl->glts_store.modules, &global_data, 0);
 
@@ -97,12 +95,12 @@
 	(void)worker_res
 
 /* Ports (keys, then each port once), worker, tables, then the pool their buffers came from */
-#define CLEANUP_WORKER()                                          \
-	test_close_ports(&worker, mctrl->glts_store.modules);     \
-	mlib_worker_free(&worker);                                \
-	mctrl_lifecycle_deinit(mctrl);        \
-	free(mctrl);                          \
-	mlib_frame_pool_destroy(&frame_pool); \
+#define CLEANUP_WORKER()                                      \
+	test_close_ports(&worker, mctrl->glts_store.modules); \
+	mlib_worker_free(&worker);                            \
+	mctrl_lifecycle_deinit(mctrl);                        \
+	free(mctrl);                                          \
+	mlib_frame_pool_destroy(&frame_pool);                 \
 	mlib_pool_destroy(&pool)
 
 /*

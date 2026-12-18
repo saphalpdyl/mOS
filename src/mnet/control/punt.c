@@ -1,0 +1,215 @@
+/* SPDX-License-Identifier: BSD-3-Clause */
+/*
+ * Copyright (c) 2026 saphalpdyl.
+ */
+
+#include "mos/mlib/core/log.h"
+#include "mos/mlib/core/ring.h"
+#include "mos/mnet/interface.h"
+
+#define MNET_PUNT_BURST_TX   256
+#define MNET_PUNT_BURST_RX   256
+#define MNET_PUNT_WORKER_MAX 16
+
+struct mnet_punt_data {
+	char label[16];
+	struct mlib_ring tx_rings[MNET_PUNT_WORKER_MAX];
+	struct mlib_ring rx_rings[MNET_PUNT_WORKER_MAX];
+
+	uint32_t n_workers;
+};
+
+struct mnet_punt_key {
+	struct mlib_ring *tx_ring; /* From the dataplane's perspective, which ring buffer it sends
+			      to/cleans */
+	struct mlib_ring *rx_ring;
+	uint32_t worker_id;
+
+	struct mlib_pool *pool;
+};
+
+static int port_close_rx(void *port, void *key)
+{
+	(void)port;
+
+	struct mnet_punt_key *k = key;
+	mlib_ring_destroy(k->rx_ring);
+	free(k);
+
+	return 0;
+}
+
+static int port_close_tx(void *port, void *key)
+{
+	(void)port;
+
+	struct mnet_punt_key *k = key;
+	mlib_ring_destroy(k->tx_ring);
+	free(k);
+
+	return 0;
+}
+
+static int global_close(void **port)
+{
+	free(*port);
+	*port = NULL;
+
+	return 0;
+}
+
+static int global_open(struct mnet_interface *iface, const char *args, void **port)
+{
+	(void)args;
+
+	struct mnet_punt_data *p = aligned_alloc(MLIB_CACHE_LINE_SIZE, sizeof(*p));
+	if (!p)
+		return -ENOMEM;
+	__builtin_memset(p, 0, sizeof(*p));
+
+	memcpy(p->label, iface->name, sizeof(char) * 16);
+	*port = p;
+
+	iface->caps |= MNET_IF_CAP_RX | MNET_IF_CAP_TX;
+
+	return 0;
+}
+
+static int port_open_tx(struct mnet_interface *iface, void *key, void *port)
+{
+	(void)port;
+	(void)iface;
+
+	struct mnet_punt_key *k = key;
+
+	int res;
+	if ((res = mlib_ring_init(k->tx_ring, 1024, 256)) < 0) {
+		MLIB_LOG_ERR("punt_backend: ring tx init failed: err=%d", res);
+		return -EINVAL;
+	}
+
+	return 0;
+}
+
+static int port_open_rx(struct mnet_interface *iface, void *key, void *port)
+{
+	(void)port;
+	(void)iface;
+
+	struct mnet_punt_key *k = key;
+
+	int res;
+	if ((res = mlib_ring_init(k->rx_ring, 1024, 256)) < 0) {
+		MLIB_LOG_ERR("punt_backend: ring rx init failed: err=%d", res);
+		return -EINVAL;
+	}
+
+	return 0;
+}
+
+static int global_start(struct mnet_interface *iface, void *port)
+{
+	(void)iface;
+	(void)port;
+
+	return 0;
+}
+
+/* Punting up to the control plane */
+static uint32_t tx(void *port, void *key, const uint32_t *bufs, uint32_t n)
+{
+	(void)port;
+
+	struct mnet_punt_key *k = key;
+
+	if (n > MNET_PUNT_BURST_TX)
+		n = MNET_PUNT_BURST_TX;
+
+	struct mlib_ring_desc descs[MNET_PUNT_BURST_TX];
+	for (uint32_t i = 0; i < n; i++) {
+		descs[i].buf_idx = bufs[i];
+		descs[i].metadata = 0;
+	}
+
+	uint8_t should_clean = 0;
+	int can_add = mlib_ring_add(k->tx_ring, descs, n, &should_clean);
+
+	if (should_clean) {
+		uint32_t clean_idxs[MNET_PUNT_BURST_TX];
+		uint32_t cleaned = mlib_ring_clean(k->tx_ring, clean_idxs, MNET_PUNT_BURST_TX);
+		int failures = mlib_pool_free_batch(k->pool, clean_idxs, cleaned);
+		if (failures > 0)
+			MLIB_LOG_ERR("punt_backend: got failures=%d during cleanup", failures);
+		mlib_ring_ack_clean(k->tx_ring, cleaned - failures);
+	}
+
+	if (can_add < 0) {
+		return 0;
+	}
+
+	return can_add;
+}
+
+/* Recieving pkts from the control plane */
+static uint32_t rx(void *port, void *key, uint32_t *bufs, uint32_t max)
+{
+	(void)port;
+	(void)key;
+	(void)bufs;
+	(void)max;
+
+	return 0;
+}
+
+static int init_key_for_worker(struct mnet_interface *iface, void **key, uint32_t worker_id,
+			       uint32_t n_workers, struct mlib_worker *worker)
+{
+	(void)n_workers;
+
+	struct mnet_punt_data *p = iface->port;
+	p->n_workers = n_workers;
+
+	struct mnet_punt_key *k = calloc(1, sizeof(struct mnet_punt_key));
+	if (!k)
+		return -ENOMEM;
+
+	if (worker_id >= MNET_PUNT_WORKER_MAX) {
+		MLIB_LOG_ERR("punt_backend: worker_id exceeds max dcores.");
+		return -EINVAL;
+	}
+
+	k->tx_ring = &p->tx_rings[worker_id];
+	k->rx_ring = &p->rx_rings[worker_id];
+	k->worker_id = worker_id;
+	k->pool = worker->pool;
+
+	*key = k;
+	return 0;
+}
+
+MNET_INTERFACE_STATIC_NODE_DECLARE(punt) = {
+	.config =
+		{
+			.name = "punt",
+			.backend = "punt",
+			.backend_args = "punt_to=ccore",
+			.ifindex = MNET_MAX_INTERFACES - 1,
+			.mtu = 9000,
+			.type = MNET_INTERFACE_TYPE_PORT,
+		},
+	.allow_delete = 0,
+};
+
+MNET_REGISTER_INTERFACE_BACKEND(punt) = {
+	.name = "punt",
+	.port_open_rx = port_open_rx,
+	.port_open_tx = port_open_tx,
+	.rx = rx,
+	.tx = tx,
+	.port_close_rx = port_close_rx,
+	.port_close_tx = port_close_tx,
+	.global_open = global_open,
+	.global_start = global_start,
+	.global_close = global_close,
+	.init_key_for_worker = init_key_for_worker,
+};

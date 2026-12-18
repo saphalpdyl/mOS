@@ -67,10 +67,12 @@ static int moxy_add_dev(struct pci_device *dev)
 		return 0;
 	}
 
+	/* Stacon = STAtus CONtrol*/
 	uint32_t stacon_id = pci_read32(dev, 0x4);
 	uint16_t control_reg = (uint16_t)((stacon_id & MOXY_MASK_32_LO));
 
 	uk_pr_err("moxy: got control_reg=0x%x\n\n", control_reg);
+	/* PCI Bus Master Enable */
 	pci_write32(dev, 0x4, stacon_id | 0x4);
 
 	uint32_t devven_id = pci_read32(dev, 0x0);

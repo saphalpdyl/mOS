@@ -22,6 +22,7 @@
 
 enum {
 	NODE_NEXT_DROP,
+	NODE_NEXT_PUNT,
 	NODE_NEXT_ICMP,
 };
 
@@ -146,6 +147,7 @@ MLIB_NODE_REGISTER(ip6_rewrite) = {
 	.nexts =
 		{
 			[NODE_NEXT_DROP] = "drop",
+			[NODE_NEXT_PUNT] = "interface-tx@punt",
 		},
 	.type = MLIB_NODE_TYPE_INTERNAL,
 };

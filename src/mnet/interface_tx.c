@@ -128,6 +128,7 @@ static int interface_registration_instances(struct mlib_worker *worker,
 			.this_node_reg = this_node_handle,
 			.data = data,
 			.name = rte_name,
+			.standalone = iface->builtin,
 		};
 		worker->rtes[worker->n_rtes] = rte;
 		worker->n_rtes++;

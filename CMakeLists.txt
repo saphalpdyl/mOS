@@ -26,6 +26,7 @@ target_include_directories(mproto PUBLIC src/mctrl/proto ${NANOPB_INCLUDE_DIRS})
 
 #[[Main library that defines the processing logic]]
 add_library(mlib OBJECT
+        src/mlib/core/ring.c
         src/mlib/core/buffer.c
         src/mlib/core/buffer_pool.c
         src/mlib/core/log.c
@@ -36,6 +37,7 @@ add_library(mlib OBJECT
         src/mlib/graph/graph_dot.c
         src/mlib/graph/drop.c
         include/mos/mlib/core/rcu.h
+        include/mos/mlib/core/ring.h
 )
 target_include_directories(mlib PUBLIC include)
 # -g stays on in Release so perf can resolve symbols
@@ -69,6 +71,8 @@ add_library(mnet OBJECT
         src/mnet/srv6/seg6_local.c
         src/mnet/srv6/seg6_decap.c
         src/mnet/srv6/seg6_encap.c
+        src/mnet/control/punt.c
+        src/mnet/control/punt.c
 )
 target_link_libraries(mnet PUBLIC mlib)
 
@@ -125,8 +129,10 @@ add_executable(fwd_tests
         tests/lib/test_generic_pool.c
         tests/lib/test_buffer.c
         tests/lib/test_graph.c
+        tests/lib/test_atomic_ring.c
 )
-target_link_libraries(fwd_tests PRIVATE mtest_common mlib)
+find_package(Threads REQUIRED)
+target_link_libraries(fwd_tests PRIVATE mtest_common mlib Threads::Threads)
 add_test(NAME fwd_tests COMMAND fwd_tests)
 
 #[[pcap backend only]]

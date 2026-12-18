@@ -90,8 +90,18 @@ struct __attribute__((aligned(MLIB_CACHE_LINE_SIZE))) mnet_interface {
 	const struct mnet_interface_backend *backend;
 	void *port;    /* backend-private, from global_opens */
 	uint32_t caps; /* MNET_IF_CAP_* from global_open */
+	uint8_t builtin;
 };
 
+struct __attribute__((aligned(MLIB_CACHE_LINE_SIZE))) mnet_interface_static_node {
+	struct mlib_interface_config config;
+	uint8_t allow_delete;
+};
+
+#define MNET_INTERFACE_STATIC_NODE_DECLARE(name)                                 \
+	__attribute__((section("mnet_interface_static_nodes"),                   \
+		       __used__)) static const struct mnet_interface_static_node \
+		mnet_interface_static_##name
 
 #define MNET_REGISTER_INTERFACE_BACKEND(name)                                \
 	__attribute__((section("mnet_interface_backends"),                   \

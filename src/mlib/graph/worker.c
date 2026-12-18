@@ -180,6 +180,11 @@ int mlib_worker_init(struct mlib_worker *worker, struct mlib_pool *pool, void *c
 		return -EINVAL;
 	}
 
+	if (mlib_worker_find_rte_by_name(worker, "interface-tx@punt") == MLIB_RTE_HANDLE_NONE) {
+		MLIB_LOG_ERR("no 'punt tx interface' node registered");
+		return -EINVAL;
+	}
+
 	for (uint32_t i = 0; i < worker->n_rtes; i++) {
 		struct mlib_rte *rte = &worker->rtes[i];
 		const struct mlib_node *reg = mlib_get_node(rte->this_node_reg);

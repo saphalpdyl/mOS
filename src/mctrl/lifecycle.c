@@ -8,12 +8,18 @@
 #include <stdlib.h>
 
 #include "mos/common.h"
+#include "mos/mapi/mapi.h"
 #include "mos/mctrl/hashmap.h"
 #include "mos/mnet/fib/adj.h"
 #include "mos/mnet/fib/lpm.h"
 #include "mos/mnet/interface.h"
 #include "mos/mnet/mnet.h"
 #include "mos/mnet/srv6/seg6.h"
+
+extern const struct mnet_interface_static_node __start_mnet_interface_static_nodes[]
+	__attribute__((weak));
+extern const struct mnet_interface_static_node __stop_mnet_interface_static_nodes[]
+	__attribute__((weak));
 
 uint32_t mctrl_name_to_slot(struct mctrl_instance *instance, uint8_t glt_mod_id, const char *key)
 {
@@ -194,6 +200,20 @@ fail:
 		    seg6_encap_table);
 	return res;
 }
+
+// /*
+//  * Initializes the tables; loops through the registered static nodes (punt etc.) and adds them to
+//  * the table before anything else
+//  */
+// int mctrl_lifcycle_interface_init(struct mctrl_instance *instance)
+// {
+// 	for (const struct mnet_interface_static_node *reg = __start_mnet_interface_static_nodes;
+// 	     reg < __stop_mnet_interface_static_nodes; reg++) {
+// 		mapi_iface_set(instance->glts_store.modules)
+// 	}
+
+// 	return 0;
+// }
 
 static void free_mod_in_map(struct mctrl_instance *instance, uint32_t mod_id)
 {

@@ -110,6 +110,7 @@ struct mlib_rte {
 
 	/* Cold: init/debug only. Static: reg->name; instances: owned by the worker */
 	const char *name;
+	uint8_t standalone;
 };
 
 /* Returns the local edge index from `from` to `to` (reused if it exists), or -errno */

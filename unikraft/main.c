@@ -255,22 +255,6 @@ int main(void)
 	if (instance.n_workers != 0) {
 		mnet_interface_global_open_all(instance.glts_store.modules, iface_configs,
 					       n_iface_configs);
-
-		// for (int i = 0; i < n_iface_configs; i++) {
-		// }
-
-		// for (int i = 0; i < n_iface_configs; i++) {
-		// 	/* Round robin */
-		// 	int worker_idx = i % instance.n_workers;
-		// 	/* pools and workers are referenced by CPU number instead of worker index*/
-		// 	uint32_t cpu = mctrl_dcore_ids[worker_idx];
-
-		// 	if ((res = mapi_iface_set(instance.glts_store.modules, &instance.pool[cpu],
-		// 				  &iface_configs[i])) < 0) {
-		// 		MLIB_LOG_ERR("mock: iface %d failed: err=%d", i, res);
-		// 		continue;
-		// 	}
-		// }
 	}
 
 	/* 260K routes from tests/data/bench/fib/routes.txt; hairpin every adj back out moxy0 to
@@ -422,6 +406,22 @@ int main(void)
 	}
 
 cleanup:
+	if (instance.glts_store.modules[MNET_WM_IFACE_TABLE]) {
+		for (int i = 0; i < MNET_MAX_INTERFACES; i++) {
+			const struct mnet_interface *iface = mnet_interface_table_get(
+				instance.glts_store.modules[MNET_WM_IFACE_TABLE], i);
+			if (!iface)
+				continue;
+
+			int res = iface->backend->global_close(iface->port);
+			if (res != 0) {
+				MLIB_LOG_ERR("Could not global stop ifindex=%d with err=%d", i,
+					     res);
+				continue;
+			}
+		}
+	}
+
 	for (int i = 0; i < instance.n_workers; i++) {
 		if (instance.workers[i]) {
 			free(instance.workers[i]);

@@ -66,7 +66,7 @@ static void emit_node(FILE *f, const struct mlib_rte *rte, bool reached, const c
 		fill = ", fillcolor=\"#fecaca\", color=\"#b91c1c\"";
 	}
 	/* Dynamic instance; keep the input fill */
-	if (mlib_node_is_template(node))
+	if (mlib_node_is_template(node) && !rte->standalone)
 		style = mlib_node_is_input(node) ? "\"filled,dashed\"" : "dashed";
 
 	bool unreachable = !reached && !mlib_node_is_input(node);
@@ -98,20 +98,21 @@ static int dump_graph_dot(struct mlib_worker *worker)
 	/* Static nodes */
 	for (uint32_t i = 0; i < worker->n_rtes; i++) {
 		const struct mlib_rte *rte = &worker->rtes[i];
-		if (!mlib_node_is_template(mlib_get_node(rte->this_node_reg)))
+		if (!mlib_node_is_template(mlib_get_node(rte->this_node_reg)) || rte->standalone)
 			emit_node(f, rte, reached[i], "\t");
 	}
 
 	/* One box per template, holding all of its instances */
 	for (uint32_t i = 0; i < worker->n_rtes; i++) {
 		const struct mlib_node *tmpl = mlib_get_node(worker->rtes[i].this_node_reg);
-		if (!mlib_node_is_template(tmpl))
+		if (!mlib_node_is_template(tmpl) || worker->rtes[i].standalone)
 			continue;
 
 		/* First instance of this template only */
 		bool seen = false;
 		for (uint32_t j = 0; j < i && !seen; j++)
-			seen = mlib_get_node(worker->rtes[j].this_node_reg) == tmpl;
+			seen = mlib_get_node(worker->rtes[j].this_node_reg) == tmpl &&
+			       !worker->rtes[j].standalone;
 		if (seen)
 			continue;
 
@@ -121,7 +122,8 @@ static int dump_graph_dot(struct mlib_worker *worker)
 			"\t\tcolor=\"#6b7280\";\n",
 			i, tmpl->name);
 		for (uint32_t j = i; j < worker->n_rtes; j++) {
-			if (mlib_get_node(worker->rtes[j].this_node_reg) == tmpl)
+			if (mlib_get_node(worker->rtes[j].this_node_reg) == tmpl &&
+			    !worker->rtes[j].standalone)
 				emit_node(f, &worker->rtes[j], reached[j], "\t\t");
 		}
 		fprintf(f, "\t}\n");
