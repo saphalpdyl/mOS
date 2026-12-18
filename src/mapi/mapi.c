@@ -20,13 +20,6 @@
 #include "mos/mnet/mnet.h"
 #include "mos/mnet/srv6/seg6.h"
 
-extern const struct mnet_interface_backend
-	__start_mnet_interface_backends[] // NOLINT(bugprone-reserved-identifier)
-	__attribute__((weak));
-extern const struct mnet_interface_backend
-	__stop_mnet_interface_backends[] // NOLINT(bugprone-reserved-identifier)
-	__attribute__((weak));
-
 /* Refs whatever an lko of this type points at; types that point nowhere return 0 */
 static int lko_target_ref(void **modules, uint16_t next_type, uint32_t index)
 {
@@ -56,65 +49,6 @@ static int lko_target_unref(void **modules, uint16_t next_type, uint32_t index)
 	default:
 		return 0;
 	}
-}
-
-static const struct mnet_interface_backend *find_backend(const char *name)
-{
-	if (!name)
-		return NULL;
-
-	for (const struct mnet_interface_backend *b = __start_mnet_interface_backends;
-	     b < __stop_mnet_interface_backends; b++) {
-		if (strncmp(name, b->name, sizeof(b->name)) == 0)
-			return b;
-	}
-
-	return NULL;
-}
-
-int mapi_iface_set(void **modules, struct mlib_pool *pool, const struct mlib_interface_config *c)
-{
-	struct mnet_interface_table *table = modules[MNET_WM_IFACE_TABLE];
-
-	struct mnet_interface new_iface = {
-		.mtu = c->mtu,
-		/* Shallow; addresses stay owned by config */
-		.ip6_addrs = c->ip6_addrs,
-		.prefixes = c->prefixes,
-		.n_ip6_addrs = c->n_ip6_addrs,
-		.type = c->type,
-	};
-	memcpy(new_iface.mac, c->mac, sizeof(new_iface.mac));
-	if (c->name)
-		snprintf(new_iface.name, sizeof(new_iface.name), "%s", c->name);
-
-	int res = mnet_interface_table_set(table, c->ifindex, &new_iface);
-	if (res != 0) {
-		MLIB_LOG_ERR("interface %u: can't use this ifindex: %d", c->ifindex, res);
-		return res;
-	}
-
-	/* port_open gets the slot, not new_iface: backends may keep the pointer */
-	struct mnet_interface *iface = mnet_interface_table_get(table, c->ifindex);
-	if (iface->type != MNET_INTERFACE_TYPE_PORT)
-		return 0;
-
-	iface->backend = find_backend(c->backend);
-	if (!iface->backend) {
-		MLIB_LOG_ERR("interface %u: unknown backend '%s'", c->ifindex,
-			     c->backend ? c->backend : "(null)");
-		return -ENOENT;
-	}
-
-	res = iface->backend->port_open(iface, c->backend_args, pool, &iface->port);
-	if (res != 0) {
-		MLIB_LOG_ERR("interface %u: %s port_open failed: %d", c->ifindex,
-			     iface->backend->name, res);
-		iface->port = NULL;
-		return res;
-	}
-
-	return 0;
 }
 
 static int lko_write(void **modules, uint32_t slot, const struct mnet_fib_lko_config_static *c,
@@ -508,12 +442,8 @@ static int apply_config(struct mlib_worker *worker)
 	}
 
 	/* Config entry i goes in slot _IDX_FIRST + i; targets before what points at them */
+	/* Interfaces are opened once, before any worker (mnet_interface_global_open_all) */
 	int res;
-	for (uint32_t i = 0; i < config->n_interfaces; i++) {
-		if ((res = mapi_iface_set(worker->modules, worker->pool, &config->interfaces[i])) <
-		    0)
-			return res;
-	}
 	for (uint32_t i = 0; i < config->n_static_adjs; i++) {
 		if ((res = mapi_adj_set(worker->modules, mnet_fib_adj_table_IDX_FIRST + i,
 					&config->static_adjs[i])) < 0)

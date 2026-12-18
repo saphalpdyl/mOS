@@ -26,25 +26,51 @@
 #include "mos/mlib/core/buffer.h"
 #include "mos/mlib/core/buffer_pool.h"
 #include "mos/mlib/core/rcu.h"
+#include "mos/mlib/graph/worker.h"
 #include "mos/mnet/ethernet/mac.h"
 
 #include "ip6/ip6.h"
 
 struct mnet_interface;
 
+struct mlib_interface_config {
+	const char *name;
+	uint8_t type; /* MNET_INTERFACE_TYPE_* */
+	uint32_t ifindex;
+	uint32_t mtu;
+
+	mnet_ether_mac_t mac;
+
+	mnet_ip6_t *ip6_addrs;
+	uint8_t *prefixes;
+	uint32_t n_ip6_addrs;
+
+	/* TYPE_PORT only */
+	const char *backend;
+	const char *backend_args;
+};
+
 struct __attribute__((aligned(64))) mnet_interface_backend {
 	char name[16];
 	/* Returns how many of bufs it took; it owns (and frees) those */
-	uint32_t (*tx)(void *port, struct mlib_pool *pool, const uint32_t *bufs, uint32_t n);
+	uint32_t (*tx)(void *port, void *key, const uint32_t *bufs, uint32_t n);
 	/* Fills up to max fresh buffers into bufs; returns how many. Caller sets rx_if */
-	uint32_t (*rx)(void *port, struct mlib_pool *pool, uint32_t *bufs, uint32_t max);
+	uint32_t (*rx)(void *port, void *key, uint32_t *bufs, uint32_t max);
+
 	/*
 	 * args: backend-specific "key=value,..." string; iface may be written back (e.g. MAC).
 	 * pool: buffers the port may hold for its whole life (e.g. NIC rx rings)
 	 */
-	int (*port_open)(struct mnet_interface *iface, const char *args, struct mlib_pool *pool,
-			 void **port);
-	int (*port_close)(void *port);
+	int (*port_open_tx)(struct mnet_interface *iface, void *key, void *port);
+	int (*port_open_rx)(struct mnet_interface *iface, void *key, void *port);
+	int (*port_close_tx)(void *port, void *key);
+	int (*port_close_rx)(void *port, void *key);
+	int (*init_key_for_worker)(struct mnet_interface *iface, void **key, uint32_t worker_id,
+				   uint32_t n_workers, struct mlib_worker *worker);
+
+	int (*global_open)(struct mnet_interface *iface, const char *args, void **port);
+	int (*global_start)(struct mnet_interface *iface, void *port);
+	int (*global_close)(void **port);
 };
 
 struct __attribute__((aligned(MLIB_CACHE_LINE_SIZE))) mnet_interface {
@@ -62,9 +88,10 @@ struct __attribute__((aligned(MLIB_CACHE_LINE_SIZE))) mnet_interface {
 	uint8_t type;
 	/* Only present for TYPE_PORT interfaces */
 	const struct mnet_interface_backend *backend;
-	void *port;    /* backend-private, from port_open */
-	uint32_t caps; /* MNET_IF_CAP_* from port_open */
+	void *port;    /* backend-private, from global_opens */
+	uint32_t caps; /* MNET_IF_CAP_* from global_open */
 };
+
 
 #define MNET_REGISTER_INTERFACE_BACKEND(name)                                \
 	__attribute__((section("mnet_interface_backends"),                   \
@@ -106,5 +133,8 @@ int mnet_interface_table_set(struct mnet_interface_table *table, uint32_t ifinde
 int mnet_interface_table_clear(struct mnet_interface_table *table, uint32_t ifindex);
 
 void mnet_interface_table_reclaim(struct mnet_interface_table *table);
+
+int mnet_interface_global_open_all(void **modules, const struct mlib_interface_config *configs,
+				   uint32_t n_configs);
 
 #endif // MOS_INTERFACE_H

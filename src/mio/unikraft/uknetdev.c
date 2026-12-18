@@ -11,6 +11,7 @@
 #include <uk/netdev.h>
 
 #include "mos/mio/argparse.h"
+#include "mos/mlib/graph/worker.h"
 #include "mos/mnet/ethernet/mac.h"
 #include "mos/mnet/interface.h"
 
@@ -27,7 +28,6 @@ struct mos_uk_port {
 	uint16_t tx_qid;
 
 	struct uk_netdev_conf dev_conf;
-	struct mlib_pool *pool;
 
 	struct uk_netdev *dev;
 	struct uk_netdev_info info;
@@ -43,6 +43,12 @@ struct mos_uk_port {
 	const char *_debug_args;
 };
 
+/* Per-worker: its pool, and whether it owns the one rx queue */
+struct mos_uk_key {
+	struct mlib_pool *pool;
+	uint8_t has_rx;
+};
+
 struct mos_uk_priv {
 	/* index (pointer) on mlib_pool */
 	uint32_t idx;
@@ -51,9 +57,11 @@ struct mos_uk_priv {
 
 static uint16_t alloc_rxpkts(void *argp, struct uk_netbuf *pkt_buffers[], uint16_t requested_count);
 
-static int port_close(void *port)
+/* Once, after every worker closed its key */
+static int global_close(void **port)
 {
-	free(port);
+	free(*port);
+	*port = NULL;
 	return 0;
 }
 
@@ -85,9 +93,12 @@ static int port_close(void *port)
  *     - UK_NETDEV_UNCONFIGURED
  *     - UK_NETDEV_CONFIGURED
  *     - UK_NETDEV_RUNNING
+ *
+ * global_open: probe + configure (+ mtu, mac: both allowed once CONFIGURED)
+ * port_open_tx/rx, per worker: txq/rxq configure with the worker's pool
+ * global_start: uk_netdev_start
  */
-static int port_open(struct mnet_interface *iface, const char *args, struct mlib_pool *pool,
-		     void **port)
+static int global_open(struct mnet_interface *iface, const char *args, void **port)
 {
 	int err;
 
@@ -112,13 +123,14 @@ static int port_open(struct mnet_interface *iface, const char *args, struct mlib
 	if (!p)
 		return -ENOMEM;
 
+	void *opened = p;
 	struct uk_netdev *dev = uk_netdev_get(dev_id);
 	p->dev = dev;
-	p->pool = pool;
+	p->dev_id = dev_id;
 
 	if ((err = uk_netdev_probe(dev)) < 0) {
 		MOS_LOG_ERR("failed to probe dev %d: err = %d", dev_id, err);
-		port_close(p);
+		global_close(&opened);
 		return err;
 	}
 
@@ -131,48 +143,14 @@ static int port_open(struct mnet_interface *iface, const char *args, struct mlib
 	};
 	if ((err = uk_netdev_configure(dev, &conf))) {
 		MOS_LOG_ERR("failed to configure dev %d: err = %d", dev_id, err);
-		port_close(p);
+		global_close(&opened);
 		return err;
 	}
 
 	p->dev_conf = conf;
 	p->_debug_args = args;
-
-	struct uk_alloc *ua = uk_alloc_get_default();
-	p->ua = ua;
-
-	struct uk_netdev_txqueue_conf txq_conf = {
-		.a = ua,
-	};
-
-	if ((err = uk_netdev_txq_configure(dev, 0, 256, &txq_conf)) < 0) {
-		MOS_LOG_ERR("failed to configure tx queue with qid %d and %d descriptors for dev "
-			    "%d: err = %d",
-			    0, 256, dev_id, err);
-		port_close(p);
-		return err;
-	}
-
-	p->_debug_txq_conf = txq_conf;
+	p->ua = uk_alloc_get_default();
 	p->tx_qid = 0;
-
-	struct uk_netdev_rxqueue_conf rxq_conf = {0};
-	rxq_conf.a = ua;
-	rxq_conf.callback = NULL; /* PMD, no interrupts needed */
-	rxq_conf.callback_cookie = NULL;
-
-	rxq_conf.alloc_rxpkts = alloc_rxpkts;
-	rxq_conf.alloc_rxpkts_argp = p;
-
-	if ((err = uk_netdev_rxq_configure(dev, 0, 256, &rxq_conf)) < 0) {
-		MOS_LOG_ERR("failed to configure rx queue with qid %d and %d descriptors for dev "
-			    "%d: err = %d",
-			    0, 256, dev_id, err);
-		port_close(p);
-		return err;
-	}
-
-	p->_debug_rxq_conf = rxq_conf;
 	p->rx_qid = 0;
 
 	/* Configuring stuff */
@@ -182,7 +160,7 @@ static int port_open(struct mnet_interface *iface, const char *args, struct mlib
 		if ((err = uk_netdev_mtu_set(dev, iface->mtu)) < 0) {
 			MOS_LOG_ERR("failed to set mtu %d for dev %d: err = %d", iface->mtu, dev_id,
 				    err);
-			port_close(p);
+			global_close(&opened);
 			return err;
 		}
 	}
@@ -191,7 +169,7 @@ static int port_open(struct mnet_interface *iface, const char *args, struct mlib
 	const struct uk_hwaddr *dev_hwaddr = uk_netdev_hwaddr_get(dev);
 	if (!dev_hwaddr) {
 		MOS_LOG_ERR("failed to get hwaddr for dev %d", dev_id);
-		port_close(p);
+		global_close(&opened);
 		return -EIO;
 	}
 
@@ -204,7 +182,7 @@ static int port_open(struct mnet_interface *iface, const char *args, struct mlib
 
 		if ((err = uk_netdev_hwaddr_set(dev, &hwaddr)) < 0) {
 			MOS_LOG_ERR("failed to set MAC for dev %d: err = %d", dev_id, err);
-			port_close(p);
+			global_close(&opened);
 			return err;
 		}
 	}
@@ -212,21 +190,129 @@ static int port_open(struct mnet_interface *iface, const char *args, struct mlib
 	/* Later this depends on the configuration, for now both tx and rx is support by virtio*/
 	iface->caps = MNET_IF_CAP_RX | MNET_IF_CAP_TX;
 
-	if ((err = uk_netdev_start(dev)) < 0) {
-		MOS_LOG_ERR("failed to start dev %d: err = %d", dev_id, err);
-		port_close(p);
+	*port = p;
+	return 0;
+}
+
+/* One rx and one tx queue: same share rule as moxy with a single queue each */
+static int init_key_for_worker(struct mnet_interface *iface, void **key, uint32_t worker_id,
+			       uint32_t n_workers, struct mlib_worker *worker)
+{
+	(void)iface;
+
+	/* TX: exactly one queue per worker, and this device has one */
+	if (n_workers > 1) {
+		MOS_LOG_ERR("uknetdev: one tx queue can't serve %u workers", n_workers);
+		return -EINVAL;
+	}
+
+	struct mos_uk_key *k = calloc(1, sizeof(*k));
+	if (!k)
+		return -ENOMEM;
+
+	uint32_t rx_first = worker_id * 1 / n_workers;
+	uint32_t rx_end = (worker_id + 1) * 1 / n_workers;
+
+	k->pool = worker->pool;
+	k->has_rx = rx_end > rx_first;
+
+	*key = k;
+	return 0;
+}
+
+static int port_open_tx(struct mnet_interface *iface, void *key, void *port)
+{
+	(void)iface;
+	(void)key;
+
+	struct mos_uk_port *p = port;
+	if (!p)
+		return -EINVAL;
+
+	int err;
+	struct uk_netdev_txqueue_conf txq_conf = {
+		.a = p->ua,
+	};
+
+	if ((err = uk_netdev_txq_configure(p->dev, p->tx_qid, 256, &txq_conf)) < 0) {
+		MOS_LOG_ERR("failed to configure tx queue with qid %d and %d descriptors for dev "
+			    "%d: err = %d",
+			    p->tx_qid, 256, p->dev_id, err);
 		return err;
 	}
 
-	*port = p;
+	p->_debug_txq_conf = txq_conf;
+	return 0;
+}
+
+static int port_open_rx(struct mnet_interface *iface, void *key, void *port)
+{
+	(void)iface;
+
+	struct mos_uk_port *p = port;
+	struct mos_uk_key *k = key;
+	if (!p || !k)
+		return -EINVAL;
+
+	if (!k->has_rx)
+		return 0;
+
+	int err;
+	struct uk_netdev_rxqueue_conf rxq_conf = {0};
+	rxq_conf.a = p->ua;
+	rxq_conf.callback = NULL; /* PMD, no interrupts needed */
+	rxq_conf.callback_cookie = NULL;
+
+	/* Refills come from this worker's pool */
+	rxq_conf.alloc_rxpkts = alloc_rxpkts;
+	rxq_conf.alloc_rxpkts_argp = k;
+
+	if ((err = uk_netdev_rxq_configure(p->dev, p->rx_qid, 256, &rxq_conf)) < 0) {
+		MOS_LOG_ERR("failed to configure rx queue with qid %d and %d descriptors for dev "
+			    "%d: err = %d",
+			    p->rx_qid, 256, p->dev_id, err);
+		return err;
+	}
+
+	p->_debug_rxq_conf = rxq_conf;
+	return 0;
+}
+
+static int global_start(struct mnet_interface *iface, void *port)
+{
+	(void)iface;
+
+	struct mos_uk_port *p = port;
+	int err;
+	if ((err = uk_netdev_start(p->dev)) < 0) {
+		MOS_LOG_ERR("failed to start dev %d: err = %d", p->dev_id, err);
+		return err;
+	}
+
+	return 0;
+}
+
+static int port_close_rx(void *port, void *key)
+{
+	(void)port;
+
+	// tx shutdown will handle it: the port is always tx capable
+	(void)key;
+	return 0;
+}
+
+static int port_close_tx(void *port, void *key)
+{
+	(void)port;
+	free(key);
 	return 0;
 }
 
 static uint16_t alloc_rxpkts(void *argp, struct uk_netbuf *pkt_buffers[], uint16_t requested_count)
 {
-	struct mos_uk_port *port = argp;
+	struct mos_uk_key *key = argp;
 
-	if (!port || !port->pool) {
+	if (!key || !key->pool) {
 		MOS_LOG_ERR("device configured incorrectly");
 		return 0;
 	}
@@ -234,7 +320,7 @@ static uint16_t alloc_rxpkts(void *argp, struct uk_netbuf *pkt_buffers[], uint16
 	uint16_t allocated = 0;
 
 	uint32_t idx_bufs[MLIB_FRAME_MAX_SIZE];
-	int n_allocated = mlib_pool_alloc_batch(port->pool, idx_bufs, requested_count);
+	int n_allocated = mlib_pool_alloc_batch(key->pool, idx_bufs, requested_count);
 	if (n_allocated < 0)
 		n_allocated = 0;
 
@@ -247,7 +333,7 @@ static uint16_t alloc_rxpkts(void *argp, struct uk_netbuf *pkt_buffers[], uint16
 	int can_request_count = requested_count - (requested_count - n_allocated);
 
 	for (int i = 0; i < can_request_count; i++) {
-		struct mlib_buffer *buf = mlib_pool_get_buffer(port->pool, idx_bufs[i]);
+		struct mlib_buffer *buf = mlib_pool_get_buffer(key->pool, idx_bufs[i]);
 
 		struct uk_netbuf *ukbuf =
 			uk_netbuf_prepare_buf(buf->data, sizeof(buf->data), MLIB_BUF_HEADROOM_SIZE,
@@ -255,13 +341,13 @@ static uint16_t alloc_rxpkts(void *argp, struct uk_netbuf *pkt_buffers[], uint16
 
 		if (!ukbuf) {
 			MOS_LOG_ERR("alloc_rxpkts could not allocate buffer");
-			mlib_pool_free(port->pool, idx_bufs[i]);
+			mlib_pool_free(key->pool, idx_bufs[i]);
 			continue;
 		}
 
 		struct mos_uk_priv *priv = ukbuf->priv;
 		priv->idx = idx_bufs[i];
-		priv->pool = port->pool;
+		priv->pool = key->pool;
 
 		ukbuf->len = ukbuf->buflen - MLIB_BUF_HEADROOM_SIZE;
 
@@ -278,9 +364,10 @@ static void tx_dtor(struct uk_netbuf *ukbuf)
 	mlib_pool_free(priv->pool, priv->idx);
 }
 
-static uint32_t tx(void *port, struct mlib_pool *pool, const uint32_t *bufs, uint32_t n)
+static uint32_t tx(void *port, void *key, const uint32_t *bufs, uint32_t n)
 {
 	struct mos_uk_port *p = port;
+	struct mos_uk_key *k = key;
 	if (!port) {
 		MOS_LOG_ERR("port is NULL during tx");
 		return 0;
@@ -288,7 +375,7 @@ static uint32_t tx(void *port, struct mlib_pool *pool, const uint32_t *bufs, uin
 
 	uint32_t n_sent = 0;
 	while (n_sent < n) {
-		struct mlib_buffer *buf = mlib_pool_get_buffer(pool, bufs[n_sent]);
+		struct mlib_buffer *buf = mlib_pool_get_buffer(k->pool, bufs[n_sent]);
 		struct uk_netbuf *ukbuf =
 			uk_netbuf_alloc_indir(p->ua, buf->data, sizeof(buf->data), buf->data_off,
 					      sizeof(struct mos_uk_priv), tx_dtor);
@@ -299,7 +386,7 @@ static uint32_t tx(void *port, struct mlib_pool *pool, const uint32_t *bufs, uin
 
 		struct mos_uk_priv *priv = ukbuf->priv;
 		priv->idx = bufs[n_sent];
-		priv->pool = pool;
+		priv->pool = k->pool;
 		ukbuf->len = buf->data_len;
 
 		int r = uk_netdev_tx_one(p->dev, p->tx_qid, ukbuf);
@@ -327,13 +414,17 @@ static uint32_t tx(void *port, struct mlib_pool *pool, const uint32_t *bufs, uin
 	return n_sent;
 }
 
-static uint32_t rx(void *port, struct mlib_pool *pool, uint32_t *bufs, uint32_t max)
+static uint32_t rx(void *port, void *key, uint32_t *bufs, uint32_t max)
 {
 	struct mos_uk_port *p = port;
+	struct mos_uk_key *k = key;
 	if (!port) {
 		MOS_LOG_ERR("port is NULL during rx");
 		return 0;
 	}
+
+	if (!k->has_rx)
+		return 0;
 
 	uint32_t n_got = 0;
 	while (1) {
@@ -351,7 +442,7 @@ static uint32_t rx(void *port, struct mlib_pool *pool, uint32_t *bufs, uint32_t 
 			return n_got;
 
 		uint32_t idx = ((struct mos_uk_priv *)nb->priv)->idx;
-		struct mlib_buffer *buf = mlib_pool_get_buffer(pool, idx);
+		struct mlib_buffer *buf = mlib_pool_get_buffer(k->pool, idx);
 		buf->data_off = (uint32_t)((uint8_t *)nb->data - buf->data);
 		buf->data_len = nb->len;
 
@@ -369,8 +460,14 @@ static uint32_t rx(void *port, struct mlib_pool *pool, uint32_t *bufs, uint32_t 
 
 MNET_REGISTER_INTERFACE_BACKEND(uknetdev) = {
 	.name = "uknetdev",
-	.port_close = port_close,
-	.port_open = port_open,
 	.rx = rx,
 	.tx = tx,
+	.port_open_rx = port_open_rx,
+	.port_open_tx = port_open_tx,
+	.port_close_rx = port_close_rx,
+	.port_close_tx = port_close_tx,
+	.init_key_for_worker = init_key_for_worker,
+	.global_open = global_open,
+	.global_start = global_start,
+	.global_close = global_close,
 };

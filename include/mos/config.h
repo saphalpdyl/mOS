@@ -20,23 +20,6 @@ struct mio_pcap_rx_config {
 	uint32_t ifindex;
 };
 
-struct mlib_interface_config {
-	const char *name;
-	uint8_t type; /* MNET_INTERFACE_TYPE_* */
-	uint32_t ifindex;
-	uint32_t mtu;
-
-	mnet_ether_mac_t mac;
-
-	mnet_ip6_t *ip6_addrs;
-	uint8_t *prefixes;
-	uint32_t n_ip6_addrs;
-
-	/* TYPE_PORT only */
-	const char *backend;
-	const char *backend_args;
-};
-
 struct mnet_fib_lko_config_static {
 	uint32_t index;
 	const char *next_node;

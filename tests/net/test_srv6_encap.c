@@ -123,18 +123,19 @@ ENCAP_HLIM_TEST(test_srv6_encap_h_drops_expiring_hop_limit, MNET_SEG6_ENCAPS_H)
 ENCAP_HLIM_TEST(test_srv6_encap_red_drops_expiring_hop_limit, MNET_SEG6_ENCAPS_H_RED)
 
 /* Bad policies are refused at install */
-#define ENCAP_REJECT_TEST(name, beh, sid_list, n)                  \
-	TEST(name)                                                 \
-	{                                                          \
-		SETUP_ENCAP("/srv6_encap.pcap", beh, sid_list, n); \
-		START_WORKER();                                    \
-		CHECK(worker_res != 0);                            \
-		if (worker_res == 0)                               \
-			mlib_worker_free(&worker);                 \
-		mctrl_lifecycle_deinit(mctrl);                     \
-		free(mctrl);                                       \
-		mlib_frame_pool_destroy(&frame_pool);              \
-		mlib_pool_destroy(&pool);                          \
+#define ENCAP_REJECT_TEST(name, beh, sid_list, n)                     \
+	TEST(name)                                                    \
+	{                                                             \
+		SETUP_ENCAP("/srv6_encap.pcap", beh, sid_list, n);    \
+		START_WORKER();                                       \
+		CHECK(worker_res != 0);                               \
+		test_close_ports(&worker, mctrl->glts_store.modules); \
+		if (worker_res == 0)                                  \
+			mlib_worker_free(&worker);                    \
+		mctrl_lifecycle_deinit(mctrl);                        \
+		free(mctrl);                                          \
+		mlib_frame_pool_destroy(&frame_pool);                 \
+		mlib_pool_destroy(&pool);                             \
 	}
 
 ENCAP_REJECT_TEST(test_srv6_encap_h_rejects_no_sids, MNET_SEG6_ENCAPS_H, encap_sids, 0)

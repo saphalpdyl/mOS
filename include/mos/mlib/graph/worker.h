@@ -29,6 +29,11 @@ struct mlib_pending_entry {
 
 MLIB_FIFO_DEFINE(worker_pending_entries, struct mlib_pending_entry, MLIB_FIFO_MAX);
 
+// A published static through the system's lifetime information about the workers for all to see
+struct mlib_worker_global_data {
+	uint32_t n_workers;
+};
+
 struct mlib_worker {
 	struct worker_pending_entries_fifo pending_entries;
 	struct mlib_pool *pool;
@@ -40,6 +45,8 @@ struct mlib_worker {
 	/* Modules are references to global graph-wide shared tables like lko-tables, route-tables,
 	 * nh-tables, adj-tables etc. */
 	void *modules[MLIB_WORKER_MAX_MODULES];
+	uint32_t worker_id;
+	struct mlib_worker_global_data *global_worker_data;
 };
 
 struct __attribute__((aligned(MLIB_CACHE_LINE_SIZE))) mlib_worker_counters {
@@ -92,7 +99,8 @@ struct __attribute__((aligned(32))) mlib_worker_init_function {
 mlib_rte_handle_t mlib_worker_find_rte_by_name(struct mlib_worker *worker, const char *name);
 /* modules: table pointers copied into worker->modules before any hook runs; NULL for none */
 int mlib_worker_init(struct mlib_worker *worker, struct mlib_pool *pool, void *config,
-		     struct mlib_frame_pool *frame_pool, void **modules);
+		     struct mlib_frame_pool *frame_pool, void **modules,
+		     struct mlib_worker_global_data *global_data, uint32_t worker_id);
 int mlib_worker_node_send(struct mlib_worker *worker, mlib_rte_handle_t rte, uint32_t next_index,
 			  uint32_t buf_idx);
 int mlib_worker_node_send_to_nexts(struct mlib_worker *worker, mlib_rte_handle_t rte_handle,

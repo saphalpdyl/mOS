@@ -25,6 +25,7 @@ enum {
 
 struct interface_tx_data {
 	struct mnet_interface *iface;
+	void *key;
 };
 
 static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this_node_rte_handle,
@@ -35,8 +36,8 @@ static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this
 	struct mlib_rte *rte = mlib_get_rte(this_node_rte_handle);
 	struct interface_tx_data *data = rte->data;
 	MLIB_PROBE_BEGIN(MLIB_PROBE_TX_SEND);
-	uint32_t sent = data->iface->backend->tx(data->iface->port, worker->pool, frame->bufs,
-						 frame->count);
+	uint32_t sent =
+		data->iface->backend->tx(data->iface->port, data->key, frame->bufs, frame->count);
 	MLIB_PROBE_END(MLIB_PROBE_TX_SEND, sent);
 	uint32_t n_left = frame->count - sent;
 
@@ -57,7 +58,13 @@ static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this
 static int init(struct mlib_worker *worker, mlib_rte_handle_t this_node_rte_handle)
 {
 	(void)worker;
-	(void)this_node_rte_handle;
+
+	struct mlib_rte *rte = mlib_get_rte(this_node_rte_handle);
+	struct interface_tx_data *data = rte->data;
+
+	data->iface->backend->init_key_for_worker(data->iface, &data->key, worker->worker_id,
+						  worker->global_worker_data->n_workers, worker);
+	data->iface->backend->port_open_tx(data->iface, data->key, data->iface->port);
 
 	return 0;
 }

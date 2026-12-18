@@ -6,6 +6,18 @@
 #include "mos/mnet/interface.h"
 
 #include <errno.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "mos/mlib/core/log.h"
+#include "mos/mnet/mnet.h"
+
+extern const struct mnet_interface_backend
+	__start_mnet_interface_backends[] // NOLINT(bugprone-reserved-identifier)
+	__attribute__((weak));
+extern const struct mnet_interface_backend
+	__stop_mnet_interface_backends[] // NOLINT(bugprone-reserved-identifier)
+	__attribute__((weak));
 
 int mnet_interface_table_set(struct mnet_interface_table *table, uint32_t ifindex,
 			     const struct mnet_interface *iface)
@@ -50,8 +62,9 @@ void mnet_interface_table_reclaim(struct mnet_interface_table *table)
 	for (int i = 0; i < table->n_retired_ifaces; i++) {
 		struct mnet_interface *iface = &table->ifaces[i];
 
-		if (iface->backend && iface->port)
-			iface->backend->port_close(iface->port);
+		if (iface->backend && iface->port) {
+			// iface->backend->port_close_rx(iface->port, NULL);
+		}
 
 		memset(iface, 0, sizeof(struct mnet_interface));
 	}
@@ -59,3 +72,88 @@ void mnet_interface_table_reclaim(struct mnet_interface_table *table)
 	memset(table->retired_ifaces, 0, sizeof(struct mnet_interface) * MNET_MAX_INTERFACES);
 	table->n_retired_ifaces = 0;
 }
+
+static const struct mnet_interface_backend *find_backend(const char *name)
+{
+	if (!name)
+		return NULL;
+
+	for (const struct mnet_interface_backend *b = __start_mnet_interface_backends;
+	     b < __stop_mnet_interface_backends; b++) {
+		if (strncmp(name, b->name, sizeof(b->name)) == 0)
+			return b;
+	}
+
+	return NULL;
+}
+
+int mnet_interface_global_open_all(void **modules, const struct mlib_interface_config *configs,
+				   uint32_t n_configs)
+{
+	struct mnet_interface_table *table = modules[MNET_WM_IFACE_TABLE];
+
+	for (uint32_t i = 0; i < n_configs; i++) {
+		const struct mlib_interface_config *c = &configs[i];
+
+		struct mnet_interface new_iface = {
+			.mtu = c->mtu,
+			/* Shallow; addresses stay owned by config */
+			.ip6_addrs = c->ip6_addrs,
+			.prefixes = c->prefixes,
+			.n_ip6_addrs = c->n_ip6_addrs,
+			.type = c->type,
+		};
+		memcpy(new_iface.mac, c->mac, sizeof(new_iface.mac));
+		if (c->name)
+			snprintf(new_iface.name, sizeof(new_iface.name), "%s", c->name);
+
+		int res = mnet_interface_table_set(table, c->ifindex, &new_iface);
+		if (res != 0) {
+			MLIB_LOG_ERR("interface %u: can't use this ifindex: %d", c->ifindex, res);
+			return res;
+		}
+
+		/* port_open gets the slot, not new_iface: backends may keep the pointer */
+		struct mnet_interface *iface = mnet_interface_table_get(table, c->ifindex);
+		if (iface->type != MNET_INTERFACE_TYPE_PORT)
+			return 0;
+
+		iface->backend = find_backend(c->backend);
+		if (!iface->backend) {
+			MLIB_LOG_ERR("interface %u: unknown backend '%s'", c->ifindex,
+				     c->backend ? c->backend : "(null)");
+			return -ENOENT;
+		}
+
+		res = iface->backend->global_open(iface, c->backend_args, &iface->port);
+		if (res != 0) {
+			MLIB_LOG_ERR("interface %u: %s global open failed: %d", c->ifindex,
+				     iface->backend->name, res);
+			return -1;
+		}
+	}
+
+	return 0;
+}
+
+// int mnet_interface_worker_port_start(void **modules, const struct mlib_interface_config *configs,
+// 				     uint32_t n_configs, uint32_t worker_id, uint32_t n_workers,
+// 				     struct mlib_worker *worker)
+// {
+// 	struct mnet_interface_table *table = modules[MNET_WM_IFACE_TABLE];
+
+// 	for (uint32_t i = 0; i < n_configs; i++) {
+// 		const struct mlib_interface_config *c = &configs[i];
+
+// 		const struct mnet_interface *iface = mnet_interface_table_get(table, c->ifindex);
+// 		if (!iface) {
+// 			MLIB_LOG_ERR("couldn't fetch iface (ifindex=%d) from the iface table",
+// 				     c->ifindex);
+// 			return -EINVAL;
+// 		}
+
+// 		// iface->backend->ke
+// 	}
+
+// 	return 0;
+// }

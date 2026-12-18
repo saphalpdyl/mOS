@@ -9,6 +9,7 @@
 #include <stdint.h>
 
 #include "mos/common.h"
+#include "mos/config.h"
 #include "mos/mlib/graph/worker.h"
 #include "mos/mnet/interface.h"
 

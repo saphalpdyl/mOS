@@ -25,6 +25,7 @@ enum {
 
 struct interface_rx_data {
 	struct mnet_interface *iface;
+	void *key;
 };
 
 static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this_node_rte_handle,
@@ -40,8 +41,8 @@ static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this
 	uint16_t nexts[MLIB_FRAME_MAX_SIZE];
 
 	MLIB_PROBE_BEGIN(MLIB_PROBE_RX_FETCH);
-	uint32_t n_received = data->iface->backend->rx(data->iface->port, worker->pool, bufs,
-						       MLIB_FRAME_MAX_SIZE);
+	uint32_t n_received =
+		data->iface->backend->rx(data->iface->port, data->key, bufs, MLIB_FRAME_MAX_SIZE);
 	MLIB_PROBE_END(MLIB_PROBE_RX_FETCH, n_received);
 	if (n_received == 0)
 		return 0;
@@ -59,8 +60,12 @@ static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this
 static int init(struct mlib_worker *worker, mlib_rte_handle_t this_node_rte_handle)
 {
 	(void)worker;
-	(void)this_node_rte_handle;
+	struct mlib_rte *rte = mlib_get_rte(this_node_rte_handle);
+	struct interface_rx_data *data = rte->data;
 
+	data->iface->backend->init_key_for_worker(data->iface, &data->key, worker->worker_id,
+						  worker->global_worker_data->n_workers, worker);
+	data->iface->backend->port_open_rx(data->iface, data->key, data->iface->port);
 	return 0;
 }
 

@@ -10,8 +10,65 @@
 #include <string.h>
 
 #include "mos/mio/pcap.h"
+#include "mos/mnet/interface.h"
+#include "mos/mnet/interface_tx.h"
+#include "mos/mnet/mnet.h"
 
 #include "test_common.h"
+
+int test_open_punt_standin(void **modules)
+{
+	static const struct mlib_interface_config punt = {
+		.name = "punt",
+		.type = MNET_INTERFACE_TYPE_PORT,
+		.ifindex = MNET_MAX_INTERFACES - 1,
+		.mtu = 1500,
+		.backend = "null",
+	};
+
+	return mnet_interface_global_open_all(modules, &punt, 1);
+}
+
+/* Mirrors the private node data of interface_rx.c / interface_tx.c */
+struct test_iface_node_data {
+	struct mnet_interface *iface;
+	void *key;
+};
+
+void test_close_ports(struct mlib_worker *worker, void **modules)
+{
+	static const char rx_prefix[] = "interface-rx@";
+	static const char tx_prefix[] = MNET_INTERFACE_TX_PREFIX;
+
+	for (uint32_t i = 0; i < worker->n_rtes; i++) {
+		struct mlib_rte *rte = &worker->rtes[i];
+		if (!rte->name || !rte->data)
+			continue;
+
+		int is_rx = strncmp(rte->name, rx_prefix, sizeof(rx_prefix) - 1) == 0;
+		int is_tx = strncmp(rte->name, tx_prefix, sizeof(tx_prefix) - 1) == 0;
+		if (!is_rx && !is_tx)
+			continue;
+
+		struct test_iface_node_data *d = rte->data;
+		const struct mnet_interface_backend *b = d->iface->backend;
+		if (is_rx && b->port_close_rx)
+			b->port_close_rx(d->iface->port, d->key);
+		if (is_tx && b->port_close_tx)
+			b->port_close_tx(d->iface->port, d->key);
+		d->key = NULL;
+	}
+
+	struct mnet_interface_table *table = modules[MNET_WM_IFACE_TABLE];
+	for (uint32_t ifindex = 0; ifindex < MNET_MAX_INTERFACES; ifindex++) {
+		struct mnet_interface *iface = mnet_interface_table_get(table, ifindex);
+		if (!iface || iface->type != MNET_INTERFACE_TYPE_PORT || !iface->backend ||
+		    !iface->backend->global_close)
+			continue;
+
+		iface->backend->global_close(&iface->port);
+	}
+}
 
 static int read_next_packet(FILE *fptr, struct mlib_buffer *buf)
 {

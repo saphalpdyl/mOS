@@ -246,19 +246,31 @@ int main(void)
 			     "or misbuilt.");
 	}
 
-	if (instance.n_workers != 0) {
-		for (int i = 0; i < n_iface_configs; i++) {
-			/* Round robin */
-			int worker_idx = i % instance.n_workers;
-			/* pools and workers are referenced by CPU number instead of worker index*/
-			uint32_t cpu = mctrl_dcore_ids[worker_idx];
+	// if (instance.n_workers > 0) {
+	// 	for (int i = 0; i < n_iface_configs; i++) {
+	// 		iface_configs[]
+	// 	}
+	// }
 
-			if ((res = mapi_iface_set(instance.glts_store.modules, &instance.pool[cpu],
-						  &iface_configs[i])) < 0) {
-				MLIB_LOG_ERR("mock: iface %d failed: err=%d", i, res);
-				continue;
-			}
-		}
+	if (instance.n_workers != 0) {
+		mnet_interface_global_open_all(instance.glts_store.modules, iface_configs,
+					       n_iface_configs);
+
+		// for (int i = 0; i < n_iface_configs; i++) {
+		// }
+
+		// for (int i = 0; i < n_iface_configs; i++) {
+		// 	/* Round robin */
+		// 	int worker_idx = i % instance.n_workers;
+		// 	/* pools and workers are referenced by CPU number instead of worker index*/
+		// 	uint32_t cpu = mctrl_dcore_ids[worker_idx];
+
+		// 	if ((res = mapi_iface_set(instance.glts_store.modules, &instance.pool[cpu],
+		// 				  &iface_configs[i])) < 0) {
+		// 		MLIB_LOG_ERR("mock: iface %d failed: err=%d", i, res);
+		// 		continue;
+		// 	}
+		// }
 	}
 
 	/* 260K routes from tests/data/bench/fib/routes.txt; hairpin every adj back out moxy0 to
@@ -281,13 +293,30 @@ int main(void)
 	/* END MOCK */
 #endif
 
+	struct mlib_worker_global_data worker_global_data = {
+		.n_workers = instance.n_workers,
+	};
+
 	for (int idx = 0; idx < instance.n_workers; idx++) {
 		uint64_t i = mctrl_dcore_ids[idx];
 		if ((res = mlib_worker_init(instance.workers[i], &instance.pool[i], &fib_cfg,
-					    &instance.frame_pool[i], instance.glts_store.modules)) <
-		    0) {
+					    &instance.frame_pool[i], instance.glts_store.modules,
+					    &worker_global_data, i)) < 0) {
 			MLIB_LOG_ERR("mctrl: failed to initialize worker %lu: err=%d", i, res);
 			goto cleanup;
+		}
+	}
+
+	struct mnet_interface_table *iface_table = instance.glts_store.modules[MNET_WM_IFACE_TABLE];
+	for (int i = 0; i < MNET_MAX_INTERFACES; i++) {
+		const struct mnet_interface *iface = mnet_interface_table_get(iface_table, i);
+		if (!iface)
+			continue;
+
+		int res = iface->backend->global_start(iface, iface->port);
+		if (res != 0) {
+			MLIB_LOG_ERR("Could not global start ifindex=%d with err=%d", i, res);
+			continue;
 		}
 	}
 

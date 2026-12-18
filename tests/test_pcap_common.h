@@ -73,29 +73,45 @@
 	config.n_static_routes = 1;
 
 /* Tables first, then the worker on top of them. worker_res is the first failure, or 0 */
-#define START_WORKER()                                                              \
-	mlib_pool_init(&pool, MLIB_POOL_N);                                         \
-	struct mlib_frame_pool frame_pool;                                          \
-	mlib_frame_pool_init(&frame_pool, MLIB_FRAME_POOL_N);                       \
-	/* Too big for the stack: it holds every worker */                          \
-	struct mctrl_instance *mctrl = calloc(1, sizeof(*mctrl));                   \
-	int worker_res = mctrl ? mctrl_lifecycle_init(mctrl) : -ENOMEM;             \
-	if (worker_res == 0)                                                        \
-		worker_res = mlib_worker_init(&worker, &pool, &config, &frame_pool, \
-					      mctrl->glts_store.modules);
+#define START_WORKER()                                                                      \
+	mlib_pool_init(&pool, MLIB_POOL_N);                                                 \
+	struct mlib_frame_pool frame_pool;                                                  \
+	mlib_frame_pool_init(&frame_pool, MLIB_FRAME_POOL_N);                               \
+	/* Too big for the stack: it holds every worker */                                  \
+	struct mctrl_instance *mctrl = calloc(1, sizeof(*mctrl));                           \
+	struct mlib_worker_global_data global_data = {.n_workers = 1};                      \
+	int worker_res = mctrl ? mctrl_lifecycle_init(mctrl) : -ENOMEM;                     \
+	/* Interfaces exist before any worker, which only opens its own keys */             \
+	if (worker_res == 0)                                                                \
+		worker_res = mnet_interface_global_open_all(                                \
+			mctrl->glts_store.modules, config.interfaces, config.n_interfaces); \
+	if (worker_res == 0)                                                                \
+		worker_res = test_open_punt_standin(mctrl->glts_store.modules);             \
+	if (worker_res == 0)                                                                \
+		worker_res = mlib_worker_init(&worker, &pool, &config, &frame_pool,         \
+					      mctrl->glts_store.modules, &global_data, 0);
 
 #define SETUP_WORKER(pcap_data)  \
 	SETUP_CONFIG(pcap_data); \
 	START_WORKER();          \
 	(void)worker_res
 
-/* Worker, then the tables (closes the ports), then the pool their buffers came from */
-#define CLEANUP_WORKER()                      \
-	mlib_worker_free(&worker);            \
+/* Ports (keys, then each port once), worker, tables, then the pool their buffers came from */
+#define CLEANUP_WORKER()                                          \
+	test_close_ports(&worker, mctrl->glts_store.modules);     \
+	mlib_worker_free(&worker);                                \
 	mctrl_lifecycle_deinit(mctrl);        \
 	free(mctrl);                          \
 	mlib_frame_pool_destroy(&frame_pool); \
 	mlib_pool_destroy(&pool)
+
+/*
+ * Stand-ins until the real built-in interfaces and teardown exist:
+ * test_open_punt_standin: a "punt" port on the null backend, so interface-tx@punt resolves
+ * test_close_ports: closes every worker key, then global_close on every port (flushes pcaps)
+ */
+int test_open_punt_standin(void **modules);
+void test_close_ports(struct mlib_worker *worker, void **modules);
 
 uint32_t compare_pcaps(const char *in_path, const char *out_path);
 

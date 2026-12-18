@@ -12,6 +12,7 @@
 #include "mos/mio/pcap.h"
 #include "mos/mlib/core/buffer_pool.h"
 #include "mos/mlib/core/log.h"
+#include "mos/mlib/graph/worker.h"
 #include "mos/mnet/interface.h"
 
 struct pcap_port {
@@ -59,9 +60,10 @@ static int open_rx(struct pcap_port *p, const char *path)
 	return 0;
 }
 
-static int pcap_port_close(void *port)
+/* Shared by every worker; the files are opened once */
+static int pcap_global_close(void **port)
 {
-	struct pcap_port *p = port;
+	struct pcap_port *p = *port;
 	int res = 0;
 
 	if (p->tx && fclose(p->tx) != 0) {
@@ -74,15 +76,13 @@ static int pcap_port_close(void *port)
 	}
 
 	free(p);
+	*port = NULL;
 	return res;
 }
 
 /* args: "rx=<path>,tx=<path>"; either may be left out, not both */
-static int pcap_port_open(struct mnet_interface *iface, const char *args, struct mlib_pool *pool,
-			  void **port)
+static int pcap_global_open(struct mnet_interface *iface, const char *args, void **port)
 {
-	(void)pool; /* rx allocates per call */
-
 	char *rx_path = mio_arg_get(args, "rx");
 	char *tx_path = mio_arg_get(args, "tx");
 	if (!rx_path && !tx_path) {
@@ -103,8 +103,10 @@ static int pcap_port_open(struct mnet_interface *iface, const char *args, struct
 	free(tx_path);
 
 	if (res != 0) {
-		if (p)
-			pcap_port_close(p);
+		if (p) {
+			void *opened = p;
+			pcap_global_close(&opened);
+		}
 		return res;
 	}
 
@@ -118,27 +120,94 @@ static int pcap_port_open(struct mnet_interface *iface, const char *args, struct
 	return 0;
 }
 
+/* Per-worker: its pool, and whether it reads the file */
+struct pcap_key {
+	struct mlib_pool *pool;
+	uint8_t has_rx;
+};
+
+/* One file is one queue: same share rule as moxy with a single rx queue */
+static int pcap_init_key_for_worker(struct mnet_interface *iface, void **key, uint32_t worker_id,
+				    uint32_t n_workers, struct mlib_worker *worker)
+{
+	struct pcap_port *p = iface->port;
+
+	/* TX: exactly one queue per worker, and a file is one queue */
+	if (p->tx && n_workers > 1) {
+		MLIB_LOG_ERR("pcap: one tx file can't serve %u workers", n_workers);
+		return -EINVAL;
+	}
+
+	struct pcap_key *k = calloc(1, sizeof(*k));
+	if (!k)
+		return -ENOMEM;
+
+	uint32_t rx_first = worker_id * 1 / n_workers;
+	uint32_t rx_end = (worker_id + 1) * 1 / n_workers;
+
+	k->pool = worker->pool;
+	k->has_rx = p->rx && rx_end > rx_first;
+
+	*key = k;
+	return 0;
+}
+
+/* Files are already open; nothing per worker */
+static int pcap_port_open_rx(struct mnet_interface *iface, void *key, void *port)
+{
+	(void)iface;
+	(void)key;
+	(void)port;
+
+	return 0;
+}
+
+static int pcap_port_open_tx(struct mnet_interface *iface, void *key, void *port)
+{
+	(void)iface;
+	(void)key;
+	(void)port;
+
+	return 0;
+}
+
+/* rx and tx nodes each get their own key */
+static int pcap_port_close_rx(void *port, void *key)
+{
+	(void)port;
+	free(key);
+	return 0;
+}
+
+static int pcap_port_close_tx(void *port, void *key)
+{
+	(void)port;
+	free(key);
+	return 0;
+}
+
 /*
  * Reads up to max packets into fresh buffers; returns how many. 0 at end of file.
  * The caller sets rx_if: the port doesn't know its interface.
  */
-static uint32_t pcap_rx(void *port, struct mlib_pool *pool, uint32_t *out_bufs, uint32_t max)
+static uint32_t pcap_rx(void *port, void *key, uint32_t *out_bufs, uint32_t max)
 {
 	struct pcap_port *p = port;
-	if (!p->rx)
+	struct pcap_key *k = key;
+	if (!p->rx || !k->has_rx)
 		return 0;
 
 	uint32_t n = 0;
 	while (n < max) {
-		int idx = mlib_pool_alloc(pool);
+		int idx = mlib_pool_alloc(k->pool);
 		if (idx < 0)
 			break;
 
 		struct mio_pcap_pkt_record rec;
-		struct mlib_buffer *buf = mlib_pool_get_buffer(pool, (uint32_t)idx);
+		struct mlib_buffer *buf = mlib_pool_get_buffer(k->pool, (uint32_t)idx);
 		int res = mio_pcap_read_record(p->rx, buf, &rec);
 		if (__mos_unlikely(res != 0)) {
-			mlib_pool_free(pool, (uint32_t)idx);
+			mlib_pool_free(k->pool, (uint32_t)idx);
 			/* Too big for a buffer: skip it; anything else (end of file) stops */
 			if (res == -EMSGSIZE)
 				continue;
@@ -152,17 +221,18 @@ static uint32_t pcap_rx(void *port, struct mlib_pool *pool, uint32_t *out_bufs, 
 }
 
 /* Takes every buffer; a failed write only loses that record */
-static uint32_t pcap_tx(void *port, struct mlib_pool *pool, const uint32_t *bufs, uint32_t n)
+static uint32_t pcap_tx(void *port, void *key, const uint32_t *bufs, uint32_t n)
 {
 	struct pcap_port *p = port;
+	struct pcap_key *k = key;
 
 	for (uint32_t i = 0; i < n; i++) {
-		const struct mlib_buffer *buf = mlib_pool_get_buffer(pool, bufs[i]);
+		const struct mlib_buffer *buf = mlib_pool_get_buffer(k->pool, bufs[i]);
 		if (mio_pcap_write_record(p->tx, buf) != 0)
 			MLIB_LOG_WARN("failed to write a pcap record");
 	}
 
-	mlib_pool_free_batch(pool, bufs, n);
+	mlib_pool_free_batch(k->pool, bufs, n);
 
 	return n;
 }
@@ -171,6 +241,11 @@ MNET_REGISTER_INTERFACE_BACKEND(pcap) = {
 	.name = "pcap",
 	.tx = pcap_tx,
 	.rx = pcap_rx,
-	.port_open = pcap_port_open,
-	.port_close = pcap_port_close,
+	.port_open_rx = pcap_port_open_rx,
+	.port_open_tx = pcap_port_open_tx,
+	.port_close_rx = pcap_port_close_rx,
+	.port_close_tx = pcap_port_close_tx,
+	.init_key_for_worker = pcap_init_key_for_worker,
+	.global_open = pcap_global_open,
+	.global_close = pcap_global_close,
 };
