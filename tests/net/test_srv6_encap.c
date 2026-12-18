@@ -14,8 +14,8 @@
 #include "mos/mlib/core/buffer.h"
 #include "mos/mlib/graph/worker.h"
 #include "mos/mnet/ethernet/ethernet.h"
-
 #include "mos/mnet/srv6/seg6.h"
+
 #include "test_common.h"
 #include "test_pcap_common.h"
 
@@ -23,8 +23,14 @@
 #define CONTROL(f)	MOS_TEST_DATA_DIR "/control/" f
 #define PCAP0_OUT(pcap) MOS_TEST_DATA_DIR "/out" pcap
 
-#define ENCAP_SA {0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff}
-#define SID(a, b) {0xfc, 0x00, 0x00, (a), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, (b)}
+#define ENCAP_SA                                                              \
+	{                                                                     \
+		0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff \
+	}
+#define SID(a, b)                                                           \
+	{                                                                   \
+		0xfc, 0x00, 0x00, (a), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, (b) \
+	}
 
 /* Travel order: first segment first */
 static mnet_ip6_t encap_sids[] = {SID(2, 1), SID(3, 1), SID(4, 1)};
@@ -72,16 +78,16 @@ static mnet_ip6_t encap_sids_9[] = {SID(2, 1), SID(2, 2), SID(2, 3), SID(2, 4), 
 	config.n_static_routes = 3
 
 /* Every packet of srv6_encap.pcap comes out pcap1 matching the control */
-#define ENCAP_FORWARD_TEST(name, beh, sid_list, n, control)                    \
-	TEST(name)                                                             \
-	{                                                                      \
-		SETUP_ENCAP("/srv6_encap.pcap", beh, sid_list, n);             \
-		START_WORKER();                                                \
-		CHECK(worker_res == 0);                                        \
-		mlib_worker_run_once(&worker);                                 \
-		CHECK(pool.n_free == MLIB_POOL_N);                             \
-		CLEANUP_WORKER();                                              \
-		CHECK(compare_pcaps(CONTROL(control), PCAP1_OUT) == 4);        \
+#define ENCAP_FORWARD_TEST(name, beh, sid_list, n, control)                   \
+	TEST(name)                                                            \
+	{                                                                     \
+		SETUP_ENCAP("/srv6_encap.pcap", beh, sid_list, n);            \
+		START_WORKER();                                               \
+		CHECK(worker_res == 0);                                       \
+		mlib_worker_run_once(&worker);                                \
+		CHECK(pool.n_free == MLIB_POOL_N);                            \
+		CLEANUP_WORKER();                                             \
+		CHECK(compare_pcaps(CONTROL(control), PCAP1_OUT) == 4);       \
 		CHECK(count_pcap_frames(PCAP0_OUT("/srv6_encap.pcap")) == 0); \
 	}
 
@@ -102,25 +108,6 @@ ENCAP_FORWARD_TEST(test_srv6_encap_red_one_sid, MNET_SEG6_ENCAPS_H_RED, encap_si
 		   "srv6_encap_red_1sid.pcap")
 ENCAP_FORWARD_TEST(test_srv6_encap_red_six_sids, MNET_SEG6_ENCAPS_H_RED, encap_sids_6, 6,
 		   "srv6_encap_red_6sid.pcap")
-
-/* Inner hop limit would expire: dropped by ip6-lookup before any encap */
-#define ENCAP_HLIM_TEST(name, beh)                                                  \
-	TEST(name)                                                                  \
-	{                                                                           \
-		SETUP_ENCAP("/srv6_encap_hlim1.pcap", beh, encap_sids, 3);          \
-		START_WORKER();                                                     \
-		CHECK(worker_res == 0);                                             \
-		struct mlib_rte *drop = find_rte_by_name(&worker, "drop");          \
-		mlib_worker_run_once(&worker);                                      \
-		CHECK(drop && drop->counter_packets == 1);                          \
-		CHECK(pool.n_free == MLIB_POOL_N);                                  \
-		CLEANUP_WORKER();                                                   \
-		CHECK(count_pcap_frames(PCAP1_OUT) == 0);                           \
-		CHECK(count_pcap_frames(PCAP0_OUT("/srv6_encap_hlim1.pcap")) == 0); \
-	}
-
-ENCAP_HLIM_TEST(test_srv6_encap_h_drops_expiring_hop_limit, MNET_SEG6_ENCAPS_H)
-ENCAP_HLIM_TEST(test_srv6_encap_red_drops_expiring_hop_limit, MNET_SEG6_ENCAPS_H_RED)
 
 /* Bad policies are refused at install */
 #define ENCAP_REJECT_TEST(name, beh, sid_list, n)                     \

@@ -35,6 +35,8 @@ static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this
 		case MNET_IP_PROTO_ESP:
 			break;
 		case MNET_IP_PROTO_ICMP6:
+			nexts[i] = NODE_NEXT_IP6_INPUT;
+			continue;
 		default:
 			nexts[i] = NODE_NEXT_DROP;
 			continue;

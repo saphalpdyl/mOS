@@ -37,7 +37,7 @@ get_route_table(struct mlib_worker *worker)
 
 static const uint32_t mnet_lko_to_next[] = {
 	[MNET_FIB_LKO_ADJ] = NODE_NEXT_IP6_REWRITE,
-	[MNET_FIB_LKO_LOCAL] = NODE_NEXT_DROP,
+	[MNET_FIB_LKO_LOCAL] = NODE_NEXT_IP6_LOCAL,
 	[MNET_FIB_LKO_DROP] = NODE_NEXT_DROP,
 	[MNET_FIB_LKO_GLEAN] = NODE_NEXT_DROP,
 	[MNET_FIB_LKO_LB] = NODE_NEXT_DROP,
@@ -136,7 +136,9 @@ static __mos_always_inline void mnet_process_pkt_group(struct mlib_worker *worke
 
 	for (int i = 0; i < n; i++) {
 		if (lko_idx[i] == mnet_fib_lko_table_IDX_INVALID) {
-			nexts[pos + i] = NODE_NEXT_DROP;
+			struct mnet_scratch *scratch = (void *)buf[i]->scratch;
+			scratch->icmp.type = MNET_ICMP6_TYPE_DST_UNREACHABLE;
+			nexts[pos + i] = NODE_NEXT_ICMP_REWRITE;
 			continue;
 		}
 

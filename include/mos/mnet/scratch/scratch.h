@@ -49,6 +49,7 @@ struct __attribute__((packed)) mnet_scratch {
 		struct {
 			uint8_t type;
 			uint8_t code;
+			uint16_t chcksum;
 		} icmp;
 	};
 	struct mnet_ip6_ext_hdr_scratch ip6_ext_hdrs;

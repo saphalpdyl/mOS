@@ -29,4 +29,10 @@ struct __attribute__((packed)) icmp6_rewrite_header {
 	uint32_t _unused;
 };
 
+struct __attribute__((packed)) icmp6_echo_request_header {
+	struct icmp6_header common_hdr;
+	uint16_t identifier;
+	uint16_t seq_number;
+};
+
 #endif // MOS_ICMP6_H

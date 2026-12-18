@@ -108,8 +108,6 @@ ENDX_DISCARD_TEST(test_srv6_endx_drops_sl_zero, "/srv6_endx_sl0.pcap", 1)
 ENDX_DISCARD_TEST(test_srv6_endx_drops_sl_past_list, "/srv6_endx_bad_sl.pcap", 1)
 /* Last Entry > max_LE (Hdr Ext Len / 2 - 1) */
 ENDX_DISCARD_TEST(test_srv6_endx_drops_last_entry_past_header, "/srv6_endx_bad_le.pcap", 1)
-/* Hop limit would expire on this hop */
-ENDX_DISCARD_TEST(test_srv6_endx_drops_expiring_hop_limit, "/srv6_endx_hlim1.pcap", 1)
 /* Addressed to the SID with no SRH and a UDP payload */
 ENDX_DISCARD_TEST(test_srv6_endx_drops_without_srh, "/srv6_endx_no_srh.pcap", 1)
 

@@ -31,6 +31,25 @@ static __mos_always_inline struct ip6_icmp_rewrite_node_data *get_node_data(void
 	return data;
 }
 
+static __mos_always_inline void
+prepend_pseduo_ip6_hdr(struct mlib_buffer *buf, struct mnet_interface *iface, uint32_t *icmp_len)
+{
+	/* Adding the pseudo header */
+	mlib_buffer_prepend_bytes(buf, sizeof(struct mnet_ip6_header));
+	struct mnet_ip6_header *ip_hdr = mlib_buffer_get_data(buf);
+	ip_hdr->hop_limit = 64;
+	ip_hdr->labels = mos_htonl(6 << 28);
+	ip_hdr->next_hdr = MNET_IP_PROTO_ICMP6;
+	*icmp_len = (uint16_t)(buf->data_len - sizeof(struct mnet_ip6_header));
+	ip_hdr->payload_len = mos_htons(*icmp_len);
+
+	struct mnet_ip6_header *old_hdr =
+		mlib_buffer_get_data_with_offset(buf, sizeof(struct mnet_ip6_header) + 8);
+
+	memcpy(ip_hdr->da, old_hdr->sa, sizeof(mnet_ip6_t));
+	memcpy(ip_hdr->sa, iface->ip6_addrs[1], sizeof(mnet_ip6_t));
+}
+
 static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this_node_rte_handle,
 			      mlib_frame_handle_t frame_handle)
 {
@@ -52,57 +71,81 @@ static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this
 			continue;
 		}
 
+		if (scratch->ip6_ext_hdrs.upper_proto == MNET_IP_PROTO_ICMP6) {
+			struct icmp6_header *icmp_hdr = mlib_buffer_get_data_with_offset(
+				buf, scratch->ip6_ext_hdrs.ext_upper_proto);
+			if (icmp_hdr->type < 127) {
+				nexts[i] = NODE_NEXT_DROP;
+				continue;
+			}
+		}
+
+		struct icmp6_rewrite_header *rewrite_hdr;
+		uint32_t icmp_len = 0;
+
 		switch (scratch->icmp.type) {
 		case MNET_ICMP6_TYPE_TIME_EXCD:
 			/* Make edits here */
 			mlib_buffer_prepend_bytes(buf, 8);
 
-			struct icmp6_rewrite_header *rewrite_hdr = mlib_buffer_get_data(buf);
+			rewrite_hdr = mlib_buffer_get_data(buf);
 			rewrite_hdr->type = MNET_ICMP6_TYPE_TIME_EXCD;
 			rewrite_hdr->code = 0;
-			rewrite_hdr->chksm = 0;
 			rewrite_hdr->_unused = 0;
+
+			prepend_pseduo_ip6_hdr(buf, iface, &icmp_len);
+			break;
+
+		case MNET_ICMP6_TYPE_DST_UNREACHABLE:
+			if ((scratch->l3_flag & MNET_L3_TYPE_CAST_MASK) == MNET_L3_TYPE_MULTICAST) {
+				/* Cannot reply to a Multicast address */
+				nexts[i] = NODE_NEXT_DROP;
+				continue;
+			}
+
+			mlib_buffer_prepend_bytes(buf, 8);
+
+			rewrite_hdr = mlib_buffer_get_data(buf);
+			rewrite_hdr->type = MNET_ICMP6_TYPE_DST_UNREACHABLE;
+			rewrite_hdr->code = 0;
+			rewrite_hdr->_unused = 0;
+
+			prepend_pseduo_ip6_hdr(buf, iface, &icmp_len);
+			break;
+		case MNET_ICMP6_TYPE_ECHO_REQ:
+			/* Cursor at ip6 packet */
+			struct icmp6_echo_request_header *req_hdr =
+				mlib_buffer_get_data_with_offset(
+					buf, scratch->ip6_ext_hdrs.ext_upper_proto);
+
+			req_hdr->common_hdr.type = MNET_ICMP6_TYPE_ECHO_REP;
+			req_hdr->common_hdr.code = 0;
+
+			rewrite_hdr = (struct icmp6_rewrite_header *)req_hdr;
+			icmp_len = buf->data_len - scratch->ip6_ext_hdrs.ext_upper_proto;
+
+			struct mnet_ip6_header *ip6_header = mlib_buffer_get_data(buf);
+			memcpy(ip6_header->da, ip6_header->sa, sizeof(mnet_ip6_t));
+			memcpy(ip6_header->sa, iface->ip6_addrs[1], sizeof(mnet_ip6_t));
 			break;
 		case MNET_ICMP6_TYPE_PKT_TOO_BIG:
-		case MNET_ICMP6_TYPE_DST_UNREACHABLE:
-		case MNET_ICMP6_TYPE_ECHO_REP:
 		case MNET_ICMP6_TYPE_PARAM_PROB:
-		case MNET_ICMP6_TYPE_ECHO_REQ:
+		case MNET_ICMP6_TYPE_ECHO_REP:
 		default:
 			nexts[i] = NODE_NEXT_DROP;
 			continue;
 		}
 
-		/* Adding the pseudo header */
-		mlib_buffer_prepend_bytes(buf, sizeof(struct mnet_ip6_header));
+		scratch->icmp.code = rewrite_hdr->code;
+		scratch->icmp.type = rewrite_hdr->type;
+		scratch->ip6_ext_hdrs.upper_proto = MNET_IP_PROTO_ICMP6;
+		scratch->ip6_ext_hdrs.ext_upper_proto = sizeof(struct mnet_ip6_header);
+
+		/* Checksum last, once the addresses and every ICMP byte are final */
 		struct mnet_ip6_header *ip_hdr = mlib_buffer_get_data(buf);
-		ip_hdr->hop_limit = 64;
-		ip_hdr->labels = mos_htonl(6 << 28);
-		ip_hdr->next_hdr = MNET_IP_PROTO_ICMP6;
-		uint32_t icmp_len = (uint16_t)(buf->data_len - sizeof(struct mnet_ip6_header));
-		ip_hdr->payload_len = mos_htons(icmp_len);
-
-		struct mnet_ip6_header *old_hdr =
-			mlib_buffer_get_data_with_offset(buf, sizeof(struct mnet_ip6_header) + 8);
-
-		memcpy(ip_hdr->da, old_hdr->sa, sizeof(mnet_ip6_t));
-		memcpy(ip_hdr->sa, iface->ip6_addrs[0], sizeof(mnet_ip6_t));
-
-		/* Checksum: pseudo-header (sa, da, length, next header) + the ICMPv6 message */
-		struct icmp6_rewrite_header *icmp =
-			mlib_buffer_get_data_with_offset(buf, sizeof(struct mnet_ip6_header));
-		icmp->chksm = 0;
-
-		uint32_t sum = 0;
-		sum = mnet_csum_add(sum, ip_hdr->sa, 2 * sizeof(mnet_ip6_t));
-		sum += icmp_len;
-		sum += MNET_IP_PROTO_ICMP6;
-		sum = mnet_csum_add(sum, (const uint8_t *)icmp, icmp_len);
-
-		uint16_t csum = mnet_csum_finish(sum);
-		uint8_t *csum_bytes = (uint8_t *)&icmp->chksm;
-		csum_bytes[0] = csum >> 8;
-		csum_bytes[1] = csum & 0xFF;
+		rewrite_hdr->chksm = 0;
+		rewrite_hdr->chksm = mos_htons(
+			mnet_ip6_upper_csum(ip_hdr, rewrite_hdr, icmp_len, MNET_IP_PROTO_ICMP6));
 
 		nexts[i] = NODE_NEXT_IP6_LOOKUP;
 	}

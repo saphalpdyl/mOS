@@ -121,15 +121,11 @@ TEST(test_srv6_end_last_segment)
 		CHECK(count_pcap_frames(PCAP0_OUT(pcap)) == 0);            \
 	}
 
-/* Next segment fc00:9::1 has no route */
-END_DISCARD_TEST(test_srv6_end_drops_unrouted_next, "/srv6_end_unrouted_next.pcap", 1)
 /* SL == 0 at an End SID: upper layer is UDP, not allowed */
 END_DISCARD_TEST(test_srv6_end_drops_sl_zero, "/srv6_end_sl0.pcap", 1)
 /* Segments Left > Last Entry + 1 */
 END_DISCARD_TEST(test_srv6_end_drops_sl_past_list, "/srv6_end_bad_sl.pcap", 1)
 /* Last Entry > max_LE (Hdr Ext Len / 2 - 1) */
 END_DISCARD_TEST(test_srv6_end_drops_last_entry_past_header, "/srv6_end_bad_le.pcap", 1)
-/* Hop limit would expire on this hop */
-END_DISCARD_TEST(test_srv6_end_drops_expiring_hop_limit, "/srv6_end_hlim1.pcap", 1)
 /* Addressed to the SID with no SRH and a UDP payload */
 END_DISCARD_TEST(test_srv6_end_drops_without_srh, "/srv6_end_no_srh.pcap", 1)

@@ -7,4 +7,6 @@ lko set tohost3 --type adj --target adj3
 route add 2001:db8:2::/64 --lko tohost2
 route add 2001:db8:1::/64 --lko tohost1
 route add 2001:db8:3::/64 --lko tohost3
+lko replace localrecv --target 0 --type local
+route add 2001:db8::ff/128 --lko localrecv
 lc start
