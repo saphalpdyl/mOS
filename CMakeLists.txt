@@ -99,6 +99,7 @@ target_link_libraries(moxy PRIVATE mlib)
 add_library(mctrl OBJECT
         src/mctrl/lifecycle.c
         src/mctrl/mctrl.c
+        src/mctrl/mctrl_handle_request.c
 )
 target_link_libraries(mctrl PRIVATE mlib mnet mapi mproto)
 

@@ -6,6 +6,8 @@ topology:
       image: mos-qemu:latest
       binds:
         - ./example.moscfg:/moscfg/example.moscfg
+        - ./build/mosctl:/usr/local/bin/mosctl
+        - ./build/mos-kernel_qemu-x86_64:/mos/kernel
 
     host1:
       kind: linux
@@ -15,6 +17,7 @@ topology:
         - ip -6 addr add 2001:db8:1::2/64 dev eth1
         - ip -6 neigh add 2001:db8:1::1 lladdr 02:00:00:00:01:01 dev eth1
         - ip -6 route add 2001:db8:2::/64 via 2001:db8:1::1
+        - ip -6 route add 2001:db8:3::/64 via 2001:db8:1::1
 
     host2:
       kind: linux
@@ -24,6 +27,17 @@ topology:
         - ip -6 addr add 2001:db8:2::2/64 dev eth1
         - ip -6 neigh add 2001:db8:2::1 lladdr 02:00:00:00:02:01 dev eth1
         - ip -6 route add 2001:db8:1::/64 via 2001:db8:2::1
+        - ip -6 route add 2001:db8:3::/64 via 2001:db8:2::1
+
+    host3:
+      kind: linux
+      image: nicolaka/netshoot
+      exec:
+        - sysctl -w net.ipv6.conf.all.disable_ipv6=0
+        - ip -6 addr add 2001:db8:3::2/64 dev eth1
+        - ip -6 neigh add 2001:db8:3::1 lladdr 02:00:00:00:03:01 dev eth1
+        - ip -6 route add 2001:db8:1::/64 via 2001:db8:3::1
+        - ip -6 route add 2001:db8:2::/64 via 2001:db8:3::1
 
   links:
     - type: veth
@@ -34,3 +48,8 @@ topology:
       endpoints:
         - { node: mos1, interface: eth2, mac: "02:00:00:00:02:01" }
         - { node: host2, interface: eth1, mac: "02:00:00:00:02:02" }
+
+    - type: veth
+      endpoints:
+        - { node: mos1, interface: eth3, mac: "02:00:00:00:03:01"}
+        - { node: host3, interface: eth1, mac: "02:00:00:00:03:02"}

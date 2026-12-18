@@ -1,7 +1,40 @@
 {
   "freeTextAnnotations": [],
   "freeShapeAnnotations": [],
-  "trafficRateAnnotations": [],
+  "trafficRateAnnotations": [
+    {
+      "id": "traffic-rate-1",
+      "position": {
+        "x": 441.99723493054523,
+        "y": 127.08659232310663
+      },
+      "nodeId": "host1",
+      "interfaceName": "eth1",
+      "mode": "chart",
+      "textMetric": "rx",
+      "backgroundOpacity": 20,
+      "borderWidth": 1,
+      "borderRadius": 8,
+      "width": 280,
+      "height": 170
+    },
+    {
+      "id": "traffic-rate-2",
+      "position": {
+        "x": -43.16010971110546,
+        "y": 150
+      },
+      "nodeId": "host3",
+      "interfaceName": "eth1",
+      "mode": "chart",
+      "textMetric": "combined",
+      "backgroundOpacity": 20,
+      "borderWidth": 1,
+      "borderRadius": 8,
+      "width": 280,
+      "height": 170
+    }
+  ],
   "scriptButtonAnnotations": [],
   "groupStyleAnnotations": [],
   "networkNodeAnnotations": [],
@@ -9,15 +42,23 @@
     {
       "id": "mos1",
       "position": {
-        "x": 180,
-        "y": 140
+        "x": 320,
+        "y": 320
+      },
+      "geoCoordinates": {
+        "lat": 48.775846,
+        "lng": 9.182932
       }
     },
     {
       "id": "host2",
       "position": {
-        "x": -20,
-        "y": 300
+        "x": 460,
+        "y": 380
+      },
+      "geoCoordinates": {
+        "lat": 48.856613,
+        "lng": 2.352222
       }
     },
     {
@@ -25,6 +66,25 @@
       "icon": "pe",
       "box": {
         "shadow": false
+      },
+      "position": {
+        "x": 320,
+        "y": 160
+      },
+      "geoCoordinates": {
+        "lat": 50.110924,
+        "lng": 8.682127
+      }
+    },
+    {
+      "id": "host3",
+      "position": {
+        "x": 180,
+        "y": 380
+      },
+      "geoCoordinates": {
+        "lat": 51.507351,
+        "lng": -0.127758
       }
     }
   ],

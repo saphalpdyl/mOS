@@ -208,14 +208,14 @@ TEST(test_active_prefixes_longest_first)
 {
 	struct mnet_fib_lpm_hash_table *table = table_alloc();
 	CHECK(mnet_fib_lpm_hash_table_init(table) == 0);
-	CHECK(table->active_prefix->n_active_prefixes == 0);
+	CHECK(MOS_RCU_LOAD(table->active_prefix)->n_active_prefixes == 0);
 
 	route(table, 1, 32, 1);
 	route(table, 1, 0, 2);
 	route(table, 1, 128, 3);
 	route(table, 1, 48, 4);
 
-	struct mnet_fib_lpm_hash_table_active_prefix *ap = table->active_prefix;
+	struct mnet_fib_lpm_hash_table_active_prefix *ap = MOS_RCU_LOAD(table->active_prefix);
 	CHECK(ap->n_active_prefixes == 4);
 	CHECK(ap->active_prefixes[0] == 128);
 	CHECK(ap->active_prefixes[1] == 48);
@@ -223,7 +223,7 @@ TEST(test_active_prefixes_longest_first)
 	CHECK(ap->active_prefixes[3] == 0);
 
 	route(table, 0, 48, 0);
-	ap = table->active_prefix;
+	ap = MOS_RCU_LOAD(table->active_prefix);
 	CHECK(ap->n_active_prefixes == 3);
 	CHECK(ap->active_prefixes[1] == 32);
 

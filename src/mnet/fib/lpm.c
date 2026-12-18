@@ -47,6 +47,8 @@ void mnet_fib_lpm_hash_table_free(struct mnet_fib_lpm_hash_table *table)
 {
 	MOS_RCU_MARK_UNSAFE_OKAY();
 
+	/* No readers left: retired lists can go without a grace period */
+	mnet_fib_lpm_hash_table_reclaim(table);
 	free(MOS_RCU_UNSAFE_LOAD(table->active_prefix));
 	memset(table, 0, sizeof(struct mnet_fib_lpm_hash_table));
 }
