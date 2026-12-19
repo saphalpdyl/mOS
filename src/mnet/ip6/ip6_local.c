@@ -28,6 +28,8 @@ static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this
 		struct mlib_buffer *buf = mlib_pool_get_buffer(worker->pool, frame->bufs[i]);
 		struct mnet_scratch *scratch = (struct mnet_scratch *)buf->scratch;
 
+		MOS_ASSERT(scratch->ip6_ext_hdrs.upper_proto != 0);
+
 		switch (scratch->ip6_ext_hdrs.upper_proto) {
 		case MNET_IP_PROTO_TCP:
 		case MNET_IP_PROTO_UDP:

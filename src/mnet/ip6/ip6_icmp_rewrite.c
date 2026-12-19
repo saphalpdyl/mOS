@@ -169,12 +169,7 @@ static int init(struct mlib_worker *worker, mlib_rte_handle_t this_node_rte_hand
 		return -ENOMEM;
 
 	data->interface_table = worker->modules[MNET_WM_IFACE_TABLE];
-
-	if (!data->interface_table) {
-		MLIB_LOG_ERR("interface_table is null during init");
-		free(data);
-		return -EINVAL;
-	}
+	MOS_ASSERT(data->interface_table != NULL);
 
 	if (mnet_if_tx_edges_init(worker, this_node_rte_handle, &data->edge_map, NODE_NEXT_DROP) !=
 	    0) {

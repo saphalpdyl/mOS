@@ -50,16 +50,15 @@ static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this
 {
 	struct mlib_rte *rte = mlib_get_rte(this_node_rte_handle);
 	struct mlib_frame *frame = mlib_frame_pool_get(worker->frame_pool, frame_handle);
-#ifndef NDEBUG
-	if (!rte || !frame) {
-		MLIB_LOG_ERR("either rte or frame is missing in seg6_local.process_frame");
-		return -EINVAL;
-	}
-#endif
+
+	MOS_ASSERT(!!rte && !!frame);
 
 	uint16_t nexts[MLIB_FRAME_MAX_SIZE];
 	for (size_t i = 0; i < frame->count; i++) {
 		struct mlib_buffer *buf = mlib_pool_get_buffer(worker->pool, frame->bufs[i]);
+
+		MOS_ASSERT(((struct mnet_scratch *)buf->scratch)->seg6_idx != 0);
+
 		if (__mos_unlikely(!buf)) {
 			MLIB_LOG_ERR("buffer %d is missing its object in seg6_local.process_frame",
 				     frame->bufs[i]);
@@ -97,14 +96,6 @@ static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this
 			nexts[i] = NODE_NEXT_DROP;
 			continue;
 		}
-
-#ifndef NDEBUG
-		if (__mos_unlikely(!((struct mnet_scratch *)buf->scratch)->seg6_idx)) {
-			MLIB_LOG_ERR("buffer sent to seg6_local without seg6_idx in the scratch");
-			nexts[i] = NODE_NEXT_DROP;
-			continue;
-		}
-#endif
 
 		struct seg6_encap_data *data = rte->data;
 		struct mnet_fib_seg6_local_entry s_entry;
@@ -162,10 +153,8 @@ static int init(struct mlib_worker *worker, mlib_rte_handle_t this_node_rte_hand
 	data->table = worker->modules[MNET_WM_SEG6_LOCAL_TABLE];
 	data->adj_table = worker->modules[MNET_WM_ADJ_TABLE];
 
-	if (!data->table || !data->adj_table) {
-		MLIB_LOG_ERR("either one of the GLT is not inited");
-		return -EINVAL;
-	}
+	MOS_ASSERT(data->table);
+	MOS_ASSERT(data->adj_table);
 
 	struct mlib_rte *rte = mlib_get_rte(this_node_rte_handle);
 	rte->data = data;

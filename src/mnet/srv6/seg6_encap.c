@@ -37,6 +37,9 @@ static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this
 {
 	struct mlib_frame *frame = mlib_frame_pool_get(worker->frame_pool, frame_handle);
 	struct mlib_rte *rte = mlib_get_rte(this_node_rte_handle);
+
+	MOS_ASSERT(!!rte && !!frame);
+
 	struct seg6_encap_data *data = rte->data;
 
 	uint16_t nexts[MLIB_FRAME_MAX_SIZE];
@@ -84,10 +87,8 @@ static int init(struct mlib_worker *worker, mlib_rte_handle_t this_node_rte_hand
 	data->table = worker->modules[MNET_WM_SEG6_ENCAP_TABLE];
 	data->adj_table = worker->modules[MNET_WM_ADJ_TABLE];
 
-	if (!data->table || !data->adj_table) {
-		MLIB_LOG_ERR("either one of the GLT is not inited");
-		return -EINVAL;
-	}
+	MOS_ASSERT(data->table);
+	MOS_ASSERT(data->adj_table);
 
 	struct mlib_rte *rte = mlib_get_rte(this_node_rte_handle);
 	rte->data = data;

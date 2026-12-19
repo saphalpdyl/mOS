@@ -143,6 +143,7 @@ int mnet_interface_global_open_all(void **modules, const struct mlib_interface_c
 				   uint32_t n_configs)
 {
 	struct mnet_interface_table *table = modules[MNET_WM_IFACE_TABLE];
+	MOS_ASSERT(table != NULL);
 
 	for (const struct mnet_interface_static_node *reg = __start_mnet_interface_static_nodes;
 	     reg < __stop_mnet_interface_static_nodes; reg++) {

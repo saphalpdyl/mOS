@@ -55,6 +55,7 @@ static int lko_write(void **modules, uint32_t slot, const struct mnet_fib_lko_co
 		     int replace)
 {
 	struct mnet_fib_lko_table *table = modules[MNET_WM_LKO_TABLE];
+	MOS_ASSERT(table != NULL);
 
 	if (c->next_type >= MNET_FIB_LKO_N_TYPES) {
 		MLIB_LOG_ERR("lko %u: unknown type %u", slot, c->next_type);
@@ -98,6 +99,8 @@ static int adj_write(void **modules, uint32_t slot, const struct mnet_fib_adj_co
 {
 	struct mnet_fib_adj_table *table = modules[MNET_WM_ADJ_TABLE];
 	struct mnet_interface_table *iface_table = modules[MNET_WM_IFACE_TABLE];
+	MOS_ASSERT(table != NULL);
+	MOS_ASSERT(iface_table != NULL);
 
 	struct mnet_interface *iface = mnet_interface_table_get(iface_table, c->tx_if);
 	if (!iface) {
@@ -126,6 +129,8 @@ int mapi_route_add(void **modules, const struct mnet_fib_route_config_static *c)
 {
 	struct mnet_fib_lpm_hash_table *table = modules[MNET_WM_ROUTE_TABLE];
 	struct mnet_fib_lko_table *lko_table = modules[MNET_WM_LKO_TABLE];
+	MOS_ASSERT(table != NULL);
+	MOS_ASSERT(lko_table != NULL);
 
 	if (c->prefix_length > 128) {
 		MLIB_LOG_ERR("route: prefix length %u > 128", c->prefix_length);
@@ -165,6 +170,8 @@ static int seg6_local_write(void **modules, uint32_t slot,
 {
 	struct mnet_fib_seg6_local_table *table = modules[MNET_WM_SEG6_LOCAL_TABLE];
 	struct mnet_fib_adj_table *adj_table = modules[MNET_WM_ADJ_TABLE];
+	MOS_ASSERT(adj_table != NULL);
+	MOS_ASSERT(table != NULL);
 
 	/* Saved before the overwrite, to unref the adj an End.X pointed at */
 	struct mnet_fib_seg6_local_entry old;
@@ -235,6 +242,7 @@ static int seg6_encap_write(void **modules, uint32_t slot,
 			    const struct mnet_fib_seg6_encap_config_static *c, int replace)
 {
 	struct mnet_fib_seg6_encap_table *table = modules[MNET_WM_SEG6_ENCAP_TABLE];
+	MOS_ASSERT(table != NULL);
 
 	if (c->n_sids < 1) {
 		MLIB_LOG_ERR("encap route must have at least one segment");
@@ -343,6 +351,7 @@ int mapi_seg6_encap_replace(void **modules, uint32_t slot,
 int mapi_adj_clear(void **modules, uint32_t slot)
 {
 	struct mnet_fib_adj_table *table = modules[MNET_WM_ADJ_TABLE];
+	MOS_ASSERT(table != NULL);
 
 	if (!mnet_fib_adj_table_get(table, slot))
 		return -ENOENT;
@@ -353,6 +362,7 @@ int mapi_adj_clear(void **modules, uint32_t slot)
 int mapi_lko_clear(void **modules, uint32_t slot)
 {
 	struct mnet_fib_lko_table *table = modules[MNET_WM_LKO_TABLE];
+	MOS_ASSERT(table != NULL);
 
 	struct mnet_fib_lko lko;
 	int res = mnet_fib_lko_table_get(table, slot, &lko);
@@ -375,6 +385,8 @@ int mapi_seg6_local_clear(void **modules, uint32_t slot)
 {
 	struct mnet_fib_seg6_local_table *table = modules[MNET_WM_SEG6_LOCAL_TABLE];
 	struct mnet_fib_adj_table *adj_table = modules[MNET_WM_ADJ_TABLE];
+	MOS_ASSERT(adj_table != NULL);
+	MOS_ASSERT(table != NULL);
 
 	struct mnet_fib_seg6_local_entry entry;
 	int res = mnet_fib_seg6_local_table_get(table, slot, &entry);
@@ -397,6 +409,7 @@ int mapi_seg6_local_clear(void **modules, uint32_t slot)
 int mapi_seg6_encap_clear(void **modules, uint32_t slot)
 {
 	struct mnet_fib_seg6_encap_table *table = modules[MNET_WM_SEG6_ENCAP_TABLE];
+	MOS_ASSERT(table != NULL);
 
 	if (!mnet_fib_seg6_encap_table_get(table, slot))
 		return -ENOENT;
@@ -408,6 +421,8 @@ int mapi_route_del(void **modules, const struct mnet_fib_route_config_static *c)
 {
 	struct mnet_fib_lpm_hash_table *table = modules[MNET_WM_ROUTE_TABLE];
 	struct mnet_fib_lko_table *lko_table = modules[MNET_WM_LKO_TABLE];
+	MOS_ASSERT(table != NULL);
+	MOS_ASSERT(lko_table != NULL);
 
 	if (c->prefix_length > 128)
 		return -EINVAL;
@@ -433,13 +448,12 @@ static int apply_config(struct mlib_worker *worker)
 	if (!config)
 		return 0; /* no boot config; tables come from mctrl */
 
-	if (!worker->modules[MNET_WM_LKO_TABLE] || !worker->modules[MNET_WM_ADJ_TABLE] ||
-	    !worker->modules[MNET_WM_ROUTE_TABLE] || !worker->modules[MNET_WM_IFACE_TABLE] ||
-	    !worker->modules[MNET_WM_SEG6_LOCAL_TABLE] ||
-	    !worker->modules[MNET_WM_SEG6_ENCAP_TABLE]) {
-		MLIB_LOG_ERR("mnet tables are not allocated");
-		return -EINVAL;
-	}
+	MOS_ASSERT(worker->modules[MNET_WM_LKO_TABLE] != NULL);
+	MOS_ASSERT(worker->modules[MNET_WM_ADJ_TABLE] != NULL);
+	MOS_ASSERT(worker->modules[MNET_WM_ROUTE_TABLE] != NULL);
+	MOS_ASSERT(worker->modules[MNET_WM_IFACE_TABLE] != NULL);
+	MOS_ASSERT(worker->modules[MNET_WM_SEG6_LOCAL_TABLE] != NULL);
+	MOS_ASSERT(worker->modules[MNET_WM_SEG6_ENCAP_TABLE] != NULL);
 
 	/* Config entry i goes in slot _IDX_FIRST + i; targets before what points at them */
 	/* Interfaces are opened once, before any worker (mnet_interface_global_open_all) */

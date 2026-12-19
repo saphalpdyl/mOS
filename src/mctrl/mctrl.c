@@ -36,6 +36,7 @@
 int iface_by_name(void **modules, const char *name)
 {
 	struct mnet_interface_table *table = modules[MNET_WM_IFACE_TABLE];
+	MOS_ASSERT(table != NULL);
 
 	for (uint32_t ifindex = 0; ifindex < MNET_MAX_INTERFACES; ifindex++) {
 		struct mnet_interface *iface = mnet_interface_table_get(table, ifindex);
@@ -126,6 +127,7 @@ int adj_set(struct mctrl_instance *mi, const mos_adj *a, int replace, uint32_t *
 {
 	void **modules = mi->glts_store.modules;
 	struct mnet_fib_adj_table *table = modules[MNET_WM_ADJ_TABLE];
+	MOS_ASSERT(table != NULL);
 
 	uint32_t slot;
 	int res = object_key(mi, MNET_WM_ADJ_TABLE, a->name, a->index, replace, &slot);
@@ -167,6 +169,7 @@ int lko_set(struct mctrl_instance *mi, const mos_lko *l, int replace, uint32_t *
 {
 	void **modules = mi->glts_store.modules;
 	struct mnet_fib_lko_table *table = modules[MNET_WM_LKO_TABLE];
+	MOS_ASSERT(table != NULL);
 
 	uint32_t slot;
 	int res = object_key(mi, MNET_WM_LKO_TABLE, l->name, l->index, replace, &slot);
@@ -210,6 +213,7 @@ int seg6_local_set(struct mctrl_instance *mi, const mos_seg6_local *s, int repla
 {
 	void **modules = mi->glts_store.modules;
 	struct mnet_fib_seg6_local_table *table = modules[MNET_WM_SEG6_LOCAL_TABLE];
+	MOS_ASSERT(table != NULL);
 
 	uint32_t slot;
 	int res = object_key(mi, MNET_WM_SEG6_LOCAL_TABLE, s->name, s->index, replace, &slot);
@@ -254,6 +258,7 @@ int seg6_encap_set(struct mctrl_instance *mi, const mos_seg6_encap *e, int repla
 {
 	void **modules = mi->glts_store.modules;
 	struct mnet_fib_seg6_encap_table *table = modules[MNET_WM_SEG6_ENCAP_TABLE];
+	MOS_ASSERT(table != NULL);
 
 	uint32_t slot;
 	int res = object_key(mi, MNET_WM_SEG6_ENCAP_TABLE, e->name, e->index, replace, &slot);
@@ -339,6 +344,7 @@ int route_show(struct mctrl_instance *mi, const mos_route *r, mos_reply *rep)
 	rep->which_result = mos_reply_routes_tag;
 
 	struct mnet_fib_lpm_hash_table *table = mi->glts_store.modules[MNET_WM_ROUTE_TABLE];
+	MOS_ASSERT(table != NULL);
 
 	if (!r->has_prefix)
 		return -EINVAL;
@@ -399,6 +405,7 @@ void list_ifaces(struct mctrl_instance *mi, uint32_t cursor, mos_reply *rep)
 	rep->which_result = mos_reply_ifaces_tag;
 
 	struct mnet_interface_table *table = mi->glts_store.modules[MNET_WM_IFACE_TABLE];
+	MOS_ASSERT(table != NULL);
 
 	uint32_t ifindex = cursor;
 	for (; ifindex < MNET_MAX_INTERFACES && out->ifaces_count < LIST_PAGE; ifindex++) {
@@ -455,6 +462,8 @@ void list_adjs(struct mctrl_instance *mi, uint32_t cursor, mos_reply *rep)
 	void **modules = mi->glts_store.modules;
 	struct mnet_fib_adj_table *table = modules[MNET_WM_ADJ_TABLE];
 	struct mnet_interface_table *ifaces = modules[MNET_WM_IFACE_TABLE];
+	MOS_ASSERT(table != NULL);
+	MOS_ASSERT(ifaces != NULL);
 	static const mnet_ether_mac_t no_mac = {0};
 
 	uint32_t slot = cursor ? cursor : 1;
@@ -487,6 +496,7 @@ void list_lkos(struct mctrl_instance *mi, uint32_t cursor, mos_reply *rep)
 	rep->which_result = mos_reply_lkos_tag;
 
 	struct mnet_fib_lko_table *table = mi->glts_store.modules[MNET_WM_LKO_TABLE];
+	MOS_ASSERT(table != NULL);
 
 	uint32_t slot = cursor ? cursor : 1;
 	for (; slot < MNET_FIB_LKO_MAX_N && out->lkos_count < LIST_PAGE; slot++) {
@@ -521,6 +531,7 @@ void list_routes(struct mctrl_instance *mi, uint32_t cursor, mos_reply *rep)
 	MOS_RCU_MARK_UNSAFE_OKAY();
 
 	struct mnet_fib_lpm_hash_table *table = mi->glts_store.modules[MNET_WM_ROUTE_TABLE];
+	MOS_ASSERT(table != NULL);
 
 	uint32_t b = cursor;
 	for (; b < MNET_LPM_HASH_BUCKET_N; b++) {
@@ -560,6 +571,7 @@ void list_seg6_locals(struct mctrl_instance *mi, uint32_t cursor, mos_reply *rep
 	rep->which_result = mos_reply_seg6_locals_tag;
 
 	struct mnet_fib_seg6_local_table *table = mi->glts_store.modules[MNET_WM_SEG6_LOCAL_TABLE];
+	MOS_ASSERT(table != NULL);
 
 	uint32_t slot = cursor ? cursor : 1;
 	for (; slot < MNET_FIB_SEG6_MAX_N && out->seg6_locals_count < LIST_PAGE; slot++) {
@@ -592,6 +604,7 @@ void list_seg6_encaps(struct mctrl_instance *mi, uint32_t cursor, mos_reply *rep
 	rep->which_result = mos_reply_seg6_encaps_tag;
 
 	struct mnet_fib_seg6_encap_table *table = mi->glts_store.modules[MNET_WM_SEG6_ENCAP_TABLE];
+	MOS_ASSERT(table != NULL);
 
 	uint32_t slot = cursor ? cursor : 1;
 	for (; slot < MNET_FIB_SEG6_MAX_N && out->seg6_encaps_count < LIST_PAGE; slot++) {
@@ -708,8 +721,7 @@ int ping_route(struct mctrl_instance *instance, const mos_ping *p, mos_reply *re
 	rep->result.ping_result.id = 0;
 
 	struct mnet_interface_table *table = instance->glts_store.modules[MNET_WM_IFACE_TABLE];
-	if (!table)
-		return -EINVAL;
+	MOS_ASSERT(table != NULL);
 
 	/* punt is the static interface at the last ifindex (punt.c) */
 	struct mnet_interface *iface = mnet_interface_table_get(table, MNET_MAX_INTERFACES - 1);

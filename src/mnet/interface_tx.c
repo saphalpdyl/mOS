@@ -35,6 +35,9 @@ static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this
 {
 	struct mlib_frame *frame = mlib_frame_pool_get(worker->frame_pool, frame_handle);
 	struct mlib_rte *rte = mlib_get_rte(this_node_rte_handle);
+
+	MOS_ASSERT(!!rte && !!frame);
+
 	struct interface_tx_data *data = rte->data;
 	MLIB_PROBE_BEGIN(MLIB_PROBE_TX_SEND);
 	uint32_t sent =
@@ -63,6 +66,8 @@ static int init(struct mlib_worker *worker, mlib_rte_handle_t this_node_rte_hand
 	struct mlib_rte *rte = mlib_get_rte(this_node_rte_handle);
 	struct interface_tx_data *data = rte->data;
 
+	MOS_ASSERT(data != NULL);
+
 	data->iface->backend->init_key_for_worker(data->iface, &data->key, worker->worker_id,
 						  worker->global_worker_data->n_workers, worker);
 	data->iface->backend->port_open_tx(data->iface, data->key, data->iface->port);
@@ -84,15 +89,10 @@ static int interface_registration_instances(struct mlib_worker *worker,
 					    mlib_node_handle_t this_node_handle)
 {
 	struct mnet_interface_table *iface_table = worker->modules[MNET_WM_IFACE_TABLE];
-	if (!iface_table) {
-		MLIB_LOG_ERR("interface table is NULL");
-		return -EINVAL;
-	}
+	MOS_ASSERT(iface_table != NULL);
 
 	const struct mlib_node *node = mlib_get_node(this_node_handle);
-	if (!node) {
-		return -EINVAL;
-	}
+	MOS_ASSERT(node != NULL);
 
 	for (uint32_t ifindex = 0; ifindex < MNET_MAX_INTERFACES; ifindex++) {
 		struct mnet_interface *iface = mnet_interface_table_get(iface_table, ifindex);
@@ -102,10 +102,7 @@ static int interface_registration_instances(struct mlib_worker *worker,
 			continue;
 		}
 
-		if (!iface->backend) {
-			MLIB_LOG_ERR("iface->backend cannot be NULL");
-			return -1;
-		}
+		MOS_ASSERT(iface->backend != NULL);
 
 		if (worker->n_rtes == MLIB_WORKER_MAX_RTES) {
 			MLIB_LOG_ERR("no rte slot left for %s%s", node->name, iface->name);
@@ -145,10 +142,7 @@ int mnet_if_tx_edges_init(struct mlib_worker *worker, mlib_rte_handle_t self,
 		return -EINVAL;
 
 	struct mnet_interface_table *iface_table = worker->modules[MNET_WM_IFACE_TABLE];
-	if (!iface_table) {
-		MLIB_LOG_ERR("interface table is NULL");
-		return -EINVAL;
-	}
+	MOS_ASSERT(iface_table != NULL);
 
 	tx_edge_map_init(map, drop_edge);
 

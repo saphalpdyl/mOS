@@ -293,6 +293,7 @@ int main(void)
 	}
 
 	struct mnet_interface_table *iface_table = instance.glts_store.modules[MNET_WM_IFACE_TABLE];
+	MOS_ASSERT(iface_table != NULL);
 	for (int i = 0; i < MNET_MAX_INTERFACES; i++) {
 		const struct mnet_interface *iface = mnet_interface_table_get(iface_table, i);
 		if (!iface)

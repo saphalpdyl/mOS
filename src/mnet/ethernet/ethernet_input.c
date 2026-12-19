@@ -101,10 +101,8 @@ static int init(struct mlib_worker *worker, mlib_rte_handle_t this_node_rte_hand
 	(void)this_node_rte_handle;
 
 	struct mnet_interface_table *interface_table = worker->modules[MNET_WM_IFACE_TABLE];
-	if (!interface_table) {
-		MLIB_LOG_ERR("interface_table is required to be initialized for ethernet_input");
-		return -EINVAL;
-	}
+	MOS_ASSERT(interface_table != NULL);
+	(void)interface_table;
 
 	return 0;
 }

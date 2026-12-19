@@ -27,4 +27,12 @@ typedef struct mlib_rte *mlib_rte_handle_t;
 #define __mos_cacheline_boundary(x) \
 	__attribute__((aligned(MLIB_CACHE_LINE_SIZE))) uint8_t _clb##x[0]
 
+#ifdef __Unikraft__
+#include <uk/assert.h>
+#define MOS_ASSERT(x) UK_ASSERT(x)
+#else
+#include <assert.h>
+#define MOS_ASSERT(x) assert(x)
+#endif
+
 #endif // MOS_COMMON_H

@@ -181,12 +181,8 @@ static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this
 	struct mnet_fib_lko_table *lko_table = worker->modules[MNET_WM_LKO_TABLE];
 
 	uint16_t nexts[MLIB_FRAME_MAX_SIZE];
-#ifndef NDEBUG
-	if (!route_table) {
-		MLIB_LOG_ERR("route table is missing");
-		return 0;
-	}
-#endif
+	MOS_ASSERT(route_table != NULL);
+	MOS_ASSERT(lko_table != NULL);
 
 	int n_left = (int)frame->count;
 	int i = 0;

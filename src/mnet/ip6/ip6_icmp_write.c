@@ -53,6 +53,10 @@ static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this
 			/* ICMP6 always will come with a cursor in ip6_header */
 			ip6_hdr = mlib_buffer_get_data(buf);
 
+			MOS_ASSERT(buf->data_len == (sizeof(struct mnet_ip6_header) +
+						     sizeof(struct mnet_icmp6_rewrite_header) +
+						     sizeof(struct mnet_icmp6_mos_body)));
+
 			rewrite_hdr = mlib_buffer_get_data_with_offset(
 				buf, sizeof(struct mnet_ip6_header));
 
@@ -102,13 +106,12 @@ static int init(struct mlib_worker *worker, mlib_rte_handle_t this_node_rte_hand
 
 	data->interface_table = worker->modules[MNET_WM_IFACE_TABLE];
 
-	if (!data->interface_table) {
-		MLIB_LOG_ERR("interface_table is null during init");
-		free(data);
-		return -EINVAL;
-	}
+	MOS_ASSERT(data->interface_table != NULL);
 
 	struct mlib_rte *rte = mlib_get_rte(this_node_rte_handle);
+
+	MOS_ASSERT(rte != NULL);
+
 	rte->data = data;
 
 	return 0;

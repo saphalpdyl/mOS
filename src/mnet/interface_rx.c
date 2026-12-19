@@ -79,15 +79,10 @@ static int interface_registration_instances(struct mlib_worker *worker,
 					    mlib_node_handle_t this_node_handle)
 {
 	struct mnet_interface_table *iface_table = worker->modules[MNET_WM_IFACE_TABLE];
-	if (!iface_table) {
-		MLIB_LOG_ERR("interface table is NULL");
-		return -EINVAL;
-	}
+	MOS_ASSERT(iface_table != NULL);
 
 	const struct mlib_node *node = mlib_get_node(this_node_handle);
-	if (!node) {
-		return -EINVAL;
-	}
+	MOS_ASSERT(node != NULL);
 
 	for (uint32_t ifindex = 0; ifindex < MNET_MAX_INTERFACES; ifindex++) {
 		struct mnet_interface *iface = mnet_interface_table_get(iface_table, ifindex);
