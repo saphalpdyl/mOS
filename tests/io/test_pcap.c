@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "mos/mlib/core/buffer_pool.h"
+#include "mos/mlib/graph/worker.h"
 #include "mos/mnet/interface.h"
 
 #include "test_common.h"
@@ -27,21 +28,43 @@ static const struct mnet_interface_backend *pcap_backend(void)
 	return NULL;
 }
 
+/* Port and key outside the interface table: one worker, this pool */
+static int open_pcap(const struct mnet_interface_backend *b, const char *args,
+		     struct mlib_pool *pool, void **port, void **key)
+{
+	if (b->global_open(NULL, args, port) != 0)
+		return -1;
+
+	struct mnet_interface iface = { .port = *port };
+	struct mlib_worker worker = { .pool = pool };
+	if (b->init_key_for_worker(&iface, key, 0, 1, &worker) != 0) {
+		b->global_close(port);
+		return -1;
+	}
+	return 0;
+}
+
+static void close_pcap(const struct mnet_interface_backend *b, void *port, void *key)
+{
+	b->port_close_rx(port, key);
+	b->global_close(&port);
+}
+
 /* rx everything, tx it back out; returns the packet count */
 static uint32_t copy_pcap(const char *args, struct mlib_pool *pool)
 {
 	const struct mnet_interface_backend *b = pcap_backend();
-	void *port = NULL;
-	if (!b || b->port_open(NULL, args, NULL, &port) != 0)
+	void *port = NULL, *key = NULL;
+	if (!b || open_pcap(b, args, pool, &port, &key) != 0)
 		return UINT32_MAX;
 
 	uint32_t bufs[MLIB_FRAME_MAX_SIZE], total = 0, n;
-	while ((n = b->rx(port, pool, bufs, MLIB_FRAME_MAX_SIZE)) > 0) {
-		CHECK(b->tx(port, pool, bufs, n) == n);
+	while ((n = b->rx(port, key, bufs, MLIB_FRAME_MAX_SIZE)) > 0) {
+		CHECK(b->tx(port, key, bufs, n) == n);
 		total += n;
 	}
 
-	b->port_close(port);
+	close_pcap(b, port, key);
 	return total;
 }
 
@@ -68,17 +91,17 @@ TEST(test_pcap_rx_bursts)
 	mlib_pool_init(&pool, MLIB_POOL_N);
 
 	const struct mnet_interface_backend *b = pcap_backend();
-	void *port = NULL;
-	CHECK(b && b->port_open(NULL, "rx=" IN("ipv6_300.pcap"), NULL, &port) == 0);
+	void *port = NULL, *key = NULL;
+	CHECK(b && open_pcap(b, "rx=" IN("ipv6_300.pcap"), &pool, &port, &key) == 0);
 
 	uint32_t bufs[MLIB_FRAME_MAX_SIZE];
-	CHECK(b->rx(port, &pool, bufs, MLIB_FRAME_MAX_SIZE) == MLIB_FRAME_MAX_SIZE);
+	CHECK(b->rx(port, key, bufs, MLIB_FRAME_MAX_SIZE) == MLIB_FRAME_MAX_SIZE);
 	mlib_pool_free_batch(&pool, bufs, MLIB_FRAME_MAX_SIZE);
-	CHECK(b->rx(port, &pool, bufs, MLIB_FRAME_MAX_SIZE) == 300 - MLIB_FRAME_MAX_SIZE);
+	CHECK(b->rx(port, key, bufs, MLIB_FRAME_MAX_SIZE) == 300 - MLIB_FRAME_MAX_SIZE);
 	mlib_pool_free_batch(&pool, bufs, 300 - MLIB_FRAME_MAX_SIZE);
-	CHECK(b->rx(port, &pool, bufs, MLIB_FRAME_MAX_SIZE) == 0);
+	CHECK(b->rx(port, key, bufs, MLIB_FRAME_MAX_SIZE) == 0);
 
-	b->port_close(port);
+	close_pcap(b, port, key);
 	CHECK(pool.n_free == MLIB_POOL_N);
 	mlib_pool_destroy(&pool);
 }

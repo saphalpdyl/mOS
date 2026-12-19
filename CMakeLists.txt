@@ -145,7 +145,7 @@ add_test(NAME fwd_tests COMMAND fwd_tests)
 add_executable(io_tests
         tests/io/test_pcap.c
 )
-target_link_libraries(io_tests PRIVATE mtest_common mtest_pcap_common mlib mio_host)
+target_link_libraries(io_tests PRIVATE mtest_common mtest_pcap_common mlib mnet mio_host)
 target_compile_definitions(io_tests PRIVATE MOS_TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/tests/data")
 add_test(NAME io_tests COMMAND io_tests)
 

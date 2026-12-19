@@ -39,29 +39,63 @@ _Static_assert(((MNET_L3_TYPE_LINK_LOCAL | MNET_L3_TYPE_UNICAST) & MNET_L3_TYPE_
 	       "cast mask should mask the lower nibble");
 
 struct __attribute__((packed)) mnet_scratch {
-	uint8_t l2_flag; /* MNET_L2_TYPE_* */
-	uint8_t l3_flag; /* MNET_L3_TYPE_* */
+	/* MNET_L2_TYPE_* */
+	/* writer: ethernet-input */
+	/* reader: none yet */
+	uint8_t l2_flag;
+
+	/* MNET_L3_TYPE_* */
+	/* writer: ip6-input */
+	/* reader: ip6-local, ip6-icmp-rewrite */
+	uint8_t l3_flag;
+
+	/* MNET_GENERAL_FLAG_* */
+	/* writer: punt-dispatch */
+	/* reader: none yet */
 	uint8_t general_flag;
+
+	/* writer: seg6-decap (End.DT6 table); 0 from the template */
+	/* reader: ip6-lookup */
 	uint32_t fib_idx;
 
 	union {
-		uint32_t obj_idx; /* Used by writers */
+		/* writer: ip6-lookup (the lko's target) */
+		uint32_t obj_idx;
 
-		/* Used by readers*/
+		/* Same bytes as obj_idx, read under the lko's type */
+		/* writer: seg6-local (End.X) */
+		/* reader: ip6-rewrite */
 		uint32_t adj_idx;
+		/* reader: seg6-local, seg6-decap, seg6-encap */
 		uint32_t seg6_idx;
+
+		/* Only on the ICMP path, where obj_idx is dead */
+		/* writer: ip6-lookup, seg6-local (errors to send), ip6-icmp-input (received
+		 * header), ip6-icmp-rewrite / -write (the message they built),
+		 * mnet_create_icmp6_echo_packet
+		 */
+		/* reader: ip6-icmp-input, ip6-icmp-rewrite, ip6-icmp-write */
 		struct {
 			uint8_t type;
 			uint8_t code;
 			union {
 				uint16_t chcksum;
-				uint16_t ptr; /* Used in ICMP Parameter Problem */
+				/* Parameter Problem pointer */
+				/* writer: seg6-local */
+				/* reader: ip6-icmp-rewrite */
+				uint16_t ptr;
 			};
 		} icmp;
 	};
 	union {
+		/* writer: ip6-input; ip6-icmp-rewrite / -write after rebuilding a packet */
+		/* reader: ip6-local, ip6-icmp-*, seg6-local, seg6-decap */
 		struct mnet_ip6_ext_hdr_scratch ip6_ext_hdrs;
-		uint16_t local_proto; /* punt-dispatch reads this */
+
+		/* Injected packets only, where ip6-input never ran */
+		/* writer: mnet_create_icmp6_echo_packet (ccore) */
+		/* reader: punt-dispatch */
+		uint16_t local_proto;
 	};
 };
 

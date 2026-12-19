@@ -315,10 +315,15 @@ int main(int argc, char **argv)
 	static struct mlib_frame_pool frame_pool;
 	static struct mlib_worker worker;
 	static struct mctrl_instance mctrl;
+	static struct mlib_worker_global_data global_data = { .n_workers = 1 };
 	if (mlib_pool_init(&pool, MLIB_POOL_N) != 0 ||
 	    mlib_frame_pool_init(&frame_pool, MLIB_FRAME_POOL_N) != 0 ||
 	    mctrl_lifecycle_init(&mctrl) != 0 ||
-	    mlib_worker_init(&worker, &pool, &config, &frame_pool, mctrl.glts_store.modules) != 0) {
+	    /* Interfaces exist before the worker, which only opens its own keys */
+	    mnet_interface_global_open_all(mctrl.glts_store.modules, config.interfaces,
+					   config.n_interfaces) != 0 ||
+	    mlib_worker_init(&worker, &pool, &config, &frame_pool, mctrl.glts_store.modules,
+			     &global_data, 0) != 0) {
 		fprintf(stderr, "init failed\n");
 		return 1;
 	}
