@@ -11,6 +11,13 @@
 #include "pb_decode.h"
 #include "pb_encode.h"
 
+/* _set and _replace answer with the object's index */
+static uint32_t *set_index(mos_reply *rep)
+{
+	rep->which_result = mos_reply_set_tag;
+	return &rep->result.set.index;
+}
+
 /* Implements mctrl.c; For the unikernel, the main is defined in unikraft/main.c*/
 int mctrl_handle_request(struct mctrl_instance *instance, uint8_t *buf, uint32_t len,
 			 uint8_t *reply, uint32_t reply_len)
@@ -23,7 +30,6 @@ int mctrl_handle_request(struct mctrl_instance *instance, uint8_t *buf, uint32_t
 	static mos_reply rep;
 	req = (mos_request)mos_request_init_zero;
 	rep = (mos_reply)mos_reply_init_zero;
-	uint32_t count = 0;
 
 	pb_istream_t is = pb_istream_from_buffer(buf, len);
 	if (!pb_decode(&is, mos_request_fields, &req)) {
@@ -33,19 +39,19 @@ int mctrl_handle_request(struct mctrl_instance *instance, uint8_t *buf, uint32_t
 	int res;
 	switch (req.which_op) {
 	case mos_request_adj_set_tag:
-		res = adj_set(instance, &req.op.adj_set, 0, &rep.index);
+		res = adj_set(instance, &req.op.adj_set, 0, set_index(&rep));
 		break;
 	case mos_request_adj_replace_tag:
-		res = adj_set(instance, &req.op.adj_replace, 1, &rep.index);
+		res = adj_set(instance, &req.op.adj_replace, 1, set_index(&rep));
 		break;
 	case mos_request_adj_del_tag:
 		res = named_del(instance, MNET_WM_ADJ_TABLE, &req.op.adj_del, mapi_adj_clear);
 		break;
 	case mos_request_lko_set_tag:
-		res = lko_set(instance, &req.op.lko_set, 0, &rep.index);
+		res = lko_set(instance, &req.op.lko_set, 0, set_index(&rep));
 		break;
 	case mos_request_lko_replace_tag:
-		res = lko_set(instance, &req.op.lko_replace, 1, &rep.index);
+		res = lko_set(instance, &req.op.lko_replace, 1, set_index(&rep));
 		break;
 	case mos_request_lko_del_tag:
 		res = named_del(instance, MNET_WM_LKO_TABLE, &req.op.lko_del, mapi_lko_clear);
@@ -54,7 +60,8 @@ int mctrl_handle_request(struct mctrl_instance *instance, uint8_t *buf, uint32_t
 		res = route_add(instance, &req.op.route_add);
 		break;
 	case mos_request_route_batch_tag:
-		res = route_add_batch(instance, &req.op.route_batch, &count);
+		rep.which_result = mos_reply_batch_tag;
+		res = route_add_batch(instance, &req.op.route_batch, &rep.result.batch.count);
 		break;
 	case mos_request_route_del_tag:
 		res = route_del(instance, &req.op.route_del);
@@ -63,20 +70,20 @@ int mctrl_handle_request(struct mctrl_instance *instance, uint8_t *buf, uint32_t
 		res = route_show(instance, &req.op.route_show, &rep);
 		break;
 	case mos_request_seg6_local_set_tag:
-		res = seg6_local_set(instance, &req.op.seg6_local_set, 0, &rep.index);
+		res = seg6_local_set(instance, &req.op.seg6_local_set, 0, set_index(&rep));
 		break;
 	case mos_request_seg6_local_replace_tag:
-		res = seg6_local_set(instance, &req.op.seg6_local_replace, 1, &rep.index);
+		res = seg6_local_set(instance, &req.op.seg6_local_replace, 1, set_index(&rep));
 		break;
 	case mos_request_seg6_local_del_tag:
 		res = named_del(instance, MNET_WM_SEG6_LOCAL_TABLE, &req.op.seg6_local_del,
 				mapi_seg6_local_clear);
 		break;
 	case mos_request_seg6_encap_set_tag:
-		res = seg6_encap_set(instance, &req.op.seg6_encap_set, 0, &rep.index);
+		res = seg6_encap_set(instance, &req.op.seg6_encap_set, 0, set_index(&rep));
 		break;
 	case mos_request_seg6_encap_replace_tag:
-		res = seg6_encap_set(instance, &req.op.seg6_encap_replace, 1, &rep.index);
+		res = seg6_encap_set(instance, &req.op.seg6_encap_replace, 1, set_index(&rep));
 		break;
 	case mos_request_seg6_encap_del_tag:
 		res = named_del(instance, MNET_WM_SEG6_ENCAP_TABLE, &req.op.seg6_encap_del,
@@ -100,7 +107,6 @@ int mctrl_handle_request(struct mctrl_instance *instance, uint8_t *buf, uint32_t
 
 	rep.id = req.id;
 	rep.err = res;
-	rep.count = count;
 
 	pb_ostream_t os = pb_ostream_from_buffer(reply, reply_len);
 	if (!pb_encode(&os, mos_reply_fields, &rep)) {

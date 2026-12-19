@@ -14,9 +14,9 @@
 #include "mos/mnet/fib/adj.h"
 #include "mos/mnet/interface.h"
 #include "mos/mnet/mnet.h"
-#include "test_common.h"
 
 #include "mos.pb.h"
+#include "test_common.h"
 
 static struct mctrl_instance *setup(void)
 {
@@ -122,24 +122,27 @@ TEST(test_mctrl_adj_set_reuses_slot_by_name)
 	CHECK(mi != NULL);
 
 	mos_reply *rep = send_adj_set(mi, "nh1", "uk1");
-	CHECK(rep && rep->err == 0 && rep->index == 1);
+	CHECK(rep && rep->err == 0 && rep->result.set.index == 1);
 
 	/* set never overwrites; replace keeps the name's slot */
 	rep = send_adj_set(mi, "nh1", "uk1");
 	CHECK(rep && rep->err == -EEXIST);
 	rep = send_adj(mi, mos_request_adj_replace_tag, "nh1", "uk1");
-	CHECK(rep && rep->err == 0 && rep->index == 1);
+	CHECK(rep && rep->err == 0 && rep->result.set.index == 1);
 
 	rep = send_adj_set(mi, "nh2", "uk1");
-	CHECK(rep && rep->err == 0 && rep->index == 2);
+	CHECK(rep && rep->err == 0 && rep->result.set.index == 2);
 
 	rep = send_adj_set(mi, "nh3", "nope");
 	CHECK(rep && rep->err == -ENOENT);
 
 	rep = send_list(mi, mos_object_type_OBJECT_ADJ);
-	CHECK(rep && rep->err == 0 && rep->adjs_count == 2 && rep->next_cursor == 0);
-	CHECK(rep && strcmp(rep->adjs[0].name, "nh1") == 0 && strcmp(rep->adjs[1].name, "nh2") == 0);
-	CHECK(rep && strcmp(rep->adjs[0].iface_name, "uk1") == 0 && rep->adjs[0].far_da[5] == 0xbb);
+	CHECK(rep && rep->err == 0 && rep->result.adjs.adjs_count == 2 &&
+	      rep->result.adjs.next_cursor == 0);
+	CHECK(rep && strcmp(rep->result.adjs.adjs[0].name, "nh1") == 0 &&
+	      strcmp(rep->result.adjs.adjs[1].name, "nh2") == 0);
+	CHECK(rep && strcmp(rep->result.adjs.adjs[0].iface_name, "uk1") == 0 &&
+	      rep->result.adjs.adjs[0].far_da[5] == 0xbb);
 
 	rep = del(mi, mos_request_adj_del_tag, "nh2");
 	CHECK(rep && rep->err == 0);
@@ -149,7 +152,7 @@ TEST(test_mctrl_adj_set_reuses_slot_by_name)
 	/* The name is free at once; the slot only after reclaim (no dcores: no grace period) */
 	mnet_fib_adj_table_reclaim(mi->glts_store.modules[MNET_WM_ADJ_TABLE]);
 	rep = send_adj_set(mi, "nh2", "uk1");
-	CHECK(rep && rep->err == 0 && rep->index == 2);
+	CHECK(rep && rep->err == 0 && rep->result.set.index == 2);
 
 	teardown(mi);
 }
@@ -168,8 +171,9 @@ TEST(test_mctrl_delete_refused_while_referenced)
 	CHECK(del(mi, mos_request_lko_del_tag, "via")->err == -EBUSY);
 
 	mos_reply *rep = send_list(mi, mos_object_type_OBJECT_ROUTE);
-	CHECK(rep && rep->routes_count == 1 && rep->routes[0].prefix.len == 32);
-	CHECK(rep && strcmp(rep->routes[0].lko_name, "via") == 0);
+	CHECK(rep && rep->result.routes.routes_count == 1 &&
+	      rep->result.routes.routes[0].prefix.len == 32);
+	CHECK(rep && strcmp(rep->result.routes.routes[0].lko_name, "via") == 0);
 
 	CHECK(route(mi, mos_request_route_del_tag, "")->err == 0);
 	CHECK(route(mi, mos_request_route_del_tag, "")->err == -ENOENT);
@@ -195,13 +199,14 @@ TEST(test_mctrl_encap_lists_back_its_sids)
 		e->sids[i][15] = (uint8_t)(0xa0 + i);
 
 	mos_reply *rep = call(mi, &req);
-	CHECK(rep && rep->err == 0 && rep->index == 1);
+	CHECK(rep && rep->err == 0 && rep->result.set.index == 1);
 
 	rep = send_list(mi, mos_object_type_OBJECT_SEG6_ENCAP);
-	CHECK(rep && rep->seg6_encaps_count == 1);
-	CHECK(rep && rep->seg6_encaps[0].encap_sa[15] == 0x01 && rep->seg6_encaps[0].sids_count == 3);
+	CHECK(rep && rep->result.seg6_encaps.seg6_encaps_count == 1);
+	CHECK(rep && rep->result.seg6_encaps.seg6_encaps[0].encap_sa[15] == 0x01 &&
+	      rep->result.seg6_encaps.seg6_encaps[0].sids_count == 3);
 	for (int i = 0; rep && i < 3; i++)
-		CHECK(rep->seg6_encaps[0].sids[i][15] == 0xa0 + i);
+		CHECK(rep->result.seg6_encaps.seg6_encaps[0].sids[i][15] == 0xa0 + i);
 
 	teardown(mi);
 }

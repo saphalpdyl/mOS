@@ -183,26 +183,67 @@ message request {
   }
 }
 
+// _set and _replace: the object's index
+message set_result {
+  uint32 index = 1;
+}
+
+// route_batch: routes added before the first failure
+message batch_result {
+  uint32 count = 1;
+}
+
+// List pages: next_cursor 0 means this was the last page
+message iface_list {
+  repeated interface ifaces = 1;
+  uint32 next_cursor = 2;
+}
+
+message adj_list {
+  repeated adj adjs = 1;
+  uint32 next_cursor = 2;
+}
+
+message lko_list {
+  repeated lko lkos = 1;
+  uint32 next_cursor = 2;
+}
+
+// Also route_show's answer, with next_cursor 0
+message route_list {
+  repeated route routes = 1;
+  uint32 next_cursor = 2;
+}
+
+message seg6_local_list {
+  repeated seg6_local seg6_locals = 1;
+  uint32 next_cursor = 2;
+}
+
+message seg6_encap_list {
+  repeated seg6_encap seg6_encaps = 1;
+  uint32 next_cursor = 2;
+}
+
+message dcore_runtime_list {
+  repeated dcore_runtime dcores = 1;
+}
+
 message reply {
   uint32 id = 1;
   // 0 or a negative errno
   int32 err = 2;
-  // _set and _replace: the object's index
-  uint32 index = 3;
-  
-  // list only: one of these is filled, by the requested type
-  uint32 next_cursor = 4;
-  
-  // For batched requests 
-  uint32 count = 5;
-  
-  repeated interface ifaces = 10;
-  repeated adj adjs = 11;
-  repeated lko lkos = 12;
-  repeated route routes = 13;
-  repeated seg6_local seg6_locals = 14;
-  repeated seg6_encap seg6_encaps = 15;
 
-  // dcores_get_runtime only
-  repeated dcore_runtime dcores = 16;
+  // Empty for ops that only succeed or fail
+  oneof result {
+    set_result set = 10;
+    batch_result batch = 11;
+    iface_list ifaces = 12;
+    adj_list adjs = 13;
+    lko_list lkos = 14;
+    route_list routes = 15;
+    seg6_local_list seg6_locals = 16;
+    seg6_encap_list seg6_encaps = 17;
+    dcore_runtime_list dcores = 18;
+  }
 }

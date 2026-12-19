@@ -331,6 +331,9 @@ int route_del(struct mctrl_instance *mi, const mos_route *r)
  * are longest first, so the first hit is the route a packet to that address takes */
 int route_show(struct mctrl_instance *mi, const mos_route *r, mos_reply *rep)
 {
+	mos_route_list *out = &rep->result.routes;
+	rep->which_result = mos_reply_routes_tag;
+
 	struct mnet_fib_lpm_hash_table *table = mi->glts_store.modules[MNET_WM_ROUTE_TABLE];
 
 	if (!r->has_prefix)
@@ -350,7 +353,7 @@ int route_show(struct mctrl_instance *mi, const mos_route *r, mos_reply *rep)
 		if (mnet_fib_lpm_search_in_bucket(table, &lko_index, key, meta, hi, lo) < 0)
 			continue;
 
-		mos_route *o = &rep->routes[rep->routes_count++];
+		mos_route *o = &out->routes[out->routes_count++];
 		o->fib_index = r->fib_index;
 		o->has_prefix = true;
 		memcpy(o->prefix.addr, &hi, 8);
@@ -388,15 +391,18 @@ int named_del(struct mctrl_instance *mi, uint8_t module, const mos_key *key,
 
 void list_ifaces(struct mctrl_instance *mi, uint32_t cursor, mos_reply *rep)
 {
+	mos_iface_list *out = &rep->result.ifaces;
+	rep->which_result = mos_reply_ifaces_tag;
+
 	struct mnet_interface_table *table = mi->glts_store.modules[MNET_WM_IFACE_TABLE];
 
 	uint32_t ifindex = cursor;
-	for (; ifindex < MNET_MAX_INTERFACES && rep->ifaces_count < LIST_PAGE; ifindex++) {
+	for (; ifindex < MNET_MAX_INTERFACES && out->ifaces_count < LIST_PAGE; ifindex++) {
 		struct mnet_interface *iface = mnet_interface_table_get(table, ifindex);
 		if (!iface)
 			continue;
 
-		mos_interface *o = &rep->ifaces[rep->ifaces_count++];
+		mos_interface *o = &out->ifaces[out->ifaces_count++];
 		snprintf(o->name, sizeof(o->name), "%s", iface->name);
 		o->index = ifindex;
 		o->type = (mos_interface_type)iface->type;
@@ -434,23 +440,26 @@ void list_ifaces(struct mctrl_instance *mi, uint32_t cursor, mos_reply *rep)
 			snprintf(o->backend, sizeof(o->backend), "%s", iface->backend->name);
 	}
 
-	rep->next_cursor = ifindex < MNET_MAX_INTERFACES ? ifindex : 0;
+	out->next_cursor = ifindex < MNET_MAX_INTERFACES ? ifindex : 0;
 }
 
 void list_adjs(struct mctrl_instance *mi, uint32_t cursor, mos_reply *rep)
 {
+	mos_adj_list *out = &rep->result.adjs;
+	rep->which_result = mos_reply_adjs_tag;
+
 	void **modules = mi->glts_store.modules;
 	struct mnet_fib_adj_table *table = modules[MNET_WM_ADJ_TABLE];
 	struct mnet_interface_table *ifaces = modules[MNET_WM_IFACE_TABLE];
 	static const mnet_ether_mac_t no_mac = {0};
 
 	uint32_t slot = cursor ? cursor : 1;
-	for (; slot < MNET_FIB_ADJ_MAX_N && rep->adjs_count < LIST_PAGE; slot++) {
+	for (; slot < MNET_FIB_ADJ_MAX_N && out->adjs_count < LIST_PAGE; slot++) {
 		struct mnet_fib_adj *adj = mnet_fib_adj_table_get(table, slot);
 		if (!adj)
 			continue;
 
-		mos_adj *o = &rep->adjs[rep->adjs_count++];
+		mos_adj *o = &out->adjs[out->adjs_count++];
 		snprintf(o->name, sizeof(o->name), "%s",
 			 mctrl_slot_to_name(mi, MNET_WM_ADJ_TABLE, slot));
 		o->index = slot;
@@ -465,21 +474,24 @@ void list_adjs(struct mctrl_instance *mi, uint32_t cursor, mos_reply *rep)
 		memcpy(o->far_da, adj->dst_mac, sizeof(o->far_da));
 	}
 
-	rep->next_cursor = slot < MNET_FIB_ADJ_MAX_N ? slot : 0;
+	out->next_cursor = slot < MNET_FIB_ADJ_MAX_N ? slot : 0;
 }
 
 void list_lkos(struct mctrl_instance *mi, uint32_t cursor, mos_reply *rep)
 {
+	mos_lko_list *out = &rep->result.lkos;
+	rep->which_result = mos_reply_lkos_tag;
+
 	struct mnet_fib_lko_table *table = mi->glts_store.modules[MNET_WM_LKO_TABLE];
 
 	uint32_t slot = cursor ? cursor : 1;
-	for (; slot < MNET_FIB_LKO_MAX_N && rep->lkos_count < LIST_PAGE; slot++) {
+	for (; slot < MNET_FIB_LKO_MAX_N && out->lkos_count < LIST_PAGE; slot++) {
 		struct mnet_fib_lko lko;
 		int res = mnet_fib_lko_table_get(table, slot, &lko);
 		if (res != 0)
 			continue;
 
-		mos_lko *o = &rep->lkos[rep->lkos_count++];
+		mos_lko *o = &out->lkos[out->lkos_count++];
 		snprintf(o->name, sizeof(o->name), "%s",
 			 mctrl_slot_to_name(mi, MNET_WM_LKO_TABLE, slot));
 		o->index = slot;
@@ -493,11 +505,14 @@ void list_lkos(struct mctrl_instance *mi, uint32_t cursor, mos_reply *rep)
 		}
 	}
 
-	rep->next_cursor = slot < MNET_FIB_LKO_MAX_N ? slot : 0;
+	out->next_cursor = slot < MNET_FIB_LKO_MAX_N ? slot : 0;
 }
 
 void list_routes(struct mctrl_instance *mi, uint32_t cursor, mos_reply *rep)
 {
+	mos_route_list *out = &rep->result.routes;
+	rep->which_result = mos_reply_routes_tag;
+
 	/* mctrl is the route table's only writer: its own reads need no ordering */
 	MOS_RCU_MARK_UNSAFE_OKAY();
 
@@ -512,7 +527,7 @@ void list_routes(struct mctrl_instance *mi, uint32_t cursor, mos_reply *rep)
 			n += MOS_RCU_UNSAFE_LOAD(bucket->tags[i]) != 0;
 
 		/* Whole buckets only, so the cursor never points into one */
-		if (rep->routes_count + n > LIST_PAGE)
+		if (out->routes_count + n > LIST_PAGE)
 			break;
 
 		for (int i = 0; i < MNET_LPM_HASH_BUCKET_SIZE; i++) {
@@ -520,7 +535,7 @@ void list_routes(struct mctrl_instance *mi, uint32_t cursor, mos_reply *rep)
 				continue;
 
 			struct mnet_fib_lpm_hash_value *e = &bucket->entries[i];
-			mos_route *o = &rep->routes[rep->routes_count++];
+			mos_route *o = &out->routes[out->routes_count++];
 			o->fib_index = (uint32_t)(e->meta >> 32) & 0x7fffffff;
 			o->has_prefix = true;
 			memcpy(o->prefix.addr, &e->addr_hi, 8);
@@ -532,21 +547,24 @@ void list_routes(struct mctrl_instance *mi, uint32_t cursor, mos_reply *rep)
 		}
 	}
 
-	rep->next_cursor = b < MNET_LPM_HASH_BUCKET_N ? b : 0;
+	out->next_cursor = b < MNET_LPM_HASH_BUCKET_N ? b : 0;
 }
 
 void list_seg6_locals(struct mctrl_instance *mi, uint32_t cursor, mos_reply *rep)
 {
+	mos_seg6_local_list *out = &rep->result.seg6_locals;
+	rep->which_result = mos_reply_seg6_locals_tag;
+
 	struct mnet_fib_seg6_local_table *table = mi->glts_store.modules[MNET_WM_SEG6_LOCAL_TABLE];
 
 	uint32_t slot = cursor ? cursor : 1;
-	for (; slot < MNET_FIB_SEG6_MAX_N && rep->seg6_locals_count < LIST_PAGE; slot++) {
+	for (; slot < MNET_FIB_SEG6_MAX_N && out->seg6_locals_count < LIST_PAGE; slot++) {
 		struct mnet_fib_seg6_local_entry s;
 		int res = mnet_fib_seg6_local_table_get(table, slot, &s);
 		if (res != 0)
 			continue;
 
-		mos_seg6_local *o = &rep->seg6_locals[rep->seg6_locals_count++];
+		mos_seg6_local *o = &out->seg6_locals[out->seg6_locals_count++];
 		snprintf(o->name, sizeof(o->name), "%s",
 			 mctrl_slot_to_name(mi, MNET_WM_SEG6_LOCAL_TABLE, slot));
 		o->index = slot;
@@ -560,21 +578,24 @@ void list_seg6_locals(struct mctrl_instance *mi, uint32_t cursor, mos_reply *rep
 		}
 	}
 
-	rep->next_cursor = slot < MNET_FIB_SEG6_MAX_N ? slot : 0;
+	out->next_cursor = slot < MNET_FIB_SEG6_MAX_N ? slot : 0;
 }
 
 /* Source and SIDs are read back out of the prebuilt rewrite header */
 void list_seg6_encaps(struct mctrl_instance *mi, uint32_t cursor, mos_reply *rep)
 {
+	mos_seg6_encap_list *out = &rep->result.seg6_encaps;
+	rep->which_result = mos_reply_seg6_encaps_tag;
+
 	struct mnet_fib_seg6_encap_table *table = mi->glts_store.modules[MNET_WM_SEG6_ENCAP_TABLE];
 
 	uint32_t slot = cursor ? cursor : 1;
-	for (; slot < MNET_FIB_SEG6_MAX_N && rep->seg6_encaps_count < LIST_PAGE; slot++) {
+	for (; slot < MNET_FIB_SEG6_MAX_N && out->seg6_encaps_count < LIST_PAGE; slot++) {
 		struct mnet_fib_seg6_encap_entry *e = mnet_fib_seg6_encap_table_get(table, slot);
 		if (!e)
 			continue;
 
-		mos_seg6_encap *o = &rep->seg6_encaps[rep->seg6_encaps_count++];
+		mos_seg6_encap *o = &out->seg6_encaps[out->seg6_encaps_count++];
 		snprintf(o->name, sizeof(o->name), "%s",
 			 mctrl_slot_to_name(mi, MNET_WM_SEG6_ENCAP_TABLE, slot));
 		o->index = slot;
@@ -593,7 +614,7 @@ void list_seg6_encaps(struct mctrl_instance *mi, uint32_t cursor, mos_reply *rep
 		}
 	}
 
-	rep->next_cursor = slot < MNET_FIB_SEG6_MAX_N ? slot : 0;
+	out->next_cursor = slot < MNET_FIB_SEG6_MAX_N ? slot : 0;
 }
 
 int list(struct mctrl_instance *mi, const mos_list *l, mos_reply *rep)
@@ -640,13 +661,16 @@ int route_add_batch(struct mctrl_instance *mi, const mos_route_batch *r, uint32_
 /* Field by field without locks: each value is clean, they may be nanoseconds apart */
 int dcores_get_runtime(struct mctrl_instance *mi, mos_reply *rep)
 {
-	for (uint32_t cpu = 0; cpu < MCTRL_DCORE_MAX && rep->dcores_count < MCTRL_DCORE_MAX;
+	mos_dcore_runtime_list *out = &rep->result.dcores;
+	rep->which_result = mos_reply_dcores_tag;
+
+	for (uint32_t cpu = 0; cpu < MCTRL_DCORE_MAX && out->dcores_count < MCTRL_DCORE_MAX;
 	     cpu++) {
 		struct mlib_worker_counters *c = &mi->dcore_counters[cpu];
 		if (!MOS_RCU_LOAD(c->in_use))
 			continue;
 
-		mos_dcore_runtime *o = &rep->dcores[rep->dcores_count++];
+		mos_dcore_runtime *o = &out->dcores[out->dcores_count++];
 		o->cpu = cpu;
 		o->loop_counter = MOS_RCU_LOAD(c->worker_loop_counter);
 		o->offline = MOS_RCU_LOAD(c->offline);

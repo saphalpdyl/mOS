@@ -42,6 +42,33 @@ PB_BIND(mos_list, mos_list, AUTO)
 PB_BIND(mos_request, mos_request, 4)
 
 
+PB_BIND(mos_set_result, mos_set_result, AUTO)
+
+
+PB_BIND(mos_batch_result, mos_batch_result, AUTO)
+
+
+PB_BIND(mos_iface_list, mos_iface_list, 4)
+
+
+PB_BIND(mos_adj_list, mos_adj_list, 2)
+
+
+PB_BIND(mos_lko_list, mos_lko_list, 2)
+
+
+PB_BIND(mos_route_list, mos_route_list, 2)
+
+
+PB_BIND(mos_seg6_local_list, mos_seg6_local_list, 2)
+
+
+PB_BIND(mos_seg6_encap_list, mos_seg6_encap_list, 2)
+
+
+PB_BIND(mos_dcore_runtime_list, mos_dcore_runtime_list, 2)
+
+
 PB_BIND(mos_reply, mos_reply, 4)
 
 

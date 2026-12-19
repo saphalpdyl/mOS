@@ -19,7 +19,7 @@ func (c *Client) set(req *mospb.Request) (uint32, error) {
 	if err != nil {
 		return 0, err
 	}
-	return reply.Index, nil
+	return reply.GetSet().GetIndex(), nil
 }
 
 // ParseKey reads an object's own key as a user typed it: all ASCII digits is its index (slot),
@@ -142,10 +142,11 @@ func (c *Client) RouteShow(r *mospb.Route) (*mospb.Route, error) {
 	if err != nil {
 		return nil, err
 	}
-	if len(reply.Routes) == 0 {
+	routes := reply.GetRoutes().GetRoutes()
+	if len(routes) == 0 {
 		return nil, fmt.Errorf("mOS sent no route")
 	}
-	return reply.Routes[0], nil
+	return routes[0], nil
 }
 
 // RouteAddBatch adds routes RouteBatchMax at a time and returns how many were added.
@@ -158,7 +159,7 @@ func (c *Client) RouteAddBatch(routes []*mospb.Route) (int, error) {
 		reply, err := c.do(&mospb.Request{Op: &mospb.Request_RouteBatch{
 			RouteBatch: &mospb.RouteBatch{Routes: routes[added:end]},
 		}})
-		added += int(reply.GetCount()) // 0 on a nil reply
+		added += int(reply.GetBatch().GetCount()) // 0 on a nil reply
 		if err != nil {
 			return added, err
 		}
@@ -176,12 +177,22 @@ func (c *Client) DcoresGetRuntime() ([]*mospb.DcoreRuntime, error) {
 	if err != nil {
 		return nil, err
 	}
-	return reply.Dcores, nil
+	return reply.GetDcores().GetDcores(), nil
 }
 
-// List fetches every page of one object type into one reply; only that type's list is filled
-func (c *Client) List(t mospb.ObjectType) (*mospb.Reply, error) {
-	all := &mospb.Reply{}
+// Lists is every page of one List call; only the requested type's slice is filled
+type Lists struct {
+	Ifaces     []*mospb.Interface
+	Adjs       []*mospb.Adj
+	Lkos       []*mospb.Lko
+	Routes     []*mospb.Route
+	Seg6Locals []*mospb.Seg6Local
+	Seg6Encaps []*mospb.Seg6Encap
+}
+
+// List fetches every page of one object type
+func (c *Client) List(t mospb.ObjectType) (*Lists, error) {
+	all := &Lists{}
 
 	// mOS replies one page at a time; next_cursor 0 means that was the last page
 	var cursor uint32
@@ -191,16 +202,33 @@ func (c *Client) List(t mospb.ObjectType) (*mospb.Reply, error) {
 			return nil, err
 		}
 
-		all.Ifaces = append(all.Ifaces, reply.Ifaces...)
-		all.Adjs = append(all.Adjs, reply.Adjs...)
-		all.Lkos = append(all.Lkos, reply.Lkos...)
-		all.Routes = append(all.Routes, reply.Routes...)
-		all.Seg6Locals = append(all.Seg6Locals, reply.Seg6Locals...)
-		all.Seg6Encaps = append(all.Seg6Encaps, reply.Seg6Encaps...)
+		var next uint32
+		switch r := reply.Result.(type) {
+		case *mospb.Reply_Ifaces:
+			all.Ifaces = append(all.Ifaces, r.Ifaces.Ifaces...)
+			next = r.Ifaces.NextCursor
+		case *mospb.Reply_Adjs:
+			all.Adjs = append(all.Adjs, r.Adjs.Adjs...)
+			next = r.Adjs.NextCursor
+		case *mospb.Reply_Lkos:
+			all.Lkos = append(all.Lkos, r.Lkos.Lkos...)
+			next = r.Lkos.NextCursor
+		case *mospb.Reply_Routes:
+			all.Routes = append(all.Routes, r.Routes.Routes...)
+			next = r.Routes.NextCursor
+		case *mospb.Reply_Seg6Locals:
+			all.Seg6Locals = append(all.Seg6Locals, r.Seg6Locals.Seg6Locals...)
+			next = r.Seg6Locals.NextCursor
+		case *mospb.Reply_Seg6Encaps:
+			all.Seg6Encaps = append(all.Seg6Encaps, r.Seg6Encaps.Seg6Encaps...)
+			next = r.Seg6Encaps.NextCursor
+		default:
+			return nil, fmt.Errorf("mOS sent no list")
+		}
 
-		if reply.NextCursor == 0 {
+		if next == 0 {
 			return all, nil
 		}
-		cursor = reply.NextCursor
+		cursor = next
 	}
 }

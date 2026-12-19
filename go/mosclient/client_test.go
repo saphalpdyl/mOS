@@ -69,7 +69,7 @@ func TestSetReturnsIndex(t *testing.T) {
 		if req.GetAdjSet().GetName() != "uplink" {
 			return &mospb.Reply{Id: req.Id, Err: -int32(syscall.EINVAL)}
 		}
-		return &mospb.Reply{Id: req.Id, Index: 7}
+		return &mospb.Reply{Id: req.Id, Result: &mospb.Reply_Set{Set: &mospb.SetResult{Index: 7}}}
 	})
 
 	client, err := Dial(addr)
@@ -113,9 +113,11 @@ func TestErrnoBecomesError(t *testing.T) {
 func TestBatchReportsFailedRoute(t *testing.T) {
 	addr := fakeMctrl(t, func(req *mospb.Request) *mospb.Reply {
 		if req.Id == 2 {
-			return &mospb.Reply{Id: req.Id, Err: -int32(syscall.ENOENT), Count: 2}
+			return &mospb.Reply{Id: req.Id, Err: -int32(syscall.ENOENT),
+				Result: &mospb.Reply_Batch{Batch: &mospb.BatchResult{Count: 2}}}
 		}
-		return &mospb.Reply{Id: req.Id, Count: uint32(len(req.GetRouteBatch().GetRoutes()))}
+		n := uint32(len(req.GetRouteBatch().GetRoutes()))
+		return &mospb.Reply{Id: req.Id, Result: &mospb.Reply_Batch{Batch: &mospb.BatchResult{Count: n}}}
 	})
 
 	routes := make([]*mospb.Route, RouteBatchMax+10)
@@ -135,11 +137,11 @@ func TestBatchReportsFailedRoute(t *testing.T) {
 func TestListFollowsCursor(t *testing.T) {
 	addr := fakeMctrl(t, func(req *mospb.Request) *mospb.Reply {
 		cursor := req.GetList().GetCursor()
-		reply := &mospb.Reply{Id: req.Id, Adjs: []*mospb.Adj{{Index: cursor}}}
+		page := &mospb.AdjList{Adjs: []*mospb.Adj{{Index: cursor}}}
 		if cursor < 2 {
-			reply.NextCursor = cursor + 1
+			page.NextCursor = cursor + 1
 		}
-		return reply
+		return &mospb.Reply{Id: req.Id, Result: &mospb.Reply_Adjs{Adjs: page}}
 	})
 
 	all, err := New(addr).List(mospb.ObjectType_OBJECT_ADJ)

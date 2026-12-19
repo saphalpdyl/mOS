@@ -24,15 +24,15 @@ mos.interface.backend max_size:16
 mos.interface.backend_args max_size:128
 
 # Objects per list page
-mos.reply.ifaces max_count:16
-mos.reply.adjs max_count:16
-mos.reply.lkos max_count:16
-mos.reply.routes max_count:16
-mos.reply.seg6_locals max_count:16
-mos.reply.seg6_encaps max_count:16
+mos.iface_list.ifaces max_count:16
+mos.adj_list.adjs max_count:16
+mos.lko_list.lkos max_count:16
+mos.route_list.routes max_count:16
+mos.seg6_local_list.seg6_locals max_count:16
+mos.seg6_encap_list.seg6_encaps max_count:16
 
 # MCTRL_DCORE_MAX
-mos.reply.dcores max_count:16
+mos.dcore_runtime_list.dcores max_count:16
 
 # repeated max
 mos.route_batch.routes max_count:256

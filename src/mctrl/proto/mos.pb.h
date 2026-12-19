@@ -182,31 +182,75 @@ typedef struct _mos_request {
     } op;
 } mos_request;
 
+/* _set and _replace: the object's index */
+typedef struct _mos_set_result {
+    uint32_t index;
+} mos_set_result;
+
+/* route_batch: routes added before the first failure */
+typedef struct _mos_batch_result {
+    uint32_t count;
+} mos_batch_result;
+
+/* List pages: next_cursor 0 means this was the last page */
+typedef struct _mos_iface_list {
+    pb_size_t ifaces_count;
+    mos_interface ifaces[16];
+    uint32_t next_cursor;
+} mos_iface_list;
+
+typedef struct _mos_adj_list {
+    pb_size_t adjs_count;
+    mos_adj adjs[16];
+    uint32_t next_cursor;
+} mos_adj_list;
+
+typedef struct _mos_lko_list {
+    pb_size_t lkos_count;
+    mos_lko lkos[16];
+    uint32_t next_cursor;
+} mos_lko_list;
+
+/* Also route_show's answer, with next_cursor 0 */
+typedef struct _mos_route_list {
+    pb_size_t routes_count;
+    mos_route routes[16];
+    uint32_t next_cursor;
+} mos_route_list;
+
+typedef struct _mos_seg6_local_list {
+    pb_size_t seg6_locals_count;
+    mos_seg6_local seg6_locals[16];
+    uint32_t next_cursor;
+} mos_seg6_local_list;
+
+typedef struct _mos_seg6_encap_list {
+    pb_size_t seg6_encaps_count;
+    mos_seg6_encap seg6_encaps[16];
+    uint32_t next_cursor;
+} mos_seg6_encap_list;
+
+typedef struct _mos_dcore_runtime_list {
+    pb_size_t dcores_count;
+    mos_dcore_runtime dcores[16];
+} mos_dcore_runtime_list;
+
 typedef struct _mos_reply {
     uint32_t id;
     /* 0 or a negative errno */
     int32_t err;
-    /* _set and _replace: the object's index */
-    uint32_t index;
-    /* list only: one of these is filled, by the requested type */
-    uint32_t next_cursor;
-    /* For batched requests */
-    uint32_t count;
-    pb_size_t ifaces_count;
-    mos_interface ifaces[16];
-    pb_size_t adjs_count;
-    mos_adj adjs[16];
-    pb_size_t lkos_count;
-    mos_lko lkos[16];
-    pb_size_t routes_count;
-    mos_route routes[16];
-    pb_size_t seg6_locals_count;
-    mos_seg6_local seg6_locals[16];
-    pb_size_t seg6_encaps_count;
-    mos_seg6_encap seg6_encaps[16];
-    /* dcores_get_runtime only */
-    pb_size_t dcores_count;
-    mos_dcore_runtime dcores[16];
+    pb_size_t which_result;
+    union _mos_reply_result {
+        mos_set_result set;
+        mos_batch_result batch;
+        mos_iface_list ifaces;
+        mos_adj_list adjs;
+        mos_lko_list lkos;
+        mos_route_list routes;
+        mos_seg6_local_list seg6_locals;
+        mos_seg6_encap_list seg6_encaps;
+        mos_dcore_runtime_list dcores;
+    } result;
 } mos_reply;
 
 
@@ -254,6 +298,15 @@ extern "C" {
 
 
 
+
+
+
+
+
+
+
+
+
 /* Initializer values for message structs */
 #define mos_key_init_default                     {"", 0}
 #define mos_ip6_prefix_init_default              {{0}, 0}
@@ -267,7 +320,16 @@ extern "C" {
 #define mos_seg6_encap_init_default              {"", 0, _mos_seg6_encap_behavior_MIN, {0}, 0, {{0}, {0}, {0}, {0}, {0}, {0}, {0}, {0}}}
 #define mos_list_init_default                    {_mos_object_type_MIN, 0}
 #define mos_request_init_default                 {0, 0, {mos_interface_init_default}}
-#define mos_reply_init_default                   {0, 0, 0, 0, 0, 0, {mos_interface_init_default, mos_interface_init_default, mos_interface_init_default, mos_interface_init_default, mos_interface_init_default, mos_interface_init_default, mos_interface_init_default, mos_interface_init_default, mos_interface_init_default, mos_interface_init_default, mos_interface_init_default, mos_interface_init_default, mos_interface_init_default, mos_interface_init_default, mos_interface_init_default, mos_interface_init_default}, 0, {mos_adj_init_default, mos_adj_init_default, mos_adj_init_default, mos_adj_init_default, mos_adj_init_default, mos_adj_init_default, mos_adj_init_default, mos_adj_init_default, mos_adj_init_default, mos_adj_init_default, mos_adj_init_default, mos_adj_init_default, mos_adj_init_default, mos_adj_init_default, mos_adj_init_default, mos_adj_init_default}, 0, {mos_lko_init_default, mos_lko_init_default, mos_lko_init_default, mos_lko_init_default, mos_lko_init_default, mos_lko_init_default, mos_lko_init_default, mos_lko_init_default, mos_lko_init_default, mos_lko_init_default, mos_lko_init_default, mos_lko_init_default, mos_lko_init_default, mos_lko_init_default, mos_lko_init_default, mos_lko_init_default}, 0, {mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default}, 0, {mos_seg6_local_init_default, mos_seg6_local_init_default, mos_seg6_local_init_default, mos_seg6_local_init_default, mos_seg6_local_init_default, mos_seg6_local_init_default, mos_seg6_local_init_default, mos_seg6_local_init_default, mos_seg6_local_init_default, mos_seg6_local_init_default, mos_seg6_local_init_default, mos_seg6_local_init_default, mos_seg6_local_init_default, mos_seg6_local_init_default, mos_seg6_local_init_default, mos_seg6_local_init_default}, 0, {mos_seg6_encap_init_default, mos_seg6_encap_init_default, mos_seg6_encap_init_default, mos_seg6_encap_init_default, mos_seg6_encap_init_default, mos_seg6_encap_init_default, mos_seg6_encap_init_default, mos_seg6_encap_init_default, mos_seg6_encap_init_default, mos_seg6_encap_init_default, mos_seg6_encap_init_default, mos_seg6_encap_init_default, mos_seg6_encap_init_default, mos_seg6_encap_init_default, mos_seg6_encap_init_default, mos_seg6_encap_init_default}, 0, {mos_dcore_runtime_init_default, mos_dcore_runtime_init_default, mos_dcore_runtime_init_default, mos_dcore_runtime_init_default, mos_dcore_runtime_init_default, mos_dcore_runtime_init_default, mos_dcore_runtime_init_default, mos_dcore_runtime_init_default, mos_dcore_runtime_init_default, mos_dcore_runtime_init_default, mos_dcore_runtime_init_default, mos_dcore_runtime_init_default, mos_dcore_runtime_init_default, mos_dcore_runtime_init_default, mos_dcore_runtime_init_default, mos_dcore_runtime_init_default}}
+#define mos_set_result_init_default              {0}
+#define mos_batch_result_init_default            {0}
+#define mos_iface_list_init_default              {0, {mos_interface_init_default, mos_interface_init_default, mos_interface_init_default, mos_interface_init_default, mos_interface_init_default, mos_interface_init_default, mos_interface_init_default, mos_interface_init_default, mos_interface_init_default, mos_interface_init_default, mos_interface_init_default, mos_interface_init_default, mos_interface_init_default, mos_interface_init_default, mos_interface_init_default, mos_interface_init_default}, 0}
+#define mos_adj_list_init_default                {0, {mos_adj_init_default, mos_adj_init_default, mos_adj_init_default, mos_adj_init_default, mos_adj_init_default, mos_adj_init_default, mos_adj_init_default, mos_adj_init_default, mos_adj_init_default, mos_adj_init_default, mos_adj_init_default, mos_adj_init_default, mos_adj_init_default, mos_adj_init_default, mos_adj_init_default, mos_adj_init_default}, 0}
+#define mos_lko_list_init_default                {0, {mos_lko_init_default, mos_lko_init_default, mos_lko_init_default, mos_lko_init_default, mos_lko_init_default, mos_lko_init_default, mos_lko_init_default, mos_lko_init_default, mos_lko_init_default, mos_lko_init_default, mos_lko_init_default, mos_lko_init_default, mos_lko_init_default, mos_lko_init_default, mos_lko_init_default, mos_lko_init_default}, 0}
+#define mos_route_list_init_default              {0, {mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default}, 0}
+#define mos_seg6_local_list_init_default         {0, {mos_seg6_local_init_default, mos_seg6_local_init_default, mos_seg6_local_init_default, mos_seg6_local_init_default, mos_seg6_local_init_default, mos_seg6_local_init_default, mos_seg6_local_init_default, mos_seg6_local_init_default, mos_seg6_local_init_default, mos_seg6_local_init_default, mos_seg6_local_init_default, mos_seg6_local_init_default, mos_seg6_local_init_default, mos_seg6_local_init_default, mos_seg6_local_init_default, mos_seg6_local_init_default}, 0}
+#define mos_seg6_encap_list_init_default         {0, {mos_seg6_encap_init_default, mos_seg6_encap_init_default, mos_seg6_encap_init_default, mos_seg6_encap_init_default, mos_seg6_encap_init_default, mos_seg6_encap_init_default, mos_seg6_encap_init_default, mos_seg6_encap_init_default, mos_seg6_encap_init_default, mos_seg6_encap_init_default, mos_seg6_encap_init_default, mos_seg6_encap_init_default, mos_seg6_encap_init_default, mos_seg6_encap_init_default, mos_seg6_encap_init_default, mos_seg6_encap_init_default}, 0}
+#define mos_dcore_runtime_list_init_default      {0, {mos_dcore_runtime_init_default, mos_dcore_runtime_init_default, mos_dcore_runtime_init_default, mos_dcore_runtime_init_default, mos_dcore_runtime_init_default, mos_dcore_runtime_init_default, mos_dcore_runtime_init_default, mos_dcore_runtime_init_default, mos_dcore_runtime_init_default, mos_dcore_runtime_init_default, mos_dcore_runtime_init_default, mos_dcore_runtime_init_default, mos_dcore_runtime_init_default, mos_dcore_runtime_init_default, mos_dcore_runtime_init_default, mos_dcore_runtime_init_default}}
+#define mos_reply_init_default                   {0, 0, 0, {mos_set_result_init_default}}
 #define mos_key_init_zero                        {"", 0}
 #define mos_ip6_prefix_init_zero                 {{0}, 0}
 #define mos_interface_init_zero                  {"", 0, _mos_interface_type_MIN, 0, {0}, 0, {mos_ip6_prefix_init_zero, mos_ip6_prefix_init_zero, mos_ip6_prefix_init_zero, mos_ip6_prefix_init_zero, mos_ip6_prefix_init_zero, mos_ip6_prefix_init_zero, mos_ip6_prefix_init_zero, mos_ip6_prefix_init_zero, mos_ip6_prefix_init_zero, mos_ip6_prefix_init_zero, mos_ip6_prefix_init_zero, mos_ip6_prefix_init_zero, mos_ip6_prefix_init_zero, mos_ip6_prefix_init_zero, mos_ip6_prefix_init_zero, mos_ip6_prefix_init_zero}, "", ""}
@@ -280,7 +342,16 @@ extern "C" {
 #define mos_seg6_encap_init_zero                 {"", 0, _mos_seg6_encap_behavior_MIN, {0}, 0, {{0}, {0}, {0}, {0}, {0}, {0}, {0}, {0}}}
 #define mos_list_init_zero                       {_mos_object_type_MIN, 0}
 #define mos_request_init_zero                    {0, 0, {mos_interface_init_zero}}
-#define mos_reply_init_zero                      {0, 0, 0, 0, 0, 0, {mos_interface_init_zero, mos_interface_init_zero, mos_interface_init_zero, mos_interface_init_zero, mos_interface_init_zero, mos_interface_init_zero, mos_interface_init_zero, mos_interface_init_zero, mos_interface_init_zero, mos_interface_init_zero, mos_interface_init_zero, mos_interface_init_zero, mos_interface_init_zero, mos_interface_init_zero, mos_interface_init_zero, mos_interface_init_zero}, 0, {mos_adj_init_zero, mos_adj_init_zero, mos_adj_init_zero, mos_adj_init_zero, mos_adj_init_zero, mos_adj_init_zero, mos_adj_init_zero, mos_adj_init_zero, mos_adj_init_zero, mos_adj_init_zero, mos_adj_init_zero, mos_adj_init_zero, mos_adj_init_zero, mos_adj_init_zero, mos_adj_init_zero, mos_adj_init_zero}, 0, {mos_lko_init_zero, mos_lko_init_zero, mos_lko_init_zero, mos_lko_init_zero, mos_lko_init_zero, mos_lko_init_zero, mos_lko_init_zero, mos_lko_init_zero, mos_lko_init_zero, mos_lko_init_zero, mos_lko_init_zero, mos_lko_init_zero, mos_lko_init_zero, mos_lko_init_zero, mos_lko_init_zero, mos_lko_init_zero}, 0, {mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero}, 0, {mos_seg6_local_init_zero, mos_seg6_local_init_zero, mos_seg6_local_init_zero, mos_seg6_local_init_zero, mos_seg6_local_init_zero, mos_seg6_local_init_zero, mos_seg6_local_init_zero, mos_seg6_local_init_zero, mos_seg6_local_init_zero, mos_seg6_local_init_zero, mos_seg6_local_init_zero, mos_seg6_local_init_zero, mos_seg6_local_init_zero, mos_seg6_local_init_zero, mos_seg6_local_init_zero, mos_seg6_local_init_zero}, 0, {mos_seg6_encap_init_zero, mos_seg6_encap_init_zero, mos_seg6_encap_init_zero, mos_seg6_encap_init_zero, mos_seg6_encap_init_zero, mos_seg6_encap_init_zero, mos_seg6_encap_init_zero, mos_seg6_encap_init_zero, mos_seg6_encap_init_zero, mos_seg6_encap_init_zero, mos_seg6_encap_init_zero, mos_seg6_encap_init_zero, mos_seg6_encap_init_zero, mos_seg6_encap_init_zero, mos_seg6_encap_init_zero, mos_seg6_encap_init_zero}, 0, {mos_dcore_runtime_init_zero, mos_dcore_runtime_init_zero, mos_dcore_runtime_init_zero, mos_dcore_runtime_init_zero, mos_dcore_runtime_init_zero, mos_dcore_runtime_init_zero, mos_dcore_runtime_init_zero, mos_dcore_runtime_init_zero, mos_dcore_runtime_init_zero, mos_dcore_runtime_init_zero, mos_dcore_runtime_init_zero, mos_dcore_runtime_init_zero, mos_dcore_runtime_init_zero, mos_dcore_runtime_init_zero, mos_dcore_runtime_init_zero, mos_dcore_runtime_init_zero}}
+#define mos_set_result_init_zero                 {0}
+#define mos_batch_result_init_zero               {0}
+#define mos_iface_list_init_zero                 {0, {mos_interface_init_zero, mos_interface_init_zero, mos_interface_init_zero, mos_interface_init_zero, mos_interface_init_zero, mos_interface_init_zero, mos_interface_init_zero, mos_interface_init_zero, mos_interface_init_zero, mos_interface_init_zero, mos_interface_init_zero, mos_interface_init_zero, mos_interface_init_zero, mos_interface_init_zero, mos_interface_init_zero, mos_interface_init_zero}, 0}
+#define mos_adj_list_init_zero                   {0, {mos_adj_init_zero, mos_adj_init_zero, mos_adj_init_zero, mos_adj_init_zero, mos_adj_init_zero, mos_adj_init_zero, mos_adj_init_zero, mos_adj_init_zero, mos_adj_init_zero, mos_adj_init_zero, mos_adj_init_zero, mos_adj_init_zero, mos_adj_init_zero, mos_adj_init_zero, mos_adj_init_zero, mos_adj_init_zero}, 0}
+#define mos_lko_list_init_zero                   {0, {mos_lko_init_zero, mos_lko_init_zero, mos_lko_init_zero, mos_lko_init_zero, mos_lko_init_zero, mos_lko_init_zero, mos_lko_init_zero, mos_lko_init_zero, mos_lko_init_zero, mos_lko_init_zero, mos_lko_init_zero, mos_lko_init_zero, mos_lko_init_zero, mos_lko_init_zero, mos_lko_init_zero, mos_lko_init_zero}, 0}
+#define mos_route_list_init_zero                 {0, {mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero}, 0}
+#define mos_seg6_local_list_init_zero            {0, {mos_seg6_local_init_zero, mos_seg6_local_init_zero, mos_seg6_local_init_zero, mos_seg6_local_init_zero, mos_seg6_local_init_zero, mos_seg6_local_init_zero, mos_seg6_local_init_zero, mos_seg6_local_init_zero, mos_seg6_local_init_zero, mos_seg6_local_init_zero, mos_seg6_local_init_zero, mos_seg6_local_init_zero, mos_seg6_local_init_zero, mos_seg6_local_init_zero, mos_seg6_local_init_zero, mos_seg6_local_init_zero}, 0}
+#define mos_seg6_encap_list_init_zero            {0, {mos_seg6_encap_init_zero, mos_seg6_encap_init_zero, mos_seg6_encap_init_zero, mos_seg6_encap_init_zero, mos_seg6_encap_init_zero, mos_seg6_encap_init_zero, mos_seg6_encap_init_zero, mos_seg6_encap_init_zero, mos_seg6_encap_init_zero, mos_seg6_encap_init_zero, mos_seg6_encap_init_zero, mos_seg6_encap_init_zero, mos_seg6_encap_init_zero, mos_seg6_encap_init_zero, mos_seg6_encap_init_zero, mos_seg6_encap_init_zero}, 0}
+#define mos_dcore_runtime_list_init_zero         {0, {mos_dcore_runtime_init_zero, mos_dcore_runtime_init_zero, mos_dcore_runtime_init_zero, mos_dcore_runtime_init_zero, mos_dcore_runtime_init_zero, mos_dcore_runtime_init_zero, mos_dcore_runtime_init_zero, mos_dcore_runtime_init_zero, mos_dcore_runtime_init_zero, mos_dcore_runtime_init_zero, mos_dcore_runtime_init_zero, mos_dcore_runtime_init_zero, mos_dcore_runtime_init_zero, mos_dcore_runtime_init_zero, mos_dcore_runtime_init_zero, mos_dcore_runtime_init_zero}}
+#define mos_reply_init_zero                      {0, 0, 0, {mos_set_result_init_zero}}
 
 /* Field tags (for use in manual encoding/decoding) */
 #define mos_key_name_tag                         1
@@ -350,18 +421,32 @@ extern "C" {
 #define mos_request_seg6_encap_replace_tag       28
 #define mos_request_route_batch_tag              30
 #define mos_request_route_show_tag               40
+#define mos_set_result_index_tag                 1
+#define mos_batch_result_count_tag               1
+#define mos_iface_list_ifaces_tag                1
+#define mos_iface_list_next_cursor_tag           2
+#define mos_adj_list_adjs_tag                    1
+#define mos_adj_list_next_cursor_tag             2
+#define mos_lko_list_lkos_tag                    1
+#define mos_lko_list_next_cursor_tag             2
+#define mos_route_list_routes_tag                1
+#define mos_route_list_next_cursor_tag           2
+#define mos_seg6_local_list_seg6_locals_tag      1
+#define mos_seg6_local_list_next_cursor_tag      2
+#define mos_seg6_encap_list_seg6_encaps_tag      1
+#define mos_seg6_encap_list_next_cursor_tag      2
+#define mos_dcore_runtime_list_dcores_tag        1
 #define mos_reply_id_tag                         1
 #define mos_reply_err_tag                        2
-#define mos_reply_index_tag                      3
-#define mos_reply_next_cursor_tag                4
-#define mos_reply_count_tag                      5
-#define mos_reply_ifaces_tag                     10
-#define mos_reply_adjs_tag                       11
-#define mos_reply_lkos_tag                       12
-#define mos_reply_routes_tag                     13
-#define mos_reply_seg6_locals_tag                14
-#define mos_reply_seg6_encaps_tag                15
-#define mos_reply_dcores_tag                     16
+#define mos_reply_set_tag                        10
+#define mos_reply_batch_tag                      11
+#define mos_reply_ifaces_tag                     12
+#define mos_reply_adjs_tag                       13
+#define mos_reply_lkos_tag                       14
+#define mos_reply_routes_tag                     15
+#define mos_reply_seg6_locals_tag                16
+#define mos_reply_seg6_encaps_tag                17
+#define mos_reply_dcores_tag                     18
 
 /* Struct field encoding specification for nanopb */
 #define mos_key_FIELDLIST(X, a) \
@@ -500,28 +585,87 @@ X(a, STATIC,   ONEOF,    MESSAGE,  (op,route_show,op.route_show),  40)
 #define mos_request_op_route_batch_MSGTYPE mos_route_batch
 #define mos_request_op_route_show_MSGTYPE mos_route
 
+#define mos_set_result_FIELDLIST(X, a) \
+X(a, STATIC,   SINGULAR, UINT32,   index,             1)
+#define mos_set_result_CALLBACK NULL
+#define mos_set_result_DEFAULT NULL
+
+#define mos_batch_result_FIELDLIST(X, a) \
+X(a, STATIC,   SINGULAR, UINT32,   count,             1)
+#define mos_batch_result_CALLBACK NULL
+#define mos_batch_result_DEFAULT NULL
+
+#define mos_iface_list_FIELDLIST(X, a) \
+X(a, STATIC,   REPEATED, MESSAGE,  ifaces,            1) \
+X(a, STATIC,   SINGULAR, UINT32,   next_cursor,       2)
+#define mos_iface_list_CALLBACK NULL
+#define mos_iface_list_DEFAULT NULL
+#define mos_iface_list_ifaces_MSGTYPE mos_interface
+
+#define mos_adj_list_FIELDLIST(X, a) \
+X(a, STATIC,   REPEATED, MESSAGE,  adjs,              1) \
+X(a, STATIC,   SINGULAR, UINT32,   next_cursor,       2)
+#define mos_adj_list_CALLBACK NULL
+#define mos_adj_list_DEFAULT NULL
+#define mos_adj_list_adjs_MSGTYPE mos_adj
+
+#define mos_lko_list_FIELDLIST(X, a) \
+X(a, STATIC,   REPEATED, MESSAGE,  lkos,              1) \
+X(a, STATIC,   SINGULAR, UINT32,   next_cursor,       2)
+#define mos_lko_list_CALLBACK NULL
+#define mos_lko_list_DEFAULT NULL
+#define mos_lko_list_lkos_MSGTYPE mos_lko
+
+#define mos_route_list_FIELDLIST(X, a) \
+X(a, STATIC,   REPEATED, MESSAGE,  routes,            1) \
+X(a, STATIC,   SINGULAR, UINT32,   next_cursor,       2)
+#define mos_route_list_CALLBACK NULL
+#define mos_route_list_DEFAULT NULL
+#define mos_route_list_routes_MSGTYPE mos_route
+
+#define mos_seg6_local_list_FIELDLIST(X, a) \
+X(a, STATIC,   REPEATED, MESSAGE,  seg6_locals,       1) \
+X(a, STATIC,   SINGULAR, UINT32,   next_cursor,       2)
+#define mos_seg6_local_list_CALLBACK NULL
+#define mos_seg6_local_list_DEFAULT NULL
+#define mos_seg6_local_list_seg6_locals_MSGTYPE mos_seg6_local
+
+#define mos_seg6_encap_list_FIELDLIST(X, a) \
+X(a, STATIC,   REPEATED, MESSAGE,  seg6_encaps,       1) \
+X(a, STATIC,   SINGULAR, UINT32,   next_cursor,       2)
+#define mos_seg6_encap_list_CALLBACK NULL
+#define mos_seg6_encap_list_DEFAULT NULL
+#define mos_seg6_encap_list_seg6_encaps_MSGTYPE mos_seg6_encap
+
+#define mos_dcore_runtime_list_FIELDLIST(X, a) \
+X(a, STATIC,   REPEATED, MESSAGE,  dcores,            1)
+#define mos_dcore_runtime_list_CALLBACK NULL
+#define mos_dcore_runtime_list_DEFAULT NULL
+#define mos_dcore_runtime_list_dcores_MSGTYPE mos_dcore_runtime
+
 #define mos_reply_FIELDLIST(X, a) \
 X(a, STATIC,   SINGULAR, UINT32,   id,                1) \
 X(a, STATIC,   SINGULAR, INT32,    err,               2) \
-X(a, STATIC,   SINGULAR, UINT32,   index,             3) \
-X(a, STATIC,   SINGULAR, UINT32,   next_cursor,       4) \
-X(a, STATIC,   SINGULAR, UINT32,   count,             5) \
-X(a, STATIC,   REPEATED, MESSAGE,  ifaces,           10) \
-X(a, STATIC,   REPEATED, MESSAGE,  adjs,             11) \
-X(a, STATIC,   REPEATED, MESSAGE,  lkos,             12) \
-X(a, STATIC,   REPEATED, MESSAGE,  routes,           13) \
-X(a, STATIC,   REPEATED, MESSAGE,  seg6_locals,      14) \
-X(a, STATIC,   REPEATED, MESSAGE,  seg6_encaps,      15) \
-X(a, STATIC,   REPEATED, MESSAGE,  dcores,           16)
+X(a, STATIC,   ONEOF,    MESSAGE,  (result,set,result.set),  10) \
+X(a, STATIC,   ONEOF,    MESSAGE,  (result,batch,result.batch),  11) \
+X(a, STATIC,   ONEOF,    MESSAGE,  (result,ifaces,result.ifaces),  12) \
+X(a, STATIC,   ONEOF,    MESSAGE,  (result,adjs,result.adjs),  13) \
+X(a, STATIC,   ONEOF,    MESSAGE,  (result,lkos,result.lkos),  14) \
+X(a, STATIC,   ONEOF,    MESSAGE,  (result,routes,result.routes),  15) \
+X(a, STATIC,   ONEOF,    MESSAGE,  (result,seg6_locals,result.seg6_locals),  16) \
+X(a, STATIC,   ONEOF,    MESSAGE,  (result,seg6_encaps,result.seg6_encaps),  17) \
+X(a, STATIC,   ONEOF,    MESSAGE,  (result,dcores,result.dcores),  18)
 #define mos_reply_CALLBACK NULL
 #define mos_reply_DEFAULT NULL
-#define mos_reply_ifaces_MSGTYPE mos_interface
-#define mos_reply_adjs_MSGTYPE mos_adj
-#define mos_reply_lkos_MSGTYPE mos_lko
-#define mos_reply_routes_MSGTYPE mos_route
-#define mos_reply_seg6_locals_MSGTYPE mos_seg6_local
-#define mos_reply_seg6_encaps_MSGTYPE mos_seg6_encap
-#define mos_reply_dcores_MSGTYPE mos_dcore_runtime
+#define mos_reply_result_set_MSGTYPE mos_set_result
+#define mos_reply_result_batch_MSGTYPE mos_batch_result
+#define mos_reply_result_ifaces_MSGTYPE mos_iface_list
+#define mos_reply_result_adjs_MSGTYPE mos_adj_list
+#define mos_reply_result_lkos_MSGTYPE mos_lko_list
+#define mos_reply_result_routes_MSGTYPE mos_route_list
+#define mos_reply_result_seg6_locals_MSGTYPE mos_seg6_local_list
+#define mos_reply_result_seg6_encaps_MSGTYPE mos_seg6_encap_list
+#define mos_reply_result_dcores_MSGTYPE mos_dcore_runtime_list
 
 extern const pb_msgdesc_t mos_key_msg;
 extern const pb_msgdesc_t mos_ip6_prefix_msg;
@@ -535,6 +679,15 @@ extern const pb_msgdesc_t mos_seg6_local_msg;
 extern const pb_msgdesc_t mos_seg6_encap_msg;
 extern const pb_msgdesc_t mos_list_msg;
 extern const pb_msgdesc_t mos_request_msg;
+extern const pb_msgdesc_t mos_set_result_msg;
+extern const pb_msgdesc_t mos_batch_result_msg;
+extern const pb_msgdesc_t mos_iface_list_msg;
+extern const pb_msgdesc_t mos_adj_list_msg;
+extern const pb_msgdesc_t mos_lko_list_msg;
+extern const pb_msgdesc_t mos_route_list_msg;
+extern const pb_msgdesc_t mos_seg6_local_list_msg;
+extern const pb_msgdesc_t mos_seg6_encap_list_msg;
+extern const pb_msgdesc_t mos_dcore_runtime_list_msg;
 extern const pb_msgdesc_t mos_reply_msg;
 
 /* Defines for backwards compatibility with code written before nanopb-0.4.0 */
@@ -550,23 +703,41 @@ extern const pb_msgdesc_t mos_reply_msg;
 #define mos_seg6_encap_fields &mos_seg6_encap_msg
 #define mos_list_fields &mos_list_msg
 #define mos_request_fields &mos_request_msg
+#define mos_set_result_fields &mos_set_result_msg
+#define mos_batch_result_fields &mos_batch_result_msg
+#define mos_iface_list_fields &mos_iface_list_msg
+#define mos_adj_list_fields &mos_adj_list_msg
+#define mos_lko_list_fields &mos_lko_list_msg
+#define mos_route_list_fields &mos_route_list_msg
+#define mos_seg6_local_list_fields &mos_seg6_local_list_msg
+#define mos_seg6_encap_list_fields &mos_seg6_encap_list_msg
+#define mos_dcore_runtime_list_fields &mos_dcore_runtime_list_msg
 #define mos_reply_fields &mos_reply_msg
 
 /* Maximum encoded size of messages (where known) */
-#define MOS_MOS_PB_H_MAX_SIZE                    mos_reply_size
+#define MOS_MOS_PB_H_MAX_SIZE                    mos_request_size
+#define mos_adj_list_size                        1542
 #define mos_adj_size                             94
+#define mos_batch_result_size                    6
+#define mos_dcore_runtime_list_size              336
 #define mos_dcore_runtime_size                   19
+#define mos_iface_list_size                      9942
 #define mos_interface_size                       618
 #define mos_ip6_prefix_size                      24
 #define mos_key_size                             39
 #define mos_list_size                            8
+#define mos_lko_list_size                        1318
 #define mos_lko_size                             80
-#define mos_reply_size                           19043
+#define mos_reply_size                           9962
 #define mos_request_size                         18699
 #define mos_route_batch_size                     18688
+#define mos_route_list_size                      1174
 #define mos_route_size                           71
+#define mos_seg6_encap_list_size                 3302
 #define mos_seg6_encap_size                      203
+#define mos_seg6_local_list_size                 1414
 #define mos_seg6_local_size                      86
+#define mos_set_result_size                      6
 
 #ifdef __cplusplus
 } /* extern "C" */
