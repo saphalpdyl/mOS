@@ -1,6 +1,6 @@
 from pathlib import Path
 from scapy.layers.inet import IP, UDP
-from scapy.layers.inet6 import IPv6, IPv6ExtHdrSegmentRouting
+from scapy.layers.inet6 import ICMPv6DestUnreach, ICMPv6EchoRequest, IPv6, IPv6ExtHdrSegmentRouting
 from scapy.layers.l2 import Ether, ARP
 from scapy.packet import Raw
 from scapy.utils import wrpcap
@@ -396,6 +396,28 @@ def gen_bench():
             write(f"bench/srv6_{name}_{size}.pcap", packets)
 
 
+# mOS's own global address on if0 (tests/test_pcap_common.h)
+MOS_IP = "2001:db8::ff"
+ICMP6_ECHO_ID = 0x1234
+ICMP6_ECHO_SEQ = 7
+ICMP6_ECHO_DATA = b"mos-echo-request"
+
+
+def gen_icmp6():
+    echo = Ether(src=SRC_MAC, dst=DST_MAC) / IPv6(src=SRC_IP, dst=MOS_IP) / ICMPv6EchoRequest(
+        id=ICMP6_ECHO_ID, seq=ICMP6_ECHO_SEQ, data=ICMP6_ECHO_DATA
+    )
+    echo.time = FIXED_TIME
+    write("icmp6_echo.pcap", [echo])
+
+    # An ICMPv6 error toward an unrouted address: mOS must not answer an error with an error
+    err = Ether(src=SRC_MAC, dst=DST_MAC) / IPv6(src=SRC_IP, dst=DST_IP) / ICMPv6DestUnreach(code=0) / Raw(
+        b"\x5a" * 48
+    )
+    err.time = FIXED_TIME
+    write("icmp6_error_unrouted.pcap", [err])
+
+
 def pad_to(pkt, size, fill):
     """Grow the Raw payload of a freshly built packet so the frame is exactly size bytes."""
     pkt[Raw].load += bytes([fill]) * (size - len(pkt))
@@ -420,6 +442,7 @@ def main():
     gen_srv6_end_dt6()
     gen_srv6_transit()
     gen_srv6_encap()
+    gen_icmp6()
     gen_bench()
 
 

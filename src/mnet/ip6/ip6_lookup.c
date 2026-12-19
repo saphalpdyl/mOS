@@ -70,8 +70,6 @@ static __mos_always_inline void mnet_fib_lookup_xn(struct mnet_fib_lpm_hash_tabl
 
 	/* Acquire the pointer once, so that RCU can safely replace the active_prefix ptr without
 	 * the loop re-accessing it everytime */
-	// struct mnet_fib_lpm_hash_table_active_prefix *active_prefix =
-	//	__atomic_load_n(&route_table->active_prefix, __ATOMIC_ACQUIRE);
 	struct mnet_fib_lpm_hash_table_active_prefix *active_prefix =
 		MOS_RCU_LOAD(route_table->active_prefix);
 

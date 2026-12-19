@@ -22,8 +22,7 @@ enum {
 	NODE_NEXT_DROP,
 	NODE_NEXT_IP6_LOOKUP,
 	NODE_NEXT_IP6_REWRITE,
-	NODE_NEXT_IP6_ENCAP,
-	NODE_NEXT_ICMP
+	NODE_NEXT_ICMP6_REWRITE,
 };
 
 struct seg6_encap_data {
@@ -178,5 +177,6 @@ MLIB_NODE_REGISTER(seg6_local) = {
 			[NODE_NEXT_DROP] = "drop",
 			[NODE_NEXT_IP6_LOOKUP] = "ip6-lookup",
 			[NODE_NEXT_IP6_REWRITE] = "ip6-rewrite",
+			[NODE_NEXT_ICMP6_REWRITE] = "ip6-icmp-rewrite",
 		},
 };

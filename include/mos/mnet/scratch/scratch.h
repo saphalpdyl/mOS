@@ -53,7 +53,10 @@ struct __attribute__((packed)) mnet_scratch {
 		struct {
 			uint8_t type;
 			uint8_t code;
-			uint16_t chcksum;
+			union {
+				uint16_t chcksum;
+				uint16_t ptr; /* Used in ICMP Parameter Problem */
+			};
 		} icmp;
 	};
 	union {

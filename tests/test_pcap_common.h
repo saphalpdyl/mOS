@@ -18,11 +18,16 @@
 #include "mos/mlib/graph/worker.h"
 #include "mos/mnet/endian.h"
 #include "mos/mnet/fib/lko.h"
+#include "mos/mnet/ip6/icmp6.h"
+#include "mos/mnet/ip6/ip6_hdr.h"
 
 #define TEST_STATIC_CAP 4
 
 /* Default route: 2001:db8::/32 -> lko 1 -> adj 1, back out if0 to the pcap sender */
-#define TEST_NEIGH_MAC {0x02, 0x00, 0x00, 0x00, 0x00, 0x01}
+#define TEST_NEIGH_MAC                             \
+	{                                          \
+		0x02, 0x00, 0x00, 0x00, 0x00, 0x01 \
+	}
 
 /*
  * Config only; tests may edit config / lkos / adjs / routes (capacity TEST_STATIC_CAP)
@@ -94,9 +99,11 @@
 	START_WORKER();          \
 	(void)worker_res
 
-/* Ports (keys, then each port once), worker, tables, then the pool their buffers came from */
+/* Ports (keys, then each port once), worker, tables, then the pool their buffers came from.
+ * Once every port is closed, every buffer must be back in the pool */
 #define CLEANUP_WORKER()                                      \
 	test_close_ports(&worker, mctrl->glts_store.modules); \
+	CHECK(pool.n_free == MLIB_POOL_N);                    \
 	mlib_worker_free(&worker);                            \
 	mctrl_lifecycle_deinit(mctrl);                        \
 	free(mctrl);                                          \
@@ -118,5 +125,25 @@ int read_pcap_frame(const char *path, uint32_t n, struct mlib_buffer *buf);
 
 /* Number of frames in a pcap, or a negative errno */
 int count_pcap_frames(const char *path);
+
+/* The pcap sender (2001:db8::1) and if0's global address (2001:db8::ff) */
+extern const mnet_ip6_t test_sender_ip6;
+extern const mnet_ip6_t test_mos_ip6;
+
+/* An ICMPv6 message mOS built and sent back to the pcap sender */
+struct test_icmp6_out {
+	struct mnet_ip6_header *ip;
+	struct mnet_icmp6_header *icmp;
+	uint32_t icmp_len;
+};
+
+/*
+ * Splits out frame buf into IPv6 + ICMPv6 and checks what every mOS-built ICMPv6 shares
+ * (to the neighbor MAC, if0 -> sender, hop limit 63, valid checksum). -1 if not ICMPv6
+ */
+int test_parse_icmp6_out(struct mlib_buffer *buf, struct test_icmp6_out *o);
+
+/* out_path holds exactly one ICMPv6 Parameter Problem with this code and pointer */
+void test_check_param_problem(const char *out_path, uint8_t code, uint32_t ptr);
 
 #endif /* MOS_TEST_PCAP_COMMON_H */

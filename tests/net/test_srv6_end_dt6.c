@@ -71,7 +71,6 @@ TEST(test_srv6_dt6_decaps_into_table)
 	CHECK(worker_res == 0);
 
 	mlib_worker_run_once(&worker);
-	CHECK(pool.n_free == MLIB_POOL_N);
 	CLEANUP_WORKER();
 
 	/* Outer IPv6 + SRH removed, inner hop limit 63, out pcap1 via table 1 */
@@ -87,7 +86,6 @@ TEST(test_srv6_dt6_decaps_without_srh)
 	CHECK(worker_res == 0);
 
 	mlib_worker_run_once(&worker);
-	CHECK(pool.n_free == MLIB_POOL_N);
 	CLEANUP_WORKER();
 
 	CHECK(compare_pcaps(CONTROL("srv6_dt6_no_srh.pcap"), PCAP1_OUT) == 4);
@@ -104,7 +102,6 @@ TEST(test_srv6_dt6_decaps_without_srh)
 		struct mlib_rte *drop = find_rte_by_name(&worker, "drop"); \
 		mlib_worker_run_once(&worker);                             \
 		CHECK(drop && drop->counter_packets == (n));               \
-		CHECK(pool.n_free == MLIB_POOL_N);                         \
 		CLEANUP_WORKER();                                          \
 		CHECK(count_pcap_frames(PCAP1_OUT) == 0);                  \
 		CHECK(count_pcap_frames(PCAP0_OUT(pcap)) == 0);            \
@@ -133,7 +130,6 @@ TEST(test_srv6_end_usd_drops_sl_nonzero)
 	struct mlib_rte *drop = find_rte_by_name(&worker, "drop");
 	mlib_worker_run_once(&worker);
 	CHECK(drop && drop->counter_packets == 1);
-	CHECK(pool.n_free == MLIB_POOL_N);
 	CLEANUP_WORKER();
 
 	CHECK(count_pcap_frames(PCAP1_OUT) == 0);

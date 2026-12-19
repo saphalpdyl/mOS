@@ -8,6 +8,11 @@ topology:
         - ./example.moscfg:/moscfg/example.moscfg
         - ./build/mosctl:/usr/local/bin/mosctl
         - ./build/mos-kernel_qemu-x86_64:/mos/kernel
+      # gdb: attach to localhost:1234 with unikraft/.unikraft/clab-build/*.dbg as symbols
+      ports:
+        - 1234:1234
+      # env:
+      #   MOS_GDB: wait  # 1: gdb server on; wait: also paused at boot
 
     host1:
       kind: linux

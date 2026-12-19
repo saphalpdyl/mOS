@@ -9,6 +9,7 @@
 #   MOS_CONFIG  .moscfg loaded at boot   (default /config/startup.moscfg)
 #   MOS_SMP     vCPUs                    (default 2: boot core + dcore 1)
 #   MOS_MEM     guest memory             (default 512M)
+#   MOS_GDB     1: gdb server on :1234; wait: same, paused until gdb continues (default off)
 
 set -eu
 
@@ -16,6 +17,7 @@ KERNEL=${MOS_KERNEL:-/mos/kernel}
 CONFIG=${MOS_CONFIG:-/config/startup.moscfg}
 SMP=${MOS_SMP:-2}
 MEM=${MOS_MEM:-512M}
+GDB=${MOS_GDB:-}
 N=${CLAB_INTFS:-0}
 
 # clab attaches links after the container starts
@@ -56,6 +58,13 @@ for n in $(seq 1 "$N"); do
 	NICS="$NICS -device virtio-net-pci,netdev=n$n,addr=$slot,mac=$mac"
 done
 
+# gdb server on all addresses, so the host can reach it through the published port
+DEBUG=""
+case "$GDB" in
+1) DEBUG="-gdb tcp:0.0.0.0:1234" ;;
+wait) DEBUG="-gdb tcp:0.0.0.0:1234 -S" ;;
+esac
+
 # Load the startup config once mctrl answers
 if [ -f "$CONFIG" ]; then
 	(
@@ -70,11 +79,11 @@ if [ -f "$CONFIG" ]; then
 	) &
 fi
 
-# $NICS unquoted on purpose: split back into separate arguments
+# $NICS and $DEBUG unquoted on purpose: split back into separate arguments
 # TODO: make mos.mctrl_dcore_ids overrideable
 exec qemu-system-x86_64 \
 	-enable-kvm -cpu host -smp "$SMP" -m "$MEM" \
 	-display none -serial stdio -monitor none -no-reboot \
 	-kernel "$KERNEL" \
 	-append "mos.mctrl_dcore_ids=[ 1 ] --" \
-	$NICS
+	$NICS $DEBUG

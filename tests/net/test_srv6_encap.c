@@ -85,7 +85,6 @@ static mnet_ip6_t encap_sids_9[] = {SID(2, 1), SID(2, 2), SID(2, 3), SID(2, 4), 
 		START_WORKER();                                               \
 		CHECK(worker_res == 0);                                       \
 		mlib_worker_run_once(&worker);                                \
-		CHECK(pool.n_free == MLIB_POOL_N);                            \
 		CLEANUP_WORKER();                                             \
 		CHECK(compare_pcaps(CONTROL(control), PCAP1_OUT) == 4);       \
 		CHECK(count_pcap_frames(PCAP0_OUT("/srv6_encap.pcap")) == 0); \

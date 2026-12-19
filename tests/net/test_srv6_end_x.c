@@ -64,7 +64,6 @@ TEST(test_srv6_endx_forwards_via_adjacency)
 	CHECK(worker_res == 0);
 
 	mlib_worker_run_once(&worker);
-	CHECK(pool.n_free == MLIB_POOL_N);
 	CLEANUP_WORKER();
 
 	/* SL 2 -> 1, DA = fc00:2::1, hop limit 63, rest of the packet untouched */
@@ -96,7 +95,6 @@ TEST(test_srv6_endx_ignores_route_for_next_segment)
 		struct mlib_rte *drop = find_rte_by_name(&worker, "drop"); \
 		mlib_worker_run_once(&worker);                             \
 		CHECK(drop && drop->counter_packets == (n));               \
-		CHECK(pool.n_free == MLIB_POOL_N);                         \
 		CLEANUP_WORKER();                                          \
 		CHECK(count_pcap_frames(PCAP1_OUT) == 0);                  \
 		CHECK(count_pcap_frames(PCAP0_OUT(pcap)) == 0);            \
@@ -104,12 +102,27 @@ TEST(test_srv6_endx_ignores_route_for_next_segment)
 
 /* SL == 0 at an End.X SID: upper layer is UDP, not something the SID accepts */
 ENDX_DISCARD_TEST(test_srv6_endx_drops_sl_zero, "/srv6_endx_sl0.pcap", 1)
-/* Segments Left > Last Entry + 1 */
-ENDX_DISCARD_TEST(test_srv6_endx_drops_sl_past_list, "/srv6_endx_bad_sl.pcap", 1)
-/* Last Entry > max_LE (Hdr Ext Len / 2 - 1) */
-ENDX_DISCARD_TEST(test_srv6_endx_drops_last_entry_past_header, "/srv6_endx_bad_le.pcap", 1)
 /* Addressed to the SID with no SRH and a UDP payload */
 ENDX_DISCARD_TEST(test_srv6_endx_drops_without_srh, "/srv6_endx_no_srh.pcap", 1)
+
+/* Malformed SRH: nothing is forwarded; one Parameter Problem (code 0, pointer at Segments
+ * Left: IPv6 header 40 + 3) goes back to the sender out pcap0 (RFC 8754 4.3.1.1) */
+#define ENDX_PARAM_PROB_TEST(name, pcap)                          \
+	TEST(name)                                                \
+	{                                                         \
+		SETUP_ENDX(pcap);                                 \
+		START_WORKER();                                   \
+		CHECK(worker_res == 0);                           \
+		mlib_worker_run_once(&worker);                    \
+		CLEANUP_WORKER();                                 \
+		CHECK(count_pcap_frames(PCAP1_OUT) == 0);         \
+		test_check_param_problem(PCAP0_OUT(pcap), 0, 43); \
+	}
+
+/* Segments Left > Last Entry + 1 */
+ENDX_PARAM_PROB_TEST(test_srv6_endx_param_problem_sl_past_list, "/srv6_endx_bad_sl.pcap")
+/* Last Entry > max_LE (Hdr Ext Len / 2 - 1); mOS points at Segments Left here too */
+ENDX_PARAM_PROB_TEST(test_srv6_endx_param_problem_last_entry_past_header, "/srv6_endx_bad_le.pcap")
 
 TEST(test_srv6_transit_srh_untouched)
 {

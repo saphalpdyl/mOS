@@ -13,6 +13,7 @@
 #include "mos/mlib/graph/worker.h"
 #include "mos/mnet/fib/adj.h"
 #include "mos/mnet/fib/lko.h"
+#include "mos/mnet/ip6/icmp6.h"
 #include "mos/mnet/ip6/ip6_hdr.h"
 #include "mos/mnet/mnet.h"
 #include "mos/mnet/scratch/scratch.h"
@@ -22,8 +23,7 @@ enum {
 	NODE_NEXT_DROP,
 	NODE_NEXT_IP6_LOOKUP,
 	NODE_NEXT_IP6_REWRITE,
-	NODE_NEXT_IP6_ENCAP,
-	NODE_NEXT_ICMP
+	NODE_NEXT_ICMP6_REWRITE,
 };
 
 struct seg6_encap_data {
@@ -93,7 +93,13 @@ static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this
 			    (srh_hdr->last_entry > max_LE) ||
 			    (srh_hdr->routing_hdr.segments_left > srh_hdr->last_entry + 1))) {
 			// TODO: ICMP Parameter problem
-			nexts[i] = NODE_NEXT_DROP;
+			((struct mnet_scratch *)buf->scratch)->icmp.type =
+				MNET_ICMP6_TYPE_PARAM_PROB;
+			((struct mnet_scratch *)buf->scratch)->icmp.code = 0;
+			((struct mnet_scratch *)buf->scratch)->icmp.ptr =
+				ip6_ext_scratch->ext_srh +
+				offsetof(struct mnet_ip6_hdr_ext_routing, segments_left);
+			nexts[i] = NODE_NEXT_ICMP6_REWRITE;
 			continue;
 		}
 
@@ -182,5 +188,6 @@ MLIB_NODE_REGISTER(seg6_local) = {
 			[NODE_NEXT_DROP] = "drop",
 			[NODE_NEXT_IP6_LOOKUP] = "ip6-lookup",
 			[NODE_NEXT_IP6_REWRITE] = "ip6-rewrite",
+			[NODE_NEXT_ICMP6_REWRITE] = "ip6-icmp-rewrite",
 		},
 };

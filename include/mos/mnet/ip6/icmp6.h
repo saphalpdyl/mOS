@@ -40,7 +40,12 @@ struct __attribute__((packed)) mnet_icmp6_echo_request_header {
 	uint16_t seq_number;
 };
 
-struct mnet_icmp6_mos_body {
+struct __attribute__((packed)) mnet_icmp6_parameter_problem_header {
+	struct mnet_icmp6_header common_hdr;
+	uint32_t ptr;
+};
+
+struct __attribute__((packed)) mnet_icmp6_mos_body {
 	uint64_t tx_timestamp;
 };
 

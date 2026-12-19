@@ -120,24 +120,39 @@ static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this
 			break;
 		case MNET_ICMP6_TYPE_ECHO_REQ:
 			/* Cursor at ip6 packet */
-			struct mnet_icmp6_echo_request_header *req_hdr =
-				mlib_buffer_get_data_with_offset(
-					buf, scratch->ip6_ext_hdrs.ext_upper_proto);
+			{
+				struct mnet_icmp6_echo_request_header *req_hdr =
+					mlib_buffer_get_data_with_offset(
+						buf, scratch->ip6_ext_hdrs.ext_upper_proto);
 
-			req_hdr->common_hdr.type = MNET_ICMP6_TYPE_ECHO_REP;
-			req_hdr->common_hdr.code = 0;
+				req_hdr->common_hdr.type = MNET_ICMP6_TYPE_ECHO_REP;
+				req_hdr->common_hdr.code = 0;
 
-			rewrite_hdr = (struct mnet_icmp6_rewrite_header *)req_hdr;
-			icmp_len = buf->data_len - scratch->ip6_ext_hdrs.ext_upper_proto;
+				rewrite_hdr = (struct mnet_icmp6_rewrite_header *)req_hdr;
+				icmp_len = buf->data_len - scratch->ip6_ext_hdrs.ext_upper_proto;
 
-			struct mnet_ip6_header *ip6_header = mlib_buffer_get_data(buf);
-			memcpy(ip6_header->da, ip6_header->sa, sizeof(mnet_ip6_t));
+				struct mnet_ip6_header *ip6_header = mlib_buffer_get_data(buf);
+				memcpy(ip6_header->da, ip6_header->sa, sizeof(mnet_ip6_t));
 
-			memcpy(ip6_header->sa, mnet_interface_global_addr_get(iface, 0),
-			       sizeof(mnet_ip6_t));
+				memcpy(ip6_header->sa, mnet_interface_global_addr_get(iface, 0),
+				       sizeof(mnet_ip6_t));
+			}
 			break;
 		case MNET_ICMP6_TYPE_PKT_TOO_BIG:
 		case MNET_ICMP6_TYPE_PARAM_PROB:
+			MOS_ASSERT(scratch->icmp.ptr != 0);
+
+			mlib_buffer_prepend_bytes(buf, 8);
+
+			rewrite_hdr = mlib_buffer_get_data(buf);
+			rewrite_hdr->type = MNET_ICMP6_TYPE_PARAM_PROB;
+			rewrite_hdr->code = 0;
+			((struct mnet_icmp6_parameter_problem_header *)rewrite_hdr)->ptr =
+				mos_htonl(scratch->icmp.ptr);
+
+			prepend_pseduo_ip6_hdr(buf, iface, &icmp_len);
+
+			break;
 		case MNET_ICMP6_TYPE_ECHO_REP:
 		default:
 			nexts[i] = NODE_NEXT_DROP;

@@ -29,7 +29,14 @@ static int port_close_rx(void *port, void *key)
 	(void)port;
 
 	struct mnet_punt_key *k = key;
-	mlib_ring_destroy(k->rx_ring);
+
+	/* Return unused buffer back to the pool so they can be freed */
+	struct mlib_ring *ring = k->rx_ring;
+	uint64_t tail = MOS_RCU_LOAD(ring->tail);
+	for (uint64_t i = ring->reclaim; i != tail; i++)
+		mlib_pool_free(k->pool, ring->data[i & (ring->n_desc - 1)].buf_idx);
+
+	mlib_ring_destroy(ring);
 	free(k);
 
 	return 0;

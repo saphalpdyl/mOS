@@ -10,9 +10,11 @@
 #include <string.h>
 
 #include "mos/mio/pcap.h"
+#include "mos/mnet/ethernet/ethernet.h"
 #include "mos/mnet/interface.h"
 #include "mos/mnet/interface_tx.h"
 #include "mos/mnet/mnet.h"
+#include "mos/mnet/scratch/scratch.h"
 
 #include "test_common.h"
 
@@ -167,4 +169,62 @@ int count_pcap_frames(const char *path)
 
 	fclose(f);
 	return res == -ENODATA ? n : res;
+}
+
+const mnet_ip6_t test_sender_ip6 = {0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01};
+const mnet_ip6_t test_mos_ip6 = {0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff};
+
+int test_parse_icmp6_out(struct mlib_buffer *buf, struct test_icmp6_out *o)
+{
+	uint8_t *frame = mlib_buffer_get_data(buf);
+	if (buf->data_len < sizeof(struct mnet_ethernet_header) + sizeof(struct mnet_ip6_header) +
+				    sizeof(struct mnet_icmp6_header))
+		return -1;
+
+	struct mnet_ethernet_header *eth = (void *)frame;
+	const mnet_ether_mac_t neigh = TEST_NEIGH_MAC;
+	CHECK(memcmp(eth->da, neigh, sizeof(neigh)) == 0);
+	CHECK(eth->ether_type == mos_htons(0x86DD));
+
+	o->ip = (void *)(frame + sizeof(*eth));
+	if (o->ip->next_hdr != MNET_IP_PROTO_ICMP6)
+		return -1;
+
+	o->icmp = (void *)((uint8_t *)o->ip + sizeof(*o->ip));
+	o->icmp_len = mos_ntohs(o->ip->payload_len);
+	CHECK(sizeof(*eth) + sizeof(*o->ip) + o->icmp_len == buf->data_len);
+
+	/* Built with hop limit 64; ip6-rewrite takes one off on the way out */
+	CHECK(o->ip->hop_limit == 63);
+	CHECK(memcmp(o->ip->sa, test_mos_ip6, sizeof(mnet_ip6_t)) == 0);
+	CHECK(memcmp(o->ip->da, test_sender_ip6, sizeof(mnet_ip6_t)) == 0);
+
+	/* Summing a correct message, checksum included, finishes to 0 */
+	CHECK(mnet_ip6_upper_csum(o->ip, o->icmp, o->icmp_len, MNET_IP_PROTO_ICMP6) == 0);
+	return 0;
+}
+
+void test_check_param_problem(const char *out_path, uint8_t code, uint32_t ptr)
+{
+	CHECK(count_pcap_frames(out_path) == 1);
+
+	struct mlib_buffer buf;
+	if (read_pcap_frame(out_path, 0, &buf) != 0) {
+		CHECK(!"no Parameter Problem written");
+		return;
+	}
+
+	struct test_icmp6_out o;
+	if (test_parse_icmp6_out(&buf, &o) != 0) {
+		CHECK(!"frame is not an ICMPv6 message");
+		return;
+	}
+
+	/* Type 4, then a 32-bit pointer (network order) into the offending packet */
+	CHECK(o.icmp->type == MNET_ICMP6_TYPE_PARAM_PROB);
+	CHECK(o.icmp->code == code);
+
+	uint32_t got;
+	memcpy(&got, (uint8_t *)o.icmp + sizeof(struct mnet_icmp6_header), sizeof(got));
+	CHECK(got == mos_htonl(ptr));
 }

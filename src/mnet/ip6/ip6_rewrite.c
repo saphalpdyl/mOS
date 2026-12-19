@@ -76,14 +76,13 @@ static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this
 			continue;
 		}
 
-#ifndef NDEBUG
-		if (memcmp(adj->dst_mac, (mnet_ether_mac_t){0}, sizeof(mnet_ether_mac_t)) == 0) {
+		if (__mos_unlikely(memcmp(adj->dst_mac, (mnet_ether_mac_t){0},
+					  sizeof(mnet_ether_mac_t)) == 0)) {
 			MLIB_LOG_ERR("adj with dst_mac == 0 should never reach ip6-rewrite; it "
 				     "should be gleaned");
 			nexts[i] = NODE_NEXT_DROP;
 			continue;
 		}
-#endif
 
 		struct mnet_ethernet_header *hdr_ptr =
 			mlib_buffer_prepend_bytes(buf, MNET_ETHER_HDR_SIZE);

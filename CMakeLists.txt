@@ -162,6 +162,7 @@ add_executable(net_tests
         tests/net/test_srv6_encap.c
         tests/net/test_ip6_rewrite.c
         tests/net/test_mctrl.c
+        tests/net/test_icmp6.c
         tests/nodes/null_tx.c
 )
 target_link_libraries(net_tests PRIVATE mtest_common mtest_pcap_common mlib mnet mapi mio_host mctrl mproto)

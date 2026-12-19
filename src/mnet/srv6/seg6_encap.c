@@ -62,14 +62,12 @@ static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this
 			mlib_buffer_prepend_bytes_with_move(buf, entry->rewrite_hdr_size);
 
 		memcpy(hdr_ptr, entry->rewrite_hdr, entry->rewrite_hdr_size);
-#ifndef NDEBUG
 		if ((mos_ntohl(hdr_ptr->labels) >> 28) != 6) {
 			MLIB_LOG_ERR("ip6 header's version is not 6. data might have been "
 				     "corrupted during write");
 			nexts[i] = NODE_NEXT_DROP;
 			continue;
 		}
-#endif
 		hdr_ptr->payload_len = mos_htons(buf->data_len - sizeof(struct mnet_ip6_header));
 		nexts[i] = NODE_NEXT_IP6_LOOKUP;
 	}

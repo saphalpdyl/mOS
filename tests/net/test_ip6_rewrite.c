@@ -52,7 +52,6 @@ TEST(test_ip6_rewrite_counters)
 	CHECK(rewrite->counter_packets == N_PKTS);
 	CHECK(tx->counter_packets == N_PKTS);
 	CHECK(drop->counter_packets == 0);
-	CHECK(pool.n_free == MLIB_POOL_N);
 
 	CLEANUP_WORKER();
 }
@@ -181,7 +180,6 @@ TEST(test_ip6_rewrite_multi_port)
 	CHECK(rx1->counter_packets == 8);
 	CHECK(tx2->counter_packets == 12);
 	CHECK(tx0->counter_packets == 0);
-	CHECK(pool.n_free == MLIB_POOL_N);
 
 	CLEANUP_WORKER();
 

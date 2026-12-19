@@ -82,7 +82,6 @@ TEST(test_ethernet_input_l2_cast_mix)
 	CHECK(rx_rte->counter_packets == 12);
 	CHECK(drop_rte->counter_packets == 4);
 	CHECK(tx_rte->counter_packets == 8);
-	CHECK(pool.n_free == MLIB_POOL_N);
 
 	CLEANUP_WORKER();
 
