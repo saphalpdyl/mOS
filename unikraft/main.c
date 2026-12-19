@@ -242,15 +242,9 @@ int main(void)
 #endif
 
 	if (!iface_configs) {
-		MLIB_LOG_ERR("none of the drivers feteched interfaces. mOS might be misconfigured "
+		MLIB_LOG_ERR("none of the drivers fetched interfaces. mOS might be misconfigured "
 			     "or misbuilt.");
 	}
-
-	// if (instance.n_workers > 0) {
-	// 	for (int i = 0; i < n_iface_configs; i++) {
-	// 		iface_configs[]
-	// 	}
-	// }
 
 	if (instance.n_workers != 0) {
 		mnet_interface_global_open_all(instance.glts_store.modules, iface_configs,
@@ -285,7 +279,7 @@ int main(void)
 		uint64_t i = mctrl_dcore_ids[idx];
 		if ((res = mlib_worker_init(instance.workers[i], &instance.pool[i], &fib_cfg,
 					    &instance.frame_pool[i], instance.glts_store.modules,
-					    &worker_global_data, i)) < 0) {
+					    &worker_global_data, idx)) < 0) {
 			MLIB_LOG_ERR("mctrl: failed to initialize worker %lu: err=%d", i, res);
 			goto cleanup;
 		}
