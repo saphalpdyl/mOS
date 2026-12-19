@@ -148,6 +148,13 @@ message list {
   uint32 cursor = 2;
 }
 
+message ping {
+  bytes da = 1;
+  bytes sa = 2;
+  uint32 id = 3;
+  uint32 seq_num = 4;
+}
+
 message request {
   uint32 id = 1;
 
@@ -180,6 +187,8 @@ message request {
 
     route_batch route_batch = 30;
     route route_show = 40; // Lookup the route to its LPM
+
+    ping ping = 41;
   }
 }
 
@@ -229,6 +238,11 @@ message dcore_runtime_list {
   repeated dcore_runtime dcores = 1;
 }
 
+message ping_result {
+  uint32 id = 1;
+  double rtt = 2;
+}
+
 message reply {
   uint32 id = 1;
   // 0 or a negative errno
@@ -245,5 +259,6 @@ message reply {
     seg6_local_list seg6_locals = 16;
     seg6_encap_list seg6_encaps = 17;
     dcore_runtime_list dcores = 18;
+    ping_result ping_result = 19;
   }
 }

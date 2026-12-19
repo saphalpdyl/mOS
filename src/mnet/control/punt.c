@@ -3,21 +3,17 @@
  * Copyright (c) 2026 saphalpdyl.
  */
 
-#include "mos/mlib/core/log.h"
-#include "mos/mlib/core/ring.h"
+/*
+ * Punt backend ("driver"): Inspired heavily by moxy (or PMD) architecture, where the ccore is now
+ * the "device", a gray box, whose implementation the driver does not need to know. It never touches
+ * the head. The "device" never touches the tail.
+ */
+
+/* Port; this is what ccore uses to know which worker its polling */
+
+#include "mos/mnet/control/punt.h"
+
 #include "mos/mnet/interface.h"
-
-#define MNET_PUNT_BURST_TX   256
-#define MNET_PUNT_BURST_RX   256
-#define MNET_PUNT_WORKER_MAX 16
-
-struct mnet_punt_data {
-	char label[16];
-	struct mlib_ring tx_rings[MNET_PUNT_WORKER_MAX];
-	struct mlib_ring rx_rings[MNET_PUNT_WORKER_MAX];
-
-	uint32_t n_workers;
-};
 
 struct mnet_punt_key {
 	struct mlib_ring *tx_ring; /* From the dataplane's perspective, which ring buffer it sends
@@ -104,7 +100,17 @@ static int port_open_rx(struct mnet_interface *iface, void *key, void *port)
 		return -EINVAL;
 	}
 
-	return 0;
+	uint32_t idx_buf[32];
+	uint32_t n_allocated = mlib_pool_alloc_batch(k->pool, idx_buf, 32);
+
+	struct mlib_ring_desc descs[32];
+	for (uint32_t i = 0; i < n_allocated; i++) {
+		descs[i].buf_idx = idx_buf[i];
+	}
+
+	int n_added = mlib_ring_add(k->rx_ring, descs, n_allocated);
+
+	return n_added;
 }
 
 static int global_start(struct mnet_interface *iface, void *port)
@@ -152,11 +158,27 @@ static uint32_t tx(void *port, void *key, const uint32_t *bufs, uint32_t n)
 static uint32_t rx(void *port, void *key, uint32_t *bufs, uint32_t max)
 {
 	(void)port;
-	(void)key;
-	(void)bufs;
-	(void)max;
 
-	return 0;
+	struct mnet_punt_key *k = key;
+
+	/* This is how many was acked by ccore, so its our and we replace it with new buffers*/
+	uint32_t n_reclaimed = mlib_ring_reclaim(k->rx_ring, bufs, max);
+
+	struct mlib_ring_desc desc[MNET_PUNT_BURST_RX];
+	uint32_t i;
+	for (i = 0; i < n_reclaimed; i++) {
+		int buf_idx = mlib_pool_alloc(k->pool);
+		if (buf_idx < 0) {
+			break;
+		}
+
+		desc[i].buf_idx = buf_idx;
+	}
+
+	mlib_ring_ack_reclaim(k->rx_ring, i);
+	mlib_ring_add(k->rx_ring, desc, i);
+
+	return n_reclaimed;
 }
 
 static int init_key_for_worker(struct mnet_interface *iface, void **key, uint32_t worker_id,
@@ -196,6 +218,40 @@ MNET_INTERFACE_STATIC_NODE_DECLARE(punt) = {
 			.type = MNET_INTERFACE_TYPE_PORT,
 		},
 	.allow_delete = 0,
+};
+
+/* This connects the special interface-rx@punt -> punt-dispatch
+ * Special case override.
+ */
+static int punt_rx_override_hook(struct mlib_worker *worker)
+{
+	struct mlib_rte *rte_punt_rx = mlib_worker_find_rte_by_name(worker, "interface-rx@punt");
+	struct mlib_rte *rte_punt_dispatch = mlib_worker_find_rte_by_name(worker, "punt-dispatch");
+
+	if (rte_punt_rx == MLIB_RTE_HANDLE_NONE || rte_punt_dispatch == MLIB_RTE_HANDLE_NONE) {
+		MLIB_LOG_ERR("punt-hook: failed to get punt-rx or punt-dispatch by rte name");
+		return -1;
+	}
+
+	int res;
+	if ((res = mlib_rte_add_next(mlib_worker_create_rte_handle(rte_punt_rx),
+				     mlib_worker_create_rte_handle(rte_punt_dispatch))) < 0) {
+		MLIB_LOG_ERR(
+			"punt-hook: failed to add edge between punt-rx & punt-dispatch: err=%d",
+			res);
+		return res;
+	}
+
+	struct interface_rx_data *rx_data = (void *)rte_punt_rx->data;
+	rx_data->default_next = res;
+
+	return 0;
+}
+
+MLIB_WORKER_INIT_FUNCTION(punt_rx_override) = {
+	.name = "punt-rx-override",
+	.hook = MLIB_WORKER_INIT_HOOK_POST_LINK_PASS,
+	.init = punt_rx_override_hook,
 };
 
 MNET_REGISTER_INTERFACE_BACKEND(punt) = {

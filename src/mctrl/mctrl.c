@@ -13,6 +13,9 @@
 
 #include "mos/mapi/mapi.h"
 #include "mos/mlib/core/log.h"
+#include "mos/mlib/graph/worker.h"
+#include "mos/mnet/control/punt.h"
+#include "mos/mnet/control/punt_device.h"
 #include "mos/mnet/endian.h"
 #include "mos/mnet/ethernet/ethernet.h"
 #include "mos/mnet/fib/adj.h"
@@ -20,6 +23,7 @@
 #include "mos/mnet/fib/lko.h"
 #include "mos/mnet/fib/lpm.h"
 #include "mos/mnet/interface.h"
+#include "mos/mnet/ip6/icmp6.h"
 #include "mos/mnet/ip6/ip6.h"
 #include "mos/mnet/ip6/ip6_hdr.h"
 #include "mos/mnet/mnet.h"
@@ -674,6 +678,87 @@ int dcores_get_runtime(struct mctrl_instance *mi, mos_reply *rep)
 		o->cpu = cpu;
 		o->loop_counter = MOS_RCU_LOAD(c->worker_loop_counter);
 		o->offline = MOS_RCU_LOAD(c->offline);
+	}
+
+	return 0;
+}
+
+/* No source in the request: the first global address of the first port */
+static int ping_default_sa(struct mnet_interface_table *table, mnet_ip6_t out)
+{
+	for (uint32_t ifindex = 0; ifindex < MNET_MAX_INTERFACES; ifindex++) {
+		struct mnet_interface *iface = mnet_interface_table_get(table, ifindex);
+		if (!iface || iface->type != MNET_INTERFACE_TYPE_PORT || iface->builtin)
+			continue;
+
+		mnet_ip6_t *addr = mnet_interface_global_addr_get(iface, 0);
+		if (addr) {
+			memcpy(out, addr, sizeof(mnet_ip6_t));
+			return 0;
+		}
+	}
+
+	return -EADDRNOTAVAIL;
+}
+
+/* Injects one Echo Request to p->da through worker 0's punt inject (rx) ring */
+int ping_route(struct mctrl_instance *instance, const mos_ping *p, mos_reply *rep)
+{
+	rep->which_result = mos_reply_ping_result_tag;
+	rep->result.ping_result.id = 0;
+
+	struct mnet_interface_table *table = instance->glts_store.modules[MNET_WM_IFACE_TABLE];
+	if (!table)
+		return -EINVAL;
+
+	/* punt is the static interface at the last ifindex (punt.c) */
+	struct mnet_interface *iface = mnet_interface_table_get(table, MNET_MAX_INTERFACES - 1);
+	if (!iface) {
+		MLIB_LOG_ERR("mctrl: punt interface is missing");
+		return -ENODEV;
+	}
+
+	mnet_ip6_t sa;
+	memcpy(sa, p->sa, sizeof(sa));
+	if (memcmp(sa, MNET_IP6_UNSPECIFIED_ADDR, sizeof(sa)) == 0) {
+		int res = ping_default_sa(table, sa);
+		if (res < 0)
+			return res;
+	}
+
+	/* rx_rings[w] is posted by worker_id w, with buffers from that worker's pool */
+	struct mlib_worker *worker = NULL;
+	for (uint32_t cpu = 0; cpu < MCTRL_DCORE_MAX; cpu++) {
+		if (instance->workers[cpu] && instance->workers[cpu]->worker_id == 0) {
+			worker = instance->workers[cpu];
+			break;
+		}
+	}
+	if (!worker)
+		return -ENODEV;
+
+	struct mnet_punt_data *data = iface->port;
+	struct mlib_ring *ring = &data->rx_rings[0];
+
+	/* mnet_punt_dev_rx fetches up to 256; only the first is used, the rest stay posted */
+	struct mlib_ring_desc descs[256];
+	if (mnet_punt_dev_rx(ring, descs) < 1) {
+		MLIB_LOG_ERR("mctrl: no posted buffer to write the echo request into");
+		return -ENOBUFS;
+	}
+
+	struct mlib_buffer *buf = mlib_pool_get_buffer(worker->pool, descs[0].buf_idx);
+	mnet_ip6_t da;
+	memcpy(da, p->da, sizeof(da));
+	mnet_create_icmp6_echo_packet(buf, &da, 0, 0);
+
+	struct mnet_ip6_header *ip6_hdr = mlib_buffer_get_data(buf);
+	memcpy(ip6_hdr->sa, sa, sizeof(mnet_ip6_t));
+
+	/* Publishes the buffer back to the dcore; 0 on success */
+	if (mnet_punt_dev_tx(ring, 1) != 0) {
+		MLIB_LOG_ERR("mctrl: couldn't ack the fetched buffer");
+		return -EIO;
 	}
 
 	return 0;

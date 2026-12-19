@@ -29,9 +29,10 @@ int test_open_punt_standin(void **modules)
 	return mnet_interface_global_open_all(modules, &punt, 1);
 }
 
-/* Mirrors the private node data of interface_rx.c / interface_tx.c */
-struct test_iface_node_data {
+/* Mirrors the private struct interface_tx_data in interface_tx.c; keep the layout in sync */
+struct test_tx_node_data {
 	struct mnet_interface *iface;
+	uint16_t default_next;
 	void *key;
 };
 
@@ -50,13 +51,17 @@ void test_close_ports(struct mlib_worker *worker, void **modules)
 		if (!is_rx && !is_tx)
 			continue;
 
-		struct test_iface_node_data *d = rte->data;
-		const struct mnet_interface_backend *b = d->iface->backend;
-		if (is_rx && b->port_close_rx)
-			b->port_close_rx(d->iface->port, d->key);
-		if (is_tx && b->port_close_tx)
-			b->port_close_tx(d->iface->port, d->key);
-		d->key = NULL;
+		if (is_rx) {
+			struct interface_rx_data *d = rte->data;
+			if (d->iface->backend->port_close_rx)
+				d->iface->backend->port_close_rx(d->iface->port, d->key);
+			d->key = NULL;
+		} else {
+			struct test_tx_node_data *d = rte->data;
+			if (d->iface->backend->port_close_tx)
+				d->iface->backend->port_close_tx(d->iface->port, d->key);
+			d->key = NULL;
+		}
 	}
 
 	struct mnet_interface_table *table = modules[MNET_WM_IFACE_TABLE];

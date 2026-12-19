@@ -223,8 +223,6 @@ int moxy_rx_fetch(struct moxy_dev *dev, uint32_t qid, struct moxy_rx_pkt *got, u
 	if (max > MOXY_RX_BURST_MAX)
 		max = MOXY_RX_BURST_MAX;
 
-	/* See how many are ready to be transmitted, if even one if not ready, the rest after are
-	 * not ready*/
 	uint32_t n_ready = 0;
 	uint32_t i = q->rx_next;
 	while (n_ready < max) {

@@ -28,6 +28,9 @@
 #define MNET_IP_PROTO_ESP   50
 #define MNET_IP_PROTO_ICMP6 58
 
+#define MNET_GENERAL_FLAG_PKT_GENERATED_LOCAL 0x1
+#define MNET_GENERAL_FLAG_PKT_DROP	      0x2
+
 _Static_assert(((MNET_L3_TYPE_LINK_LOCAL | MNET_L3_TYPE_UNICAST) & MNET_L3_TYPE_SCOPE_MASK) ==
 		       MNET_L3_TYPE_LINK_LOCAL,
 	       "scope mask should mask the upper nibble");
@@ -38,6 +41,7 @@ _Static_assert(((MNET_L3_TYPE_LINK_LOCAL | MNET_L3_TYPE_UNICAST) & MNET_L3_TYPE_
 struct __attribute__((packed)) mnet_scratch {
 	uint8_t l2_flag; /* MNET_L2_TYPE_* */
 	uint8_t l3_flag; /* MNET_L3_TYPE_* */
+	uint8_t general_flag;
 	uint32_t fib_idx;
 
 	union {
@@ -52,7 +56,10 @@ struct __attribute__((packed)) mnet_scratch {
 			uint16_t chcksum;
 		} icmp;
 	};
-	struct mnet_ip6_ext_hdr_scratch ip6_ext_hdrs;
+	union {
+		struct mnet_ip6_ext_hdr_scratch ip6_ext_hdrs;
+		uint16_t local_proto; /* punt-dispatch reads this */
+	};
 };
 
 _Static_assert(sizeof(struct mnet_scratch) < MLIB_BUF_SCRATCH_SIZE,

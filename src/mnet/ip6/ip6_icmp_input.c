@@ -27,7 +27,7 @@ static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this
 
 		memcpy(&scratch->icmp,
 		       mlib_buffer_get_data_with_offset(buf, scratch->ip6_ext_hdrs.ext_upper_proto),
-		       sizeof(struct icmp6_header));
+		       sizeof(struct mnet_icmp6_header));
 
 		switch (scratch->icmp.type) {
 		case MNET_ICMP6_TYPE_ECHO_REQ:

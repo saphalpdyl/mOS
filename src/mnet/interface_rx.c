@@ -3,8 +3,6 @@
  * Copyright (c) 2026 saphalpdyl.
  */
 
-#define _GNU_SOURCE
-
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -21,11 +19,6 @@
 enum {
 	NODE_NEXT_DROP,
 	NODE_NEXT_ETHERNET_INPUT,
-};
-
-struct interface_rx_data {
-	struct mnet_interface *iface;
-	void *key;
 };
 
 static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this_node_rte_handle,
@@ -47,10 +40,13 @@ static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this
 	if (n_received == 0)
 		return 0;
 
+	uint64_t timestamp = __builtin_ia32_rdtsc();
+
 	/* The backend doesn't know which interface its port is */
 	for (uint32_t i = 0; i < n_received; i++) {
 		mlib_pool_get_buffer(worker->pool, bufs[i])->rx_if = data->iface->ifindex;
-		nexts[i] = NODE_NEXT_ETHERNET_INPUT;
+		mlib_pool_get_buffer(worker->pool, bufs[i])->rx_timestamp = timestamp;
+		nexts[i] = data->default_next;
 	}
 
 	mlib_worker_node_send_to_nexts(worker, this_node_rte_handle, bufs, nexts, n_received);
@@ -117,6 +113,9 @@ static int interface_registration_instances(struct mlib_worker *worker,
 			return -ENOMEM;
 
 		data->iface = iface;
+		/* ethernet-input is the default; backends can override it. One example being
+		 * punt-rx -> punt-dispatch */
+		data->default_next = NODE_NEXT_ETHERNET_INPUT;
 
 		char *rte_name;
 		if (asprintf(&rte_name, "%s%s", node->name, iface->name) < 0) {

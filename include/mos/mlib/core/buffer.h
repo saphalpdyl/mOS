@@ -14,7 +14,7 @@
 
 #include "mos/common.h"
 
-#define MLIB_BUF_SCRATCH_SIZE  52
+#define MLIB_BUF_SCRATCH_SIZE  44
 #define MLIB_BUF_DATA_SIZE     2048
 #define MLIB_BUF_HEADROOM_SIZE 128
 
@@ -23,6 +23,7 @@
 struct __attribute__((aligned(MLIB_CACHE_LINE_SIZE))) mlib_buffer {
 	uint32_t data_off;
 	uint32_t data_len;
+	uint64_t rx_timestamp;
 	uint32_t rx_if;
 	uint8_t scratch[MLIB_BUF_SCRATCH_SIZE];
 

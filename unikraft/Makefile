@@ -54,7 +54,7 @@ clab-qemu: qemu
 moxy-qemu: export KERNEL_FILE=$(CURDIR)/.unikraft/moxy-build/mos-kernel_qemu-x86_64
 moxy-qemu: qemu
 
-ap: build qemu
+ap: moxy-build moxy-qemu
 
 enable-tap:
 	sudo ip tuntap add tap0 mode tap user $$USER && sudo ip link set tap0 up

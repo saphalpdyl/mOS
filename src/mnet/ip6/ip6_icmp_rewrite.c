@@ -21,12 +21,12 @@ enum {
 	NODE_NEXT_IP6_LOOKUP,
 };
 
-struct ip6_icmp_rewrite_node_data {
+struct ip6_icmp_write_node_data {
 	struct mnet_interface_table *interface_table;
 	struct tx_edge_map edge_map;
 };
 
-static __mos_always_inline struct ip6_icmp_rewrite_node_data *get_node_data(void *data)
+static __mos_always_inline struct ip6_icmp_write_node_data *get_node_data(void *data)
 {
 	return data;
 }
@@ -47,7 +47,13 @@ prepend_pseduo_ip6_hdr(struct mlib_buffer *buf, struct mnet_interface *iface, ui
 		mlib_buffer_get_data_with_offset(buf, sizeof(struct mnet_ip6_header) + 8);
 
 	memcpy(ip_hdr->da, old_hdr->sa, sizeof(mnet_ip6_t));
-	memcpy(ip_hdr->sa, iface->ip6_addrs[1], sizeof(mnet_ip6_t));
+
+	mnet_ip6_t *addr = mnet_interface_global_addr_get(iface, 0);
+	if (__mos_unlikely(!addr)) {
+		addr = mnet_interface_link_local_addr_get(iface, 0);
+	}
+
+	memcpy(ip_hdr->sa, addr, sizeof(mnet_ip6_t));
 }
 
 static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this_node_rte_handle,
@@ -72,7 +78,7 @@ static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this
 		}
 
 		if (scratch->ip6_ext_hdrs.upper_proto == MNET_IP_PROTO_ICMP6) {
-			struct icmp6_header *icmp_hdr = mlib_buffer_get_data_with_offset(
+			struct mnet_icmp6_header *icmp_hdr = mlib_buffer_get_data_with_offset(
 				buf, scratch->ip6_ext_hdrs.ext_upper_proto);
 			if (icmp_hdr->type < 127) {
 				nexts[i] = NODE_NEXT_DROP;
@@ -80,7 +86,7 @@ static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this
 			}
 		}
 
-		struct icmp6_rewrite_header *rewrite_hdr;
+		struct mnet_icmp6_rewrite_header *rewrite_hdr;
 		uint32_t icmp_len = 0;
 
 		switch (scratch->icmp.type) {
@@ -114,19 +120,21 @@ static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this
 			break;
 		case MNET_ICMP6_TYPE_ECHO_REQ:
 			/* Cursor at ip6 packet */
-			struct icmp6_echo_request_header *req_hdr =
+			struct mnet_icmp6_echo_request_header *req_hdr =
 				mlib_buffer_get_data_with_offset(
 					buf, scratch->ip6_ext_hdrs.ext_upper_proto);
 
 			req_hdr->common_hdr.type = MNET_ICMP6_TYPE_ECHO_REP;
 			req_hdr->common_hdr.code = 0;
 
-			rewrite_hdr = (struct icmp6_rewrite_header *)req_hdr;
+			rewrite_hdr = (struct mnet_icmp6_rewrite_header *)req_hdr;
 			icmp_len = buf->data_len - scratch->ip6_ext_hdrs.ext_upper_proto;
 
 			struct mnet_ip6_header *ip6_header = mlib_buffer_get_data(buf);
 			memcpy(ip6_header->da, ip6_header->sa, sizeof(mnet_ip6_t));
-			memcpy(ip6_header->sa, iface->ip6_addrs[1], sizeof(mnet_ip6_t));
+
+			memcpy(ip6_header->sa, mnet_interface_global_addr_get(iface, 0),
+			       sizeof(mnet_ip6_t));
 			break;
 		case MNET_ICMP6_TYPE_PKT_TOO_BIG:
 		case MNET_ICMP6_TYPE_PARAM_PROB:
@@ -156,7 +164,7 @@ static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this
 
 static int init(struct mlib_worker *worker, mlib_rte_handle_t this_node_rte_handle)
 {
-	struct ip6_icmp_rewrite_node_data *data = malloc(sizeof(*data));
+	struct ip6_icmp_write_node_data *data = malloc(sizeof(*data));
 	if (!data)
 		return -ENOMEM;
 

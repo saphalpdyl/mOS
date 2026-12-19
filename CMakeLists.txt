@@ -77,6 +77,8 @@ add_library(mnet OBJECT
         src/mnet/ip6/ip6_icmp_input.c
         include/mos/mnet/ip6/icmp6.h
         src/mnet/ip6/ip6_local.c
+        src/mnet/control/punt_dispatch.c
+        src/mnet/ip6/ip6_icmp_write.c
 )
 target_link_libraries(mnet PUBLIC mlib)
 

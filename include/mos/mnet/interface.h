@@ -218,6 +218,13 @@ mnet_interface_table_get(struct mnet_interface_table *table, uint32_t ifindex)
 	return iface;
 }
 
+/* RTE data for interface-rx node; used by punt-hook see @ punt.c*/
+struct interface_rx_data {
+	struct mnet_interface *iface;
+	uint16_t default_next;
+	void *key;
+};
+
 /* Copies iface into slot ifindex. -EINVAL out of range, -EEXIST if the slot is used */
 int mnet_interface_table_set(struct mnet_interface_table *table, uint32_t ifindex,
 			     const struct mnet_interface *iface);

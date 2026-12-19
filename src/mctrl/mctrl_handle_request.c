@@ -100,6 +100,9 @@ int mctrl_handle_request(struct mctrl_instance *instance, uint8_t *buf, uint32_t
 	case mos_request_dcores_get_runtime_tag:
 		res = dcores_get_runtime(instance, &rep);
 		break;
+	case mos_request_ping_tag:
+		res = ping_route(instance, &req.op.ping, &rep);
+		break;
 	default:
 		/* iface set/del: a port added at runtime would never be polled yet */
 		res = -EOPNOTSUPP;

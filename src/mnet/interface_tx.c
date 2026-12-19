@@ -25,6 +25,7 @@ enum {
 
 struct interface_tx_data {
 	struct mnet_interface *iface;
+	uint16_t default_next;
 	void *key;
 };
 
