@@ -21,7 +21,7 @@ struct mnet_punt_data {
 
 struct mnet_punt_key {
 	struct mlib_ring *tx_ring; /* From the dataplane's perspective, which ring buffer it sends
-			      to/cleans */
+			      to/reclaims */
 	struct mlib_ring *rx_ring;
 	uint32_t worker_id;
 
@@ -83,7 +83,7 @@ static int port_open_tx(struct mnet_interface *iface, void *key, void *port)
 	struct mnet_punt_key *k = key;
 
 	int res;
-	if ((res = mlib_ring_init(k->tx_ring, 1024, 256)) < 0) {
+	if ((res = mlib_ring_init(k->tx_ring, 1024)) < 0) {
 		MLIB_LOG_ERR("punt_backend: ring tx init failed: err=%d", res);
 		return -EINVAL;
 	}
@@ -99,7 +99,7 @@ static int port_open_rx(struct mnet_interface *iface, void *key, void *port)
 	struct mnet_punt_key *k = key;
 
 	int res;
-	if ((res = mlib_ring_init(k->rx_ring, 1024, 256)) < 0) {
+	if ((res = mlib_ring_init(k->rx_ring, 1024)) < 0) {
 		MLIB_LOG_ERR("punt_backend: ring rx init failed: err=%d", res);
 		return -EINVAL;
 	}
@@ -131,17 +131,15 @@ static uint32_t tx(void *port, void *key, const uint32_t *bufs, uint32_t n)
 		descs[i].metadata = 0;
 	}
 
-	uint8_t should_clean = 0;
-	int can_add = mlib_ring_add(k->tx_ring, descs, n, &should_clean);
+	/* Reclaim first: free what the ccore is done with, so add sees the space */
+	uint32_t reclaim_idxs[MNET_PUNT_BURST_TX];
+	uint32_t reclaimed = mlib_ring_reclaim(k->tx_ring, reclaim_idxs, MNET_PUNT_BURST_TX);
+	int n_failures = mlib_pool_free_batch(k->pool, reclaim_idxs, reclaimed);
+	if (n_failures > 0)
+		MLIB_LOG_ERR("punt_backend: got failures=%d during reclaim", n_failures);
+	mlib_ring_ack_reclaim(k->tx_ring, reclaimed - n_failures);
 
-	if (should_clean) {
-		uint32_t clean_idxs[MNET_PUNT_BURST_TX];
-		uint32_t cleaned = mlib_ring_clean(k->tx_ring, clean_idxs, MNET_PUNT_BURST_TX);
-		int failures = mlib_pool_free_batch(k->pool, clean_idxs, cleaned);
-		if (failures > 0)
-			MLIB_LOG_ERR("punt_backend: got failures=%d during cleanup", failures);
-		mlib_ring_ack_clean(k->tx_ring, cleaned - failures);
-	}
+	int can_add = mlib_ring_add(k->tx_ring, descs, n);
 
 	if (can_add < 0) {
 		return 0;

@@ -21,10 +21,10 @@ static struct mlib_ring_desc desc_of(uint32_t seq)
 	return (struct mlib_ring_desc){.buf_idx = seq, .metadata = ~seq};
 }
 
-static void ring_setup(struct mlib_ring *ring, uint32_t thres)
+static void ring_setup(struct mlib_ring *ring)
 {
 	memset(ring, 0, sizeof(*ring));
-	CHECK(mlib_ring_init(ring, N, thres) == 0);
+	CHECK(mlib_ring_init(ring, N) == 0);
 }
 
 static void ring_destroy(struct mlib_ring *ring)
@@ -37,12 +37,11 @@ static void ring_destroy(struct mlib_ring *ring)
 static int add_seq(struct mlib_ring *ring, uint32_t seq, uint32_t n)
 {
 	struct mlib_ring_desc descs[N * 2];
-	uint8_t should_clean;
 
 	for (uint32_t i = 0; i < n; i++)
 		descs[i] = desc_of(seq + i);
 
-	return mlib_ring_add(ring, descs, n, &should_clean);
+	return mlib_ring_add(ring, descs, n);
 }
 
 /* Fetches up to max, checks they are numbered from seq, acks them all; returns how many */
@@ -60,16 +59,16 @@ static uint32_t fetch_ack_seq(struct mlib_ring *ring, uint32_t seq, uint32_t max
 	return n;
 }
 
-/* Cleans up to max, checks they are numbered from seq, acks them all; returns how many */
-static uint32_t clean_ack_seq(struct mlib_ring *ring, uint32_t seq, uint32_t max)
+/* Reclaims up to max, checks they are numbered from seq, acks them all; returns how many */
+static uint32_t reclaim_ack_seq(struct mlib_ring *ring, uint32_t seq, uint32_t max)
 {
 	uint32_t out[N * 2];
 
-	uint32_t n = mlib_ring_clean(ring, out, max);
+	uint32_t n = mlib_ring_reclaim(ring, out, max);
 	for (uint32_t i = 0; i < n; i++)
 		CHECK(out[i] == seq + i);
 
-	mlib_ring_ack_clean(ring, n);
+	mlib_ring_ack_reclaim(ring, n);
 	return n;
 }
 
@@ -80,18 +79,18 @@ TEST(test_ring_init_rejects_bad_sizes)
 	struct mlib_ring ring;
 
 	memset(&ring, 0, sizeof(ring));
-	CHECK(mlib_ring_init(&ring, 0, 0) == -EINVAL);
-	CHECK(mlib_ring_init(&ring, 12, 0) == -EINVAL);
-	CHECK(mlib_ring_init(&ring, 7, 0) == -EINVAL);
+	CHECK(mlib_ring_init(&ring, 0) == -EINVAL);
+	CHECK(mlib_ring_init(&ring, 12) == -EINVAL);
+	CHECK(mlib_ring_init(&ring, 7) == -EINVAL);
 
 	/* Garbage in the struct, as with an uninitialized local */
 	memset(&ring, 0xAB, sizeof(ring));
-	CHECK(mlib_ring_init(&ring, N, 0) == 0);
+	CHECK(mlib_ring_init(&ring, N) == 0);
 
 	MOS_RCU_MARK_UNSAFE_OKAY();
 	CHECK(MOS_RCU_UNSAFE_LOAD(ring.head) == 0);
 	CHECK(MOS_RCU_UNSAFE_LOAD(ring.tail) == 0);
-	CHECK(ring.clean == 0);
+	CHECK(ring.reclaim == 0);
 	CHECK(ring.n_desc == N);
 	CHECK(ring.data != NULL);
 
@@ -102,13 +101,13 @@ TEST(test_ring_layout_one_line_per_writer)
 {
 	struct mlib_ring ring;
 
-	/* head (ccore) and tail/clean (dcore) must never share a cache line */
+	/* head (ccore) and tail/reclaim (dcore) must never share a cache line */
 	uintptr_t head_line = (uintptr_t)&ring.head / MLIB_CACHE_LINE_SIZE;
 	uintptr_t tail_line = (uintptr_t)&ring.tail / MLIB_CACHE_LINE_SIZE;
-	uintptr_t clean_line = (uintptr_t)&ring.clean / MLIB_CACHE_LINE_SIZE;
+	uintptr_t reclaim_line = (uintptr_t)&ring.reclaim / MLIB_CACHE_LINE_SIZE;
 
 	CHECK(head_line != tail_line);
-	CHECK(tail_line == clean_line);
+	CHECK(tail_line == reclaim_line);
 }
 
 /* ---------------------------------------------------------------- single thread */
@@ -117,31 +116,31 @@ TEST(test_ring_empty)
 {
 	struct mlib_ring ring;
 	struct mlib_ring_desc out[N];
-	uint32_t cleaned[N];
+	uint32_t reclaimed[N];
 
-	ring_setup(&ring, 0);
+	ring_setup(&ring);
 
 	CHECK(mlib_ring_fetch(&ring, out, N) == 0);
-	CHECK(mlib_ring_clean(&ring, cleaned, N) == 0);
+	CHECK(mlib_ring_reclaim(&ring, reclaimed, N) == 0);
 
 	ring_destroy(&ring);
 }
 
-TEST(test_ring_add_fetch_clean_roundtrip)
+TEST(test_ring_add_fetch_reclaim_roundtrip)
 {
 	struct mlib_ring ring;
 
-	ring_setup(&ring, 0);
+	ring_setup(&ring);
 
 	CHECK(add_seq(&ring, 100, 3) == 3);
 	CHECK(fetch_ack_seq(&ring, 100, N) == 3);
-	CHECK(clean_ack_seq(&ring, 100, N) == 3);
+	CHECK(reclaim_ack_seq(&ring, 100, N) == 3);
 
 	/* Everything handed back: empty again */
 	struct mlib_ring_desc out[N];
-	uint32_t cleaned[N];
+	uint32_t reclaimed[N];
 	CHECK(mlib_ring_fetch(&ring, out, N) == 0);
-	CHECK(mlib_ring_clean(&ring, cleaned, N) == 0);
+	CHECK(mlib_ring_reclaim(&ring, reclaimed, N) == 0);
 
 	ring_destroy(&ring);
 }
@@ -150,17 +149,17 @@ TEST(test_ring_full)
 {
 	struct mlib_ring ring;
 
-	ring_setup(&ring, 0);
+	ring_setup(&ring);
 
 	/* Free-running counters: all N slots usable, none wasted */
 	CHECK(add_seq(&ring, 0, N) == N);
 	CHECK(add_seq(&ring, N, 1) == -1);
 
-	/* Consumed but not cleaned still counts as in use */
+	/* Consumed but not reclaimed still counts as in use */
 	CHECK(fetch_ack_seq(&ring, 0, 2) == 2);
 	CHECK(add_seq(&ring, N, 1) == -1);
 
-	CHECK(clean_ack_seq(&ring, 0, N) == 2);
+	CHECK(reclaim_ack_seq(&ring, 0, N) == 2);
 	CHECK(add_seq(&ring, N, 2) == 2);
 	CHECK(add_seq(&ring, N + 2, 1) == -1);
 
@@ -171,7 +170,7 @@ TEST(test_ring_partial_add)
 {
 	struct mlib_ring ring;
 
-	ring_setup(&ring, 0);
+	ring_setup(&ring);
 
 	CHECK(add_seq(&ring, 0, 5) == 5);
 	CHECK(add_seq(&ring, 5, 4) == 3); /* only 3 free */
@@ -181,13 +180,13 @@ TEST(test_ring_partial_add)
 	ring_destroy(&ring);
 }
 
-TEST(test_ring_clean_stops_at_head)
+TEST(test_ring_reclaim_stops_at_head)
 {
 	struct mlib_ring ring;
 	struct mlib_ring_desc out[N];
-	uint32_t cleaned[N];
+	uint32_t reclaimed[N];
 
-	ring_setup(&ring, 0);
+	ring_setup(&ring);
 
 	CHECK(add_seq(&ring, 0, 4) == 4);
 
@@ -195,8 +194,8 @@ TEST(test_ring_clean_stops_at_head)
 	CHECK(mlib_ring_fetch(&ring, out, N) == 4);
 	CHECK(mlib_ring_ack_fetch(&ring, 2) == 0);
 
-	CHECK(clean_ack_seq(&ring, 0, N) == 2);
-	CHECK(mlib_ring_clean(&ring, cleaned, N) == 0);
+	CHECK(reclaim_ack_seq(&ring, 0, N) == 2);
+	CHECK(mlib_ring_reclaim(&ring, reclaimed, N) == 0);
 
 	ring_destroy(&ring);
 }
@@ -205,15 +204,15 @@ TEST(test_ring_max_items_respected)
 {
 	struct mlib_ring ring;
 
-	ring_setup(&ring, 0);
+	ring_setup(&ring);
 
 	CHECK(add_seq(&ring, 0, 6) == 6);
 	CHECK(fetch_ack_seq(&ring, 0, 2) == 2);
 	CHECK(fetch_ack_seq(&ring, 2, 3) == 3);
 	CHECK(fetch_ack_seq(&ring, 5, 3) == 1);
 
-	CHECK(clean_ack_seq(&ring, 0, 4) == 4);
-	CHECK(clean_ack_seq(&ring, 4, 4) == 2);
+	CHECK(reclaim_ack_seq(&ring, 0, 4) == 4);
+	CHECK(reclaim_ack_seq(&ring, 4, 4) == 2);
 
 	ring_destroy(&ring);
 }
@@ -222,43 +221,21 @@ TEST(test_ring_wrap_many_rounds)
 {
 	struct mlib_ring ring;
 
-	ring_setup(&ring, 0);
+	ring_setup(&ring);
 
 	/* 5 per round against 8 slots: every round starts at a different slot */
 	uint32_t seq = 0;
 	for (int round = 0; round < 1000; round++) {
 		CHECK(add_seq(&ring, seq, 5) == 5);
 		CHECK(fetch_ack_seq(&ring, seq, N) == 5);
-		CHECK(clean_ack_seq(&ring, seq, N) == 5);
+		CHECK(reclaim_ack_seq(&ring, seq, N) == 5);
 		seq += 5;
 	}
 
 	MOS_RCU_MARK_UNSAFE_OKAY();
 	CHECK(MOS_RCU_UNSAFE_LOAD(ring.tail) == 5000);
 	CHECK(MOS_RCU_UNSAFE_LOAD(ring.head) == 5000);
-	CHECK(ring.clean == 5000);
-
-	ring_destroy(&ring);
-}
-
-TEST(test_ring_should_clean_threshold)
-{
-	struct mlib_ring ring;
-	struct mlib_ring_desc d = desc_of(0);
-	uint8_t should_clean = 0xFF;
-
-	ring_setup(&ring, 2); /* ask to clean once 2 or fewer slots are free */
-
-	for (int i = 0; i < 5; i++) {
-		CHECK(mlib_ring_add(&ring, &d, 1, &should_clean) == 1);
-		CHECK(should_clean == 0); /* 3..7 free */
-	}
-
-	CHECK(mlib_ring_add(&ring, &d, 1, &should_clean) == 1);
-	CHECK(should_clean == 1); /* 2 free */
-
-	CHECK(mlib_ring_add(&ring, &d, 1, &should_clean) == 1);
-	CHECK(should_clean == 1); /* 1 free */
+	CHECK(ring.reclaim == 5000);
 
 	ring_destroy(&ring);
 }
@@ -268,25 +245,25 @@ TEST(test_ring_counters_past_2_32)
 {
 	struct mlib_ring ring;
 
-	ring_setup(&ring, 0);
+	ring_setup(&ring);
 
 	const uint64_t start = (1ULL << 32) - 3;
 	MOS_RCU_MARK_UNSAFE_OKAY();
 	MOS_RCU_UNSAFE_STORE(ring.head, start);
 	MOS_RCU_UNSAFE_STORE(ring.tail, start);
-	ring.clean = start;
+	ring.reclaim = start;
 
 	uint32_t seq = 0;
 	for (int round = 0; round < 4; round++) {
 		CHECK(add_seq(&ring, seq, 5) == 5);
 		CHECK(fetch_ack_seq(&ring, seq, N) == 5);
-		CHECK(clean_ack_seq(&ring, seq, N) == 5);
+		CHECK(reclaim_ack_seq(&ring, seq, N) == 5);
 		seq += 5;
 	}
 
 	CHECK(MOS_RCU_UNSAFE_LOAD(ring.tail) == start + 20);
 	CHECK(MOS_RCU_UNSAFE_LOAD(ring.head) == start + 20);
-	CHECK(ring.clean == start + 20);
+	CHECK(ring.reclaim == start + 20);
 
 	/* Still knows full and empty on the far side */
 	CHECK(add_seq(&ring, seq, N) == N);
@@ -300,7 +277,7 @@ TEST(test_ring_debug_rejects_overruns)
 {
 	struct mlib_ring ring;
 
-	ring_setup(&ring, 0);
+	ring_setup(&ring);
 
 	CHECK(add_seq(&ring, 0, 3) == 3);
 
@@ -309,10 +286,10 @@ TEST(test_ring_debug_rejects_overruns)
 	MOS_RCU_MARK_UNSAFE_OKAY();
 	CHECK(MOS_RCU_UNSAFE_LOAD(ring.head) == 0);
 
-	/* Cleaning ahead of head is refused and leaves clean alone */
+	/* Reclaiming ahead of head is refused and leaves reclaim alone */
 	CHECK(mlib_ring_ack_fetch(&ring, 2) == 0);
-	mlib_ring_ack_clean(&ring, 3);
-	CHECK(ring.clean == 0);
+	mlib_ring_ack_reclaim(&ring, 3);
+	CHECK(ring.reclaim == 0);
 
 	ring_destroy(&ring);
 }
@@ -326,7 +303,7 @@ TEST(test_ring_debug_rejects_overruns)
  *  - producer writes payload[buf] = seq with a plain store, then adds; the ccore must see it
  *    (release/acquire on tail)
  *  - ccore reads payload[buf] twice, before and after its other work, then acks; the producer
- *    only rewrites buf after clean returned it (release/acquire on head). If it ever rewrote
+ *    only rewrites buf after reclaim returned it (release/acquire on head). If it ever rewrote
  *    early, the ccore's two reads would differ
  */
 #define STRESS_RING  64
@@ -354,14 +331,14 @@ static void *stress_producer(void *arg)
 	for (uint32_t i = 0; i < STRESS_BUFS; i++)
 		free_bufs[i] = i;
 
-	uint32_t cleaned[STRESS_BATCH];
+	uint32_t reclaimed[STRESS_BATCH];
 	uint64_t seq = 0;
 
 	while (seq < STRESS_ITEMS) {
-		uint32_t n_got = mlib_ring_clean(&s->ring, cleaned, STRESS_BATCH);
+		uint32_t n_got = mlib_ring_reclaim(&s->ring, reclaimed, STRESS_BATCH);
 		for (uint32_t i = 0; i < n_got; i++)
-			free_bufs[n_free++] = cleaned[i];
-		mlib_ring_ack_clean(&s->ring, n_got);
+			free_bufs[n_free++] = reclaimed[i];
+		mlib_ring_ack_reclaim(&s->ring, n_got);
 
 		if (n_free == 0)
 			continue;
@@ -370,12 +347,11 @@ static void *stress_producer(void *arg)
 		s->payload[buf] = seq;
 
 		struct mlib_ring_desc d = {.buf_idx = buf, .metadata = (uint32_t)seq};
-		uint8_t should_clean;
-		int res = mlib_ring_add(&s->ring, &d, 1, &should_clean);
+		int res = mlib_ring_add(&s->ring, &d, 1);
 		if (res == 1) {
 			seq++;
 		} else if (res == -1) {
-			free_bufs[n_free++] = buf; /* full; clean and try again */
+			free_bufs[n_free++] = buf; /* full; reclaim and try again */
 		} else {
 			s->producer_errors++;
 			break;
@@ -428,7 +404,7 @@ TEST(test_ring_spsc_two_threads)
 		return;
 
 	memset(s, 0, sizeof(*s));
-	CHECK(mlib_ring_init(&s->ring, STRESS_RING, 0) == 0);
+	CHECK(mlib_ring_init(&s->ring, STRESS_RING) == 0);
 
 	pthread_t producer, consumer;
 	CHECK(pthread_create(&consumer, NULL, stress_consumer, s) == 0);

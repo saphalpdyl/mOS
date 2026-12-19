@@ -28,39 +28,27 @@ uint32_t mlib_ring_fetch(struct mlib_ring *ring, struct mlib_ring_desc *out_item
 	return processed;
 }
 
-/*
- * Returns 1 if the remaining slots are <= n_desc_clean_thres
- * Returns 0 on success
- * Returns -1 on failure
- */
-int mlib_ring_add(struct mlib_ring *ring, struct mlib_ring_desc *desc, uint32_t n_add,
-		  uint8_t *out_should_clean)
+/* Adds up to n_add at tail; returns how many were added, or -1 if the ring is full */
+int mlib_ring_add(struct mlib_ring *ring, struct mlib_ring_desc *desc, uint32_t n_add)
 {
 	uint64_t tail = MOS_RCU_LOAD(ring->tail);
 
-	uint32_t free_slots = ring->n_desc - (tail - ring->clean);
-	if (n_add < free_slots)
-		free_slots = n_add;
-
-	*out_should_clean = 0;
-
-	/* There's less than clean_thres slots left */
-	if (((tail + free_slots) - ring->clean) >= (ring->n_desc - ring->n_desc_clean_thres)) {
-		*out_should_clean = 1;
-	}
-
 	/* Ring full */
-	if ((tail - ring->clean) == ring->n_desc) {
+	if ((tail - ring->reclaim) == ring->n_desc) {
 		return -1;
 	}
 
-	for (uint32_t i = 0; i < free_slots; i++) {
+	uint32_t n_to_add = ring->n_desc - (tail - ring->reclaim);
+	if (n_add < n_to_add)
+		n_to_add = n_add;
+
+	for (uint32_t i = 0; i < n_to_add; i++) {
 		ring->data[(tail + i) & (ring->n_desc - 1)] = desc[i];
 	}
 
-	MOS_RCU_STORE(ring->tail, tail + free_slots);
+	MOS_RCU_STORE(ring->tail, tail + n_to_add);
 
-	return (int)free_slots;
+	return (int)n_to_add;
 }
 
 void mlib_ring_destroy(struct mlib_ring *ring)
@@ -68,16 +56,16 @@ void mlib_ring_destroy(struct mlib_ring *ring)
 	free(ring->data);
 }
 
-uint32_t mlib_ring_clean(struct mlib_ring *ring, uint32_t *out_clean, uint32_t max_can_clean)
+uint32_t mlib_ring_reclaim(struct mlib_ring *ring, uint32_t *out_reclaim, uint32_t max_can_reclaim)
 {
 	uint64_t head = MOS_RCU_LOAD(ring->head);
 
-	uint32_t cleaned = 0;
-	while (cleaned < max_can_clean && (ring->clean + cleaned) != head) {
-		out_clean[cleaned] =
-			ring->data[(ring->clean + cleaned) & (ring->n_desc - 1)].buf_idx;
-		cleaned++;
+	uint32_t reclaimed = 0;
+	while (reclaimed < max_can_reclaim && (ring->reclaim + reclaimed) != head) {
+		out_reclaim[reclaimed] =
+			ring->data[(ring->reclaim + reclaimed) & (ring->n_desc - 1)].buf_idx;
+		reclaimed++;
 	}
 
-	return cleaned;
+	return reclaimed;
 }
