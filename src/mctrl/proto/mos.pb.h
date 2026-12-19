@@ -77,7 +77,7 @@ typedef struct _mos_interface {
     uint32_t mtu;
     pb_byte_t mac[6];
     pb_size_t addrs_count;
-    mos_ip6_prefix addrs[8];
+    mos_ip6_prefix addrs[16];
     /* PORT only */
     char backend[16];
     char backend_args[128];
@@ -257,7 +257,7 @@ extern "C" {
 /* Initializer values for message structs */
 #define mos_key_init_default                     {"", 0}
 #define mos_ip6_prefix_init_default              {{0}, 0}
-#define mos_interface_init_default               {"", 0, _mos_interface_type_MIN, 0, {0}, 0, {mos_ip6_prefix_init_default, mos_ip6_prefix_init_default, mos_ip6_prefix_init_default, mos_ip6_prefix_init_default, mos_ip6_prefix_init_default, mos_ip6_prefix_init_default, mos_ip6_prefix_init_default, mos_ip6_prefix_init_default}, "", ""}
+#define mos_interface_init_default               {"", 0, _mos_interface_type_MIN, 0, {0}, 0, {mos_ip6_prefix_init_default, mos_ip6_prefix_init_default, mos_ip6_prefix_init_default, mos_ip6_prefix_init_default, mos_ip6_prefix_init_default, mos_ip6_prefix_init_default, mos_ip6_prefix_init_default, mos_ip6_prefix_init_default, mos_ip6_prefix_init_default, mos_ip6_prefix_init_default, mos_ip6_prefix_init_default, mos_ip6_prefix_init_default, mos_ip6_prefix_init_default, mos_ip6_prefix_init_default, mos_ip6_prefix_init_default, mos_ip6_prefix_init_default}, "", ""}
 #define mos_adj_init_default                     {"", 0, "", 0, 0, 0, {0}}
 #define mos_lko_init_default                     {"", 0, _mos_lko_type_MIN, "", 0}
 #define mos_route_init_default                   {0, false, mos_ip6_prefix_init_default, "", 0}
@@ -270,7 +270,7 @@ extern "C" {
 #define mos_reply_init_default                   {0, 0, 0, 0, 0, 0, {mos_interface_init_default, mos_interface_init_default, mos_interface_init_default, mos_interface_init_default, mos_interface_init_default, mos_interface_init_default, mos_interface_init_default, mos_interface_init_default, mos_interface_init_default, mos_interface_init_default, mos_interface_init_default, mos_interface_init_default, mos_interface_init_default, mos_interface_init_default, mos_interface_init_default, mos_interface_init_default}, 0, {mos_adj_init_default, mos_adj_init_default, mos_adj_init_default, mos_adj_init_default, mos_adj_init_default, mos_adj_init_default, mos_adj_init_default, mos_adj_init_default, mos_adj_init_default, mos_adj_init_default, mos_adj_init_default, mos_adj_init_default, mos_adj_init_default, mos_adj_init_default, mos_adj_init_default, mos_adj_init_default}, 0, {mos_lko_init_default, mos_lko_init_default, mos_lko_init_default, mos_lko_init_default, mos_lko_init_default, mos_lko_init_default, mos_lko_init_default, mos_lko_init_default, mos_lko_init_default, mos_lko_init_default, mos_lko_init_default, mos_lko_init_default, mos_lko_init_default, mos_lko_init_default, mos_lko_init_default, mos_lko_init_default}, 0, {mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default}, 0, {mos_seg6_local_init_default, mos_seg6_local_init_default, mos_seg6_local_init_default, mos_seg6_local_init_default, mos_seg6_local_init_default, mos_seg6_local_init_default, mos_seg6_local_init_default, mos_seg6_local_init_default, mos_seg6_local_init_default, mos_seg6_local_init_default, mos_seg6_local_init_default, mos_seg6_local_init_default, mos_seg6_local_init_default, mos_seg6_local_init_default, mos_seg6_local_init_default, mos_seg6_local_init_default}, 0, {mos_seg6_encap_init_default, mos_seg6_encap_init_default, mos_seg6_encap_init_default, mos_seg6_encap_init_default, mos_seg6_encap_init_default, mos_seg6_encap_init_default, mos_seg6_encap_init_default, mos_seg6_encap_init_default, mos_seg6_encap_init_default, mos_seg6_encap_init_default, mos_seg6_encap_init_default, mos_seg6_encap_init_default, mos_seg6_encap_init_default, mos_seg6_encap_init_default, mos_seg6_encap_init_default, mos_seg6_encap_init_default}, 0, {mos_dcore_runtime_init_default, mos_dcore_runtime_init_default, mos_dcore_runtime_init_default, mos_dcore_runtime_init_default, mos_dcore_runtime_init_default, mos_dcore_runtime_init_default, mos_dcore_runtime_init_default, mos_dcore_runtime_init_default, mos_dcore_runtime_init_default, mos_dcore_runtime_init_default, mos_dcore_runtime_init_default, mos_dcore_runtime_init_default, mos_dcore_runtime_init_default, mos_dcore_runtime_init_default, mos_dcore_runtime_init_default, mos_dcore_runtime_init_default}}
 #define mos_key_init_zero                        {"", 0}
 #define mos_ip6_prefix_init_zero                 {{0}, 0}
-#define mos_interface_init_zero                  {"", 0, _mos_interface_type_MIN, 0, {0}, 0, {mos_ip6_prefix_init_zero, mos_ip6_prefix_init_zero, mos_ip6_prefix_init_zero, mos_ip6_prefix_init_zero, mos_ip6_prefix_init_zero, mos_ip6_prefix_init_zero, mos_ip6_prefix_init_zero, mos_ip6_prefix_init_zero}, "", ""}
+#define mos_interface_init_zero                  {"", 0, _mos_interface_type_MIN, 0, {0}, 0, {mos_ip6_prefix_init_zero, mos_ip6_prefix_init_zero, mos_ip6_prefix_init_zero, mos_ip6_prefix_init_zero, mos_ip6_prefix_init_zero, mos_ip6_prefix_init_zero, mos_ip6_prefix_init_zero, mos_ip6_prefix_init_zero, mos_ip6_prefix_init_zero, mos_ip6_prefix_init_zero, mos_ip6_prefix_init_zero, mos_ip6_prefix_init_zero, mos_ip6_prefix_init_zero, mos_ip6_prefix_init_zero, mos_ip6_prefix_init_zero, mos_ip6_prefix_init_zero}, "", ""}
 #define mos_adj_init_zero                        {"", 0, "", 0, 0, 0, {0}}
 #define mos_lko_init_zero                        {"", 0, _mos_lko_type_MIN, "", 0}
 #define mos_route_init_zero                      {0, false, mos_ip6_prefix_init_zero, "", 0}
@@ -553,15 +553,15 @@ extern const pb_msgdesc_t mos_reply_msg;
 #define mos_reply_fields &mos_reply_msg
 
 /* Maximum encoded size of messages (where known) */
-#define MOS_MOS_PB_H_MAX_SIZE                    mos_request_size
+#define MOS_MOS_PB_H_MAX_SIZE                    mos_reply_size
 #define mos_adj_size                             94
 #define mos_dcore_runtime_size                   19
-#define mos_interface_size                       410
+#define mos_interface_size                       618
 #define mos_ip6_prefix_size                      24
 #define mos_key_size                             39
 #define mos_list_size                            8
 #define mos_lko_size                             80
-#define mos_reply_size                           15715
+#define mos_reply_size                           19043
 #define mos_request_size                         18699
 #define mos_route_batch_size                     18688
 #define mos_route_size                           71

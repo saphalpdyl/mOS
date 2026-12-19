@@ -105,13 +105,51 @@ func ifaceGetCmd() *cobra.Command {
 			}
 			for _, i := range all.Ifaces {
 				if keyMatches(k, i.Name, i.Index) {
-					return printIfaces([]*mospb.Interface{i})
+					return printIfaceDetail(i)
 				}
 			}
 			return fmt.Errorf("no iface %s", args[0])
 		},
 	}
 	return get
+}
+
+// fe80::/10
+func isLinkLocal(p *mospb.Ip6Prefix) bool {
+	return len(p.Addr) == 16 && p.Addr[0] == 0xfe && p.Addr[1]&0xc0 == 0x80
+}
+
+func printIfaceDetail(i *mospb.Interface) error {
+	var ll, global []string
+	for _, a := range i.Addrs {
+		if isLinkLocal(a) {
+			ll = append(ll, formatPrefix(a))
+		} else {
+			global = append(global, formatPrefix(a))
+		}
+	}
+
+	out := newTable()
+	fmt.Fprintf(out, "Name:\t%s\n", formatName(i.Name))
+	fmt.Fprintf(out, "Index:\t%d\n", i.Index)
+	fmt.Fprintf(out, "Type:\t%s\n", i.Type)
+	fmt.Fprintf(out, "MTU:\t%d\n", i.Mtu)
+	fmt.Fprintf(out, "MAC:\t%s\n", formatMAC(i.Mac))
+	fmt.Fprintf(out, "Backend:\t%s\n", formatName(i.Backend))
+	fmt.Fprintf(out, "Backend args:\t%s\n", formatName(i.BackendArgs))
+	if err := out.Flush(); err != nil {
+		return err
+	}
+
+	fmt.Printf("Link-local addresses (%d):\n", len(ll))
+	for _, a := range ll {
+		fmt.Printf("  %s\n", a)
+	}
+	fmt.Printf("Global addresses (%d):\n", len(global))
+	for _, a := range global {
+		fmt.Printf("  %s\n", a)
+	}
+	return nil
 }
 
 func printIfaces(ifaces []*mospb.Interface) error {

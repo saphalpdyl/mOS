@@ -403,9 +403,30 @@ void list_ifaces(struct mctrl_instance *mi, uint32_t cursor, mos_reply *rep)
 		o->mtu = iface->mtu;
 		memcpy(o->mac, iface->mac, sizeof(o->mac));
 
-		for (uint32_t i = 0; i < iface->n_ip6_addrs && o->addrs_count < 8; i++) {
+		for (uint32_t i = 0; i < iface->n_ip6_link_local_addrs && o->addrs_count < 16;
+		     i++) {
 			mos_ip6_prefix *p = &o->addrs[o->addrs_count++];
-			memcpy(p->addr, iface->ip6_addrs[i], sizeof(p->addr));
+
+			mnet_ip6_t *addr = mnet_interface_link_local_addr_get(iface, i);
+			if (!addr) {
+				MLIB_LOG_ERR("mctrl: could not fetch link local addr");
+				continue;
+			}
+
+			memcpy(p->addr, addr, sizeof(p->addr));
+			p->len = iface->prefixes ? iface->prefixes[i] : 128;
+		}
+
+		for (uint32_t i = 0; i < iface->n_ip6_global_addrs && o->addrs_count < 16; i++) {
+			mos_ip6_prefix *p = &o->addrs[o->addrs_count++];
+
+			mnet_ip6_t *addr = mnet_interface_global_addr_get(iface, i);
+			if (!addr) {
+				MLIB_LOG_ERR("mctrl: could not fetch global addr");
+				continue;
+			}
+
+			memcpy(p->addr, addr, sizeof(p->addr));
 			p->len = iface->prefixes ? iface->prefixes[i] : 128;
 		}
 

@@ -99,12 +99,14 @@ static __mos_always_inline int mnet_interface_global_open_c(const struct mlib_in
 	struct mnet_interface new_iface = {
 		.mtu = c->mtu,
 		/* Shallow; addresses stay owned by config */
-		.ip6_addrs = c->ip6_addrs,
 		.prefixes = c->prefixes,
-		.n_ip6_addrs = c->n_ip6_addrs,
 		.type = c->type,
 		.builtin = builtin,
 	};
+
+	new_iface.n_ip6_addrs =
+		mnet_interface_addrs_setup_from_config(&new_iface, c->ip6_addrs, c->n_ip6_addrs);
+
 	memcpy(new_iface.mac, c->mac, sizeof(new_iface.mac));
 	if (c->name)
 		snprintf(new_iface.name, sizeof(new_iface.name), "%s", c->name);

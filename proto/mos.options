@@ -19,7 +19,7 @@ mos.seg6_encap.encap_sa max_size:16 fixed_length:true
 # The SRH rewrite fits 8 SIDs (MNET_SEG6_ENCAP_REWRITE_MAX_SIZE)
 mos.seg6_encap.sids max_count:8 max_size:16 fixed_length:true
 
-mos.interface.addrs max_count:8
+mos.interface.addrs max_count:16
 mos.interface.backend max_size:16
 mos.interface.backend_args max_size:128
 

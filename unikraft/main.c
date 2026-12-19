@@ -217,6 +217,11 @@ int main(void)
 	}
 
 	/* MOCK: one-time test data, remove */
+	mnet_ip6_t mock_addrs[] = {
+		{0xfe, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xfe, 0, 0, 0x02},
+		{0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff},
+		{0xfc, 0x00, 0xff, 0xff, 0xbe, 0xef, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x02},
+	};
 	struct mlib_interface_config mock_ifaces[] = {
 		{
 			.type = MNET_INTERFACE_TYPE_PORT,
@@ -226,6 +231,8 @@ int main(void)
 			.backend_args = "dev=0,n_rx_q=1,n_tx_q=1",
 			.name = "Ethernet/moxy0",
 			.ifindex = 0,
+			.ip6_addrs = mock_addrs,
+			.n_ip6_addrs = sizeof(mock_addrs) / sizeof(mnet_ip6_t),
 		},
 	};
 

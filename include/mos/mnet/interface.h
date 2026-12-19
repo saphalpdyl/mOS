@@ -22,6 +22,21 @@
 #define MNET_IF_CAP_RX_MQ (1u << 2)
 #define MNET_IF_CAP_TX_MQ (1u << 3)
 
+/* interface addresses are limited. We define a range of indexes where the dataplane can expect
+ * different types of addresses to be without scanning and checking each one in the hot path */
+#define MNET_IFACEADDR_RANGE_LL_START 0 /* 0-th index */
+#define MNET_IFACEADDR_RANGE_LL_N     4 /* first 4 addrs are link-local */
+#define MNET_IFACEADDR_RANGE_GLOBAL_START \
+	(MNET_IFACEADDR_RANGE_LL_START + MNET_IFACEADDR_RANGE_LL_N)
+#define MNET_IFACEADDR_RANGE_GLOBAL_N 11
+
+#define MNET_IFACEADDR_RANGE_TOTAL_N 15
+#include "mos/mlib/core/log.h"
+
+_Static_assert((MNET_IFACEADDR_RANGE_GLOBAL_N + MNET_IFACEADDR_RANGE_LL_N) ==
+		       MNET_IFACEADDR_RANGE_TOTAL_N,
+	       "These must match. interface addrs are on the stack");
+
 #include "mos/common.h"
 #include "mos/mlib/core/buffer.h"
 #include "mos/mlib/core/buffer_pool.h"
@@ -81,9 +96,11 @@ struct __attribute__((aligned(MLIB_CACHE_LINE_SIZE))) mnet_interface {
 
 	mnet_ether_mac_t mac;
 
-	mnet_ip6_t *ip6_addrs;
+	mnet_ip6_t ip6_addrs[MNET_IFACEADDR_RANGE_GLOBAL_N];
 	uint8_t *prefixes;
 	uint32_t n_ip6_addrs;
+	uint32_t n_ip6_link_local_addrs;
+	uint32_t n_ip6_global_addrs;
 
 	uint8_t type;
 	/* Only present for TYPE_PORT interfaces */
@@ -92,6 +109,71 @@ struct __attribute__((aligned(MLIB_CACHE_LINE_SIZE))) mnet_interface {
 	uint32_t caps; /* MNET_IF_CAP_* from global_open */
 	uint8_t builtin;
 };
+
+static __mos_always_inline mnet_ip6_t *
+mnet_interface_link_local_addr_get(struct mnet_interface *iface, uint16_t index)
+{
+	if (!iface || index >= iface->n_ip6_link_local_addrs) {
+		return NULL;
+	}
+
+	return &iface->ip6_addrs[MNET_IFACEADDR_RANGE_LL_START + index];
+}
+
+static __mos_always_inline mnet_ip6_t *mnet_interface_global_addr_get(struct mnet_interface *iface,
+								      uint16_t index)
+{
+	if (!iface || index >= iface->n_ip6_global_addrs) {
+		return NULL;
+	}
+
+	return &iface->ip6_addrs[MNET_IFACEADDR_RANGE_GLOBAL_START + index];
+}
+
+/*
+ * Converts mlib_interface_configs contigious (assumed) array of addrs in classified
+ * link-local/global indexes. Heavy computation; do not use in hot path
+ *
+ * Returns: number of successfully categorized and added addresses
+ */
+static __mos_always_inline int mnet_interface_addrs_setup_from_config(struct mnet_interface *iface,
+								      mnet_ip6_t *source,
+								      uint32_t n_addrs)
+{
+	uint32_t n_ip6_addrs = 0;
+	for (size_t i = 0; i < n_addrs; i++) {
+		if (mnet_ip6_is_unspecified(source[i])) {
+			MLIB_LOG_ERR("Unspecified address found");
+			continue;
+		}
+
+		if (mnet_ip6_is_link_local(source[i]) &&
+		    iface->n_ip6_link_local_addrs < MNET_IFACEADDR_RANGE_LL_N) {
+			memcpy(&iface->ip6_addrs[MNET_IFACEADDR_RANGE_LL_START +
+						 iface->n_ip6_link_local_addrs],
+			       source[i], sizeof(mnet_ip6_t));
+			iface->n_ip6_link_local_addrs++;
+
+			n_ip6_addrs++;
+			continue;
+		}
+
+		/* unicast */
+		if (iface->n_ip6_global_addrs < MNET_IFACEADDR_RANGE_GLOBAL_N) {
+			memcpy(&iface->ip6_addrs[MNET_IFACEADDR_RANGE_GLOBAL_START +
+						 iface->n_ip6_global_addrs],
+			       source[i], sizeof(mnet_ip6_t));
+			iface->n_ip6_global_addrs++;
+
+			n_ip6_addrs++;
+			continue;
+		}
+
+		MLIB_LOG_WARN("Weird address found, not adding");
+	}
+
+	return n_ip6_addrs;
+}
 
 struct __attribute__((aligned(MLIB_CACHE_LINE_SIZE))) mnet_interface_static_node {
 	struct mlib_interface_config config;
