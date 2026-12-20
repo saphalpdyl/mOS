@@ -77,4 +77,31 @@ void mctrl_name_clear(struct mctrl_instance *instance, uint8_t glt_mod_id, uint3
 int mctrl_lifecycle_init(struct mctrl_instance *instance);
 int mctrl_lifecycle_deinit(struct mctrl_instance *instance);
 
+struct __attribute__((aligned(32))) mctrl_lifecycle_glt_registration;
+
+/* MACROS */
+typedef void *(*mctrl_lifecycle_glt_init_func_t)(
+	struct mctrl_instance *instance, const struct mctrl_lifecycle_glt_registration *glt_reg);
+typedef void (*mctrl_lifecycle_glt_deinit_func_t)(struct mctrl_instance *instance, void *glt);
+
+#define MCTRL_LIFECYCLE_GLT_REG_FLAG_SPECIAL_INIT   0x1
+#define MCTRL_LIFECYCLE_GLT_REG_FLAG_SPECIAL_DEINIT 0x2
+
+struct __attribute__((aligned(32))) mctrl_lifecycle_glt_registration {
+	uint32_t glt_number; /* the enum; this decides the order */
+	uint8_t flags;
+	mctrl_lifecycle_glt_init_func_t
+		init_func; /* Required has_special_init to be 1 to be called; Used for special
+			      non-table.h initialization like lpm_hash_table */
+	mctrl_lifecycle_glt_deinit_func_t deinit_func;
+	size_t entry_size;
+
+	uint32_t n_entries_max;
+};
+
+#define MCTRL_REGISTER_GLT(table_name)                                                 \
+	__attribute__((section("mctrl_lifecycle_glt_reg"),                             \
+		       __used__)) static const struct mctrl_lifecycle_glt_registration \
+		mctrl_lifecycle_glt_reg_##table_name
+
 #endif // MOS_LIFECYCLE_H

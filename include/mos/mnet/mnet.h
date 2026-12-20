@@ -16,20 +16,26 @@
 enum MNET_WORKER_MODULE {
 	/* ATOMIC */
 	MNET_WM_LKO_TABLE,
+
 	/* DOUBLE BUFFER */
 	MNET_WM_ADJ_TABLE,
-	/* ATOMIC */
-	MNET_WM_ROUTE_TABLE, /* Doesn't use a macro */
+
 	/* BARRIER */
 	MNET_WM_IFACE_TABLE, /* Doesn't use a macro */
-	/* DOUBLE BUFFER */
-	MNET_WM_NH_TABLE, /* Doesn't exist */
+
 	/* ATOMIC */
 	MNET_WM_SEG6_LOCAL_TABLE,
+
 	/* DOUBLE BUFFER */
 	MNET_WM_SEG6_ENCAP_TABLE,
+
+	/* ATOMIC */
+	MNET_WM_ROUTE_TABLE, /* Doesn't use a macro */
+
 	/* NO SEMANTICS */
 	MNET_WM_PING_REQUEST_TABLE,
+
+	MNET_WM_MAX_N, /* Keep this at the bottom */
 };
 
 #endif // MOS_MNET_H

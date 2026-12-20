@@ -17,9 +17,9 @@
 #include "mos/mnet/mnet.h"
 #include "mos/mnet/srv6/seg6.h"
 
-extern const struct mnet_interface_static_node __start_mnet_interface_static_nodes[]
+extern const struct mctrl_lifecycle_glt_registration __start_mctrl_lifecycle_glt_reg[]
 	__attribute__((weak));
-extern const struct mnet_interface_static_node __stop_mnet_interface_static_nodes[]
+extern const struct mctrl_lifecycle_glt_registration __stop_mctrl_lifecycle_glt_reg[]
 	__attribute__((weak));
 
 uint32_t mctrl_name_to_slot(struct mctrl_instance *instance, uint8_t glt_mod_id, const char *key)
@@ -90,28 +90,6 @@ void clear_interfaces(struct mnet_interface_table *table)
 		mnet_interface_table_clear(table, ifindex);
 }
 
-static void free_tables(struct mnet_fib_lko_table *lko_table, struct mnet_fib_adj_table *adj_table,
-			struct mnet_interface_table *iface_table,
-			struct mnet_fib_lpm_hash_table *hash_table,
-			struct mnet_fib_seg6_local_table *seg6_local_table,
-			struct mnet_fib_seg6_encap_table *seg6_encap_table,
-			struct mnet_ping_request_table *ping_table)
-{
-	free(lko_table);
-	free(adj_table);
-	if (iface_table) {
-		clear_interfaces(iface_table);
-		free(iface_table);
-	}
-	if (hash_table) {
-		mnet_fib_lpm_hash_table_free(hash_table);
-		free(hash_table);
-	}
-	free(seg6_local_table);
-	free(seg6_encap_table);
-	free(ping_table);
-}
-
 /* Zeroed and cache-line aligned; calloc only guarantees 16 B alignment */
 static void *alloc_table(size_t size)
 {
@@ -161,67 +139,6 @@ void mctrl_dcore_counters_init(struct mlib_worker_counters *counters)
 	}
 }
 
-int mctrl_lifecycle_init(struct mctrl_instance *instance)
-{
-	mctrl_dcore_counters_init(instance->dcore_counters);
-
-	struct mnet_fib_lko_table *lko_table = alloc_table(sizeof(*lko_table));
-	struct mnet_fib_adj_table *adj_table = alloc_table(sizeof(*adj_table));
-	struct mnet_interface_table *iface_table = alloc_table(sizeof(*iface_table));
-	struct mnet_fib_seg6_local_table *seg6_local_table = alloc_table(sizeof(*seg6_local_table));
-	struct mnet_fib_seg6_encap_table *seg6_encap_table = alloc_table(sizeof(*seg6_encap_table));
-	/* 64B-aligned struct; sizeof is already a multiple of 64 */
-	struct mnet_fib_lpm_hash_table *hash_table =
-		aligned_alloc(MLIB_CACHE_LINE_SIZE, sizeof(*hash_table));
-
-	struct mnet_ping_request_table *ping_table = alloc_table(sizeof(*ping_table));
-
-	int res = -ENOMEM;
-	if (!lko_table || !adj_table || !iface_table || !hash_table || !seg6_local_table ||
-	    !seg6_encap_table || !ping_table) {
-		/* The hash table's free() needs it zeroed */
-		if (hash_table)
-			memset(hash_table, 0, sizeof(*hash_table));
-		goto fail;
-	}
-
-	if ((res = mnet_fib_lpm_hash_table_init(hash_table)) != 0)
-		goto fail;
-
-	create_hmap_and_assign_module(instance, MNET_WM_LKO_TABLE, lko_table, MNET_FIB_LKO_MAX_N);
-	create_hmap_and_assign_module(instance, MNET_WM_ADJ_TABLE, adj_table, MNET_FIB_ADJ_MAX_N);
-	create_hmap_and_assign_module(instance, MNET_WM_ROUTE_TABLE, hash_table, 0);
-	create_hmap_and_assign_module(instance, MNET_WM_IFACE_TABLE, iface_table, 0);
-	create_hmap_and_assign_module(instance, MNET_WM_SEG6_LOCAL_TABLE, seg6_local_table,
-				      MNET_FIB_SEG6_MAX_N);
-	create_hmap_and_assign_module(instance, MNET_WM_SEG6_ENCAP_TABLE, seg6_encap_table,
-				      MNET_FIB_SEG6_MAX_N);
-	create_hmap_and_assign_module(instance, MNET_WM_PING_REQUEST_TABLE, ping_table,
-				      MNET_PING_REQUEST_MAX_N);
-
-	return 0;
-
-fail:
-	MLIB_LOG_ERR("failed to init mnet");
-	free_tables(lko_table, adj_table, iface_table, hash_table, seg6_local_table,
-		    seg6_encap_table, ping_table);
-	return res;
-}
-
-// /*
-//  * Initializes the tables; loops through the registered static nodes (punt etc.) and adds them to
-//  * the table before anything else
-//  */
-// int mctrl_lifcycle_interface_init(struct mctrl_instance *instance)
-// {
-// 	for (const struct mnet_interface_static_node *reg = __start_mnet_interface_static_nodes;
-// 	     reg < __stop_mnet_interface_static_nodes; reg++) {
-// 		mapi_iface_set(instance->glts_store.modules)
-// 	}
-
-// 	return 0;
-// }
-
 static void free_mod_in_map(struct mctrl_instance *instance, uint32_t mod_id)
 {
 	struct hashmap_s *hmap = instance->obj_map.maps[mod_id];
@@ -237,28 +154,167 @@ static void free_mod_in_map(struct mctrl_instance *instance, uint32_t mod_id)
 	instance->obj_map.n_entries[mod_id] = 0;
 }
 
+int mctrl_lifecycle_init(struct mctrl_instance *instance)
+{
+	mctrl_dcore_counters_init(instance->dcore_counters);
+
+	uint16_t i = 0;
+	for (i = 0; i < MNET_WM_MAX_N; i++) {
+		for (const struct mctrl_lifecycle_glt_registration *reg =
+			     __start_mctrl_lifecycle_glt_reg;
+		     reg < __stop_mctrl_lifecycle_glt_reg; reg++) {
+			if (reg->glt_number != i)
+				continue;
+
+			void *this_table;
+			if (reg->flags & MCTRL_LIFECYCLE_GLT_REG_FLAG_SPECIAL_INIT) {
+				this_table = reg->init_func(instance, reg);
+			} else {
+				this_table = alloc_table(reg->entry_size);
+			}
+
+			if (!this_table)
+				goto fail;
+
+			create_hmap_and_assign_module(instance, reg->glt_number, this_table,
+						      reg->n_entries_max);
+		}
+	}
+
+	return 0;
+
+fail:
+	MLIB_LOG_ERR("failed to init mnet");
+
+	for (uint16_t k = 0; k < i; k++) {
+		for (const struct mctrl_lifecycle_glt_registration *reg =
+			     __start_mctrl_lifecycle_glt_reg;
+		     reg < __stop_mctrl_lifecycle_glt_reg; reg++) {
+			if (reg->glt_number != k)
+				continue;
+
+			if (reg->flags & MCTRL_LIFECYCLE_GLT_REG_FLAG_SPECIAL_DEINIT) {
+				reg->deinit_func(instance, instance->glts_store.modules[k]);
+			} else {
+				free(instance->glts_store.modules[k]);
+			}
+		}
+
+		free_mod_in_map(instance, k);
+	}
+
+	return -1;
+}
+
 int mctrl_lifecycle_deinit(struct mctrl_instance *instance)
 {
-	free_mod_in_map(instance, MNET_WM_LKO_TABLE);
-	free_mod_in_map(instance, MNET_WM_ADJ_TABLE);
-	free_mod_in_map(instance, MNET_WM_ROUTE_TABLE);
-	free_mod_in_map(instance, MNET_WM_IFACE_TABLE);
-	free_mod_in_map(instance, MNET_WM_SEG6_LOCAL_TABLE);
-	free_mod_in_map(instance, MNET_WM_SEG6_ENCAP_TABLE);
+	for (int i = MNET_WM_MAX_N - 1; i >= 0; i--) {
+		for (const struct mctrl_lifecycle_glt_registration *reg =
+			     __start_mctrl_lifecycle_glt_reg;
+		     reg < __stop_mctrl_lifecycle_glt_reg; reg++) {
+			if (reg->glt_number != (const uint16_t)i)
+				continue;
 
-	struct mctrl_glts_store *glts_store = &instance->glts_store;
-	struct mnet_fib_lko_table *lko_table = glts_store->modules[MNET_WM_LKO_TABLE];
-	struct mnet_fib_adj_table *adj_table = glts_store->modules[MNET_WM_ADJ_TABLE];
-	struct mnet_fib_lpm_hash_table *route_table = glts_store->modules[MNET_WM_ROUTE_TABLE];
-	struct mnet_interface_table *iface_table = glts_store->modules[MNET_WM_IFACE_TABLE];
-	struct mnet_fib_seg6_local_table *seg6_local_table =
-		glts_store->modules[MNET_WM_SEG6_LOCAL_TABLE];
-	struct mnet_fib_seg6_encap_table *seg6_encap_table =
-		glts_store->modules[MNET_WM_SEG6_ENCAP_TABLE];
-	struct mnet_ping_request_table *ping_table =
-		glts_store->modules[MNET_WM_PING_REQUEST_TABLE];
+			if (reg->flags & MCTRL_LIFECYCLE_GLT_REG_FLAG_SPECIAL_DEINIT) {
+				reg->deinit_func(instance, instance->glts_store.modules[i]);
+			} else {
+				free(instance->glts_store.modules[i]);
+			}
+		}
+		free_mod_in_map(instance, i);
+	}
 
-	free_tables(lko_table, adj_table, iface_table, route_table, seg6_local_table,
-		    seg6_encap_table, ping_table);
 	return 0;
 }
+
+MCTRL_REGISTER_GLT(mnet_fib_lko_table) = {
+	.glt_number = MNET_WM_LKO_TABLE,
+	.flags = 0x0,
+	.entry_size = sizeof(struct mnet_fib_lko_table),
+	.n_entries_max = MNET_FIB_LKO_MAX_N,
+};
+
+MCTRL_REGISTER_GLT(mnet_fib_adj_table) = {
+	.glt_number = MNET_WM_ADJ_TABLE,
+	.flags = 0x0,
+	.entry_size = sizeof(struct mnet_fib_adj_table),
+	.n_entries_max = MNET_FIB_ADJ_MAX_N,
+};
+
+static void *route_table_init(struct mctrl_instance *instance,
+			      const struct mctrl_lifecycle_glt_registration *glt_reg)
+{
+	(void)instance;
+
+	struct mnet_fib_lpm_hash_table *hash_table =
+		aligned_alloc(MLIB_CACHE_LINE_SIZE, glt_reg->entry_size);
+	if (!hash_table)
+		return NULL;
+
+	if (mnet_fib_lpm_hash_table_init(hash_table) != 0) {
+		mnet_fib_lpm_hash_table_free(hash_table);
+		free(hash_table);
+		return NULL;
+	}
+
+	return hash_table;
+}
+
+static void route_table_deinit(struct mctrl_instance *instance, void *glt)
+{
+	(void)instance;
+
+	if (glt) {
+		mnet_fib_lpm_hash_table_free(glt);
+		free(glt);
+	}
+}
+
+MCTRL_REGISTER_GLT(mnet_fib_lpm_hash_table) = {
+	.glt_number = MNET_WM_ROUTE_TABLE,
+	.flags = MCTRL_LIFECYCLE_GLT_REG_FLAG_SPECIAL_INIT |
+		 MCTRL_LIFECYCLE_GLT_REG_FLAG_SPECIAL_DEINIT,
+	.init_func = route_table_init,
+	.deinit_func = route_table_deinit,
+	.entry_size = sizeof(struct mnet_fib_lpm_hash_table),
+	.n_entries_max = 0,
+};
+
+static void iface_table_deinit(struct mctrl_instance *instance, void *glt)
+{
+	(void)instance;
+
+	if (glt) {
+		clear_interfaces(glt);
+		free(glt);
+	}
+}
+
+MCTRL_REGISTER_GLT(mnet_interface_table) = {
+	.glt_number = MNET_WM_IFACE_TABLE,
+	.flags = MCTRL_LIFECYCLE_GLT_REG_FLAG_SPECIAL_DEINIT,
+	.deinit_func = iface_table_deinit,
+	.entry_size = sizeof(struct mnet_interface_table),
+	.n_entries_max = 0,
+};
+
+MCTRL_REGISTER_GLT(mnet_fib_seg6_local_table) = {
+	.glt_number = MNET_WM_SEG6_LOCAL_TABLE,
+	.flags = 0x0,
+	.entry_size = sizeof(struct mnet_fib_seg6_local_table),
+	.n_entries_max = MNET_FIB_SEG6_MAX_N,
+};
+
+MCTRL_REGISTER_GLT(mnet_fib_seg6_encap_table) = {
+	.glt_number = MNET_WM_SEG6_ENCAP_TABLE,
+	.flags = 0x0,
+	.entry_size = sizeof(struct mnet_fib_seg6_encap_table),
+	.n_entries_max = MNET_FIB_SEG6_MAX_N,
+};
+
+MCTRL_REGISTER_GLT(mnet_ping_request_table) = {
+	.glt_number = MNET_WM_PING_REQUEST_TABLE,
+	.flags = 0x0,
+	.entry_size = sizeof(struct mnet_ping_request_table),
+	.n_entries_max = MNET_PING_REQUEST_MAX_N,
+};

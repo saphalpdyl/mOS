@@ -9,6 +9,10 @@
 
 #include "test_common.h"
 
+#ifdef __SANITIZE_ADDRESS__
+#include <sanitizer/lsan_interface.h>
+#endif
+
 extern const struct mtest __start_mtests[] // NOLINT(bugprone-reserved-identifier)
 	__attribute__((weak));
 extern const struct mtest __stop_mtests[] // NOLINT(bugprone-reserved-identifier)
@@ -76,10 +80,12 @@ int main(int argc, char **argv)
 
 		/* Tag dataplane logs with the test that caused them */
 		fflush(stdout);
-		fprintf(stderr, "--- %s: %s\n", tests[i]->group,
-			tests[i]->test_name);
+		fprintf(stderr, "--- %s: %s\n", tests[i]->group, tests[i]->test_name);
 
 		tests[i]->test_func();
+#ifdef __SANITIZE_ADDRESS__
+		__lsan_do_recoverable_leak_check();
+#endif
 
 		if (failures != before)
 			test_failed[i] = 1;
