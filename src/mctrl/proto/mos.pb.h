@@ -151,12 +151,28 @@ typedef struct _mos_list {
     uint32_t cursor;
 } mos_list;
 
-typedef struct _mos_ping {
+typedef struct _mos_ping_session_request {
     pb_byte_t da[16];
     pb_byte_t sa[16];
-    uint32_t id;
     uint32_t seq_num;
-} mos_ping;
+    uint32_t fib_idx;
+    int32_t previous_session;
+} mos_ping_session_request;
+
+typedef struct _mos_ping_session_request_reply {
+    /* The session identifier */
+    uint32_t id;
+} mos_ping_session_request_reply;
+
+typedef struct _mos_ping_poll_request {
+    uint32_t identifier;
+} mos_ping_poll_request;
+
+typedef struct _mos_ping_poll_reply {
+    uint32_t identifier;
+    uint32_t rtt_ns;
+    uint32_t done;
+} mos_ping_poll_reply;
 
 typedef struct _mos_request {
     uint32_t id;
@@ -186,7 +202,8 @@ typedef struct _mos_request {
         mos_seg6_encap seg6_encap_replace;
         mos_route_batch route_batch;
         mos_route route_show; /* Lookup the route to its LPM */
-        mos_ping ping;
+        mos_ping_session_request ping;
+        mos_ping_poll_request ping_poll;
     } op;
 } mos_request;
 
@@ -243,11 +260,6 @@ typedef struct _mos_dcore_runtime_list {
     mos_dcore_runtime dcores[16];
 } mos_dcore_runtime_list;
 
-typedef struct _mos_ping_result {
-    uint32_t id;
-    double rtt;
-} mos_ping_result;
-
 typedef struct _mos_reply {
     uint32_t id;
     /* 0 or a negative errno */
@@ -263,7 +275,8 @@ typedef struct _mos_reply {
         mos_seg6_local_list seg6_locals;
         mos_seg6_encap_list seg6_encaps;
         mos_dcore_runtime_list dcores;
-        mos_ping_result ping_result;
+        mos_ping_session_request_reply ping_result;
+        mos_ping_poll_reply ping_poll_reply;
     } result;
 } mos_reply;
 
@@ -323,6 +336,8 @@ extern "C" {
 
 
 
+
+
 /* Initializer values for message structs */
 #define mos_key_init_default                     {"", 0}
 #define mos_ip6_prefix_init_default              {{0}, 0}
@@ -335,7 +350,10 @@ extern "C" {
 #define mos_seg6_local_init_default              {"", 0, _mos_seg6_local_behavior_MIN, "", 0, 0}
 #define mos_seg6_encap_init_default              {"", 0, _mos_seg6_encap_behavior_MIN, {0}, 0, {{0}, {0}, {0}, {0}, {0}, {0}, {0}, {0}}}
 #define mos_list_init_default                    {_mos_object_type_MIN, 0}
-#define mos_ping_init_default                    {{0}, {0}, 0, 0}
+#define mos_ping_session_request_init_default    {{0}, {0}, 0, 0, 0}
+#define mos_ping_session_request_reply_init_default {0}
+#define mos_ping_poll_request_init_default       {0}
+#define mos_ping_poll_reply_init_default         {0, 0, 0}
 #define mos_request_init_default                 {0, 0, {mos_interface_init_default}}
 #define mos_set_result_init_default              {0}
 #define mos_batch_result_init_default            {0}
@@ -346,7 +364,6 @@ extern "C" {
 #define mos_seg6_local_list_init_default         {0, {mos_seg6_local_init_default, mos_seg6_local_init_default, mos_seg6_local_init_default, mos_seg6_local_init_default, mos_seg6_local_init_default, mos_seg6_local_init_default, mos_seg6_local_init_default, mos_seg6_local_init_default, mos_seg6_local_init_default, mos_seg6_local_init_default, mos_seg6_local_init_default, mos_seg6_local_init_default, mos_seg6_local_init_default, mos_seg6_local_init_default, mos_seg6_local_init_default, mos_seg6_local_init_default}, 0}
 #define mos_seg6_encap_list_init_default         {0, {mos_seg6_encap_init_default, mos_seg6_encap_init_default, mos_seg6_encap_init_default, mos_seg6_encap_init_default, mos_seg6_encap_init_default, mos_seg6_encap_init_default, mos_seg6_encap_init_default, mos_seg6_encap_init_default, mos_seg6_encap_init_default, mos_seg6_encap_init_default, mos_seg6_encap_init_default, mos_seg6_encap_init_default, mos_seg6_encap_init_default, mos_seg6_encap_init_default, mos_seg6_encap_init_default, mos_seg6_encap_init_default}, 0}
 #define mos_dcore_runtime_list_init_default      {0, {mos_dcore_runtime_init_default, mos_dcore_runtime_init_default, mos_dcore_runtime_init_default, mos_dcore_runtime_init_default, mos_dcore_runtime_init_default, mos_dcore_runtime_init_default, mos_dcore_runtime_init_default, mos_dcore_runtime_init_default, mos_dcore_runtime_init_default, mos_dcore_runtime_init_default, mos_dcore_runtime_init_default, mos_dcore_runtime_init_default, mos_dcore_runtime_init_default, mos_dcore_runtime_init_default, mos_dcore_runtime_init_default, mos_dcore_runtime_init_default}}
-#define mos_ping_result_init_default             {0, 0}
 #define mos_reply_init_default                   {0, 0, 0, {mos_set_result_init_default}}
 #define mos_key_init_zero                        {"", 0}
 #define mos_ip6_prefix_init_zero                 {{0}, 0}
@@ -359,7 +376,10 @@ extern "C" {
 #define mos_seg6_local_init_zero                 {"", 0, _mos_seg6_local_behavior_MIN, "", 0, 0}
 #define mos_seg6_encap_init_zero                 {"", 0, _mos_seg6_encap_behavior_MIN, {0}, 0, {{0}, {0}, {0}, {0}, {0}, {0}, {0}, {0}}}
 #define mos_list_init_zero                       {_mos_object_type_MIN, 0}
-#define mos_ping_init_zero                       {{0}, {0}, 0, 0}
+#define mos_ping_session_request_init_zero       {{0}, {0}, 0, 0, 0}
+#define mos_ping_session_request_reply_init_zero {0}
+#define mos_ping_poll_request_init_zero          {0}
+#define mos_ping_poll_reply_init_zero            {0, 0, 0}
 #define mos_request_init_zero                    {0, 0, {mos_interface_init_zero}}
 #define mos_set_result_init_zero                 {0}
 #define mos_batch_result_init_zero               {0}
@@ -370,7 +390,6 @@ extern "C" {
 #define mos_seg6_local_list_init_zero            {0, {mos_seg6_local_init_zero, mos_seg6_local_init_zero, mos_seg6_local_init_zero, mos_seg6_local_init_zero, mos_seg6_local_init_zero, mos_seg6_local_init_zero, mos_seg6_local_init_zero, mos_seg6_local_init_zero, mos_seg6_local_init_zero, mos_seg6_local_init_zero, mos_seg6_local_init_zero, mos_seg6_local_init_zero, mos_seg6_local_init_zero, mos_seg6_local_init_zero, mos_seg6_local_init_zero, mos_seg6_local_init_zero}, 0}
 #define mos_seg6_encap_list_init_zero            {0, {mos_seg6_encap_init_zero, mos_seg6_encap_init_zero, mos_seg6_encap_init_zero, mos_seg6_encap_init_zero, mos_seg6_encap_init_zero, mos_seg6_encap_init_zero, mos_seg6_encap_init_zero, mos_seg6_encap_init_zero, mos_seg6_encap_init_zero, mos_seg6_encap_init_zero, mos_seg6_encap_init_zero, mos_seg6_encap_init_zero, mos_seg6_encap_init_zero, mos_seg6_encap_init_zero, mos_seg6_encap_init_zero, mos_seg6_encap_init_zero}, 0}
 #define mos_dcore_runtime_list_init_zero         {0, {mos_dcore_runtime_init_zero, mos_dcore_runtime_init_zero, mos_dcore_runtime_init_zero, mos_dcore_runtime_init_zero, mos_dcore_runtime_init_zero, mos_dcore_runtime_init_zero, mos_dcore_runtime_init_zero, mos_dcore_runtime_init_zero, mos_dcore_runtime_init_zero, mos_dcore_runtime_init_zero, mos_dcore_runtime_init_zero, mos_dcore_runtime_init_zero, mos_dcore_runtime_init_zero, mos_dcore_runtime_init_zero, mos_dcore_runtime_init_zero, mos_dcore_runtime_init_zero}}
-#define mos_ping_result_init_zero                {0, 0}
 #define mos_reply_init_zero                      {0, 0, 0, {mos_set_result_init_zero}}
 
 /* Field tags (for use in manual encoding/decoding) */
@@ -419,10 +438,16 @@ extern "C" {
 #define mos_seg6_encap_sids_tag                  5
 #define mos_list_type_tag                        1
 #define mos_list_cursor_tag                      2
-#define mos_ping_da_tag                          1
-#define mos_ping_sa_tag                          2
-#define mos_ping_id_tag                          3
-#define mos_ping_seq_num_tag                     4
+#define mos_ping_session_request_da_tag          1
+#define mos_ping_session_request_sa_tag          2
+#define mos_ping_session_request_seq_num_tag     4
+#define mos_ping_session_request_fib_idx_tag     5
+#define mos_ping_session_request_previous_session_tag 6
+#define mos_ping_session_request_reply_id_tag    1
+#define mos_ping_poll_request_identifier_tag     1
+#define mos_ping_poll_reply_identifier_tag       1
+#define mos_ping_poll_reply_rtt_ns_tag           2
+#define mos_ping_poll_reply_done_tag             3
 #define mos_request_id_tag                       1
 #define mos_request_iface_set_tag                10
 #define mos_request_iface_del_tag                11
@@ -446,6 +471,7 @@ extern "C" {
 #define mos_request_route_batch_tag              30
 #define mos_request_route_show_tag               40
 #define mos_request_ping_tag                     41
+#define mos_request_ping_poll_tag                42
 #define mos_set_result_index_tag                 1
 #define mos_batch_result_count_tag               1
 #define mos_iface_list_ifaces_tag                1
@@ -461,8 +487,6 @@ extern "C" {
 #define mos_seg6_encap_list_seg6_encaps_tag      1
 #define mos_seg6_encap_list_next_cursor_tag      2
 #define mos_dcore_runtime_list_dcores_tag        1
-#define mos_ping_result_id_tag                   1
-#define mos_ping_result_rtt_tag                  2
 #define mos_reply_id_tag                         1
 #define mos_reply_err_tag                        2
 #define mos_reply_set_tag                        10
@@ -475,6 +499,7 @@ extern "C" {
 #define mos_reply_seg6_encaps_tag                17
 #define mos_reply_dcores_tag                     18
 #define mos_reply_ping_result_tag                19
+#define mos_reply_ping_poll_reply_tag            20
 
 /* Struct field encoding specification for nanopb */
 #define mos_key_FIELDLIST(X, a) \
@@ -569,13 +594,31 @@ X(a, STATIC,   SINGULAR, UINT32,   cursor,            2)
 #define mos_list_CALLBACK NULL
 #define mos_list_DEFAULT NULL
 
-#define mos_ping_FIELDLIST(X, a) \
+#define mos_ping_session_request_FIELDLIST(X, a) \
 X(a, STATIC,   SINGULAR, FIXED_LENGTH_BYTES, da,                1) \
 X(a, STATIC,   SINGULAR, FIXED_LENGTH_BYTES, sa,                2) \
-X(a, STATIC,   SINGULAR, UINT32,   id,                3) \
-X(a, STATIC,   SINGULAR, UINT32,   seq_num,           4)
-#define mos_ping_CALLBACK NULL
-#define mos_ping_DEFAULT NULL
+X(a, STATIC,   SINGULAR, UINT32,   seq_num,           4) \
+X(a, STATIC,   SINGULAR, UINT32,   fib_idx,           5) \
+X(a, STATIC,   SINGULAR, INT32,    previous_session,   6)
+#define mos_ping_session_request_CALLBACK NULL
+#define mos_ping_session_request_DEFAULT NULL
+
+#define mos_ping_session_request_reply_FIELDLIST(X, a) \
+X(a, STATIC,   SINGULAR, UINT32,   id,                1)
+#define mos_ping_session_request_reply_CALLBACK NULL
+#define mos_ping_session_request_reply_DEFAULT NULL
+
+#define mos_ping_poll_request_FIELDLIST(X, a) \
+X(a, STATIC,   SINGULAR, UINT32,   identifier,        1)
+#define mos_ping_poll_request_CALLBACK NULL
+#define mos_ping_poll_request_DEFAULT NULL
+
+#define mos_ping_poll_reply_FIELDLIST(X, a) \
+X(a, STATIC,   SINGULAR, UINT32,   identifier,        1) \
+X(a, STATIC,   SINGULAR, UINT32,   rtt_ns,            2) \
+X(a, STATIC,   SINGULAR, UINT32,   done,              3)
+#define mos_ping_poll_reply_CALLBACK NULL
+#define mos_ping_poll_reply_DEFAULT NULL
 
 #define mos_request_FIELDLIST(X, a) \
 X(a, STATIC,   SINGULAR, UINT32,   id,                1) \
@@ -600,7 +643,8 @@ X(a, STATIC,   ONEOF,    MESSAGE,  (op,seg6_local_replace,op.seg6_local_replace)
 X(a, STATIC,   ONEOF,    MESSAGE,  (op,seg6_encap_replace,op.seg6_encap_replace),  28) \
 X(a, STATIC,   ONEOF,    MESSAGE,  (op,route_batch,op.route_batch),  30) \
 X(a, STATIC,   ONEOF,    MESSAGE,  (op,route_show,op.route_show),  40) \
-X(a, STATIC,   ONEOF,    MESSAGE,  (op,ping,op.ping),  41)
+X(a, STATIC,   ONEOF,    MESSAGE,  (op,ping,op.ping),  41) \
+X(a, STATIC,   ONEOF,    MESSAGE,  (op,ping_poll,op.ping_poll),  42)
 #define mos_request_CALLBACK NULL
 #define mos_request_DEFAULT NULL
 #define mos_request_op_iface_set_MSGTYPE mos_interface
@@ -621,7 +665,8 @@ X(a, STATIC,   ONEOF,    MESSAGE,  (op,ping,op.ping),  41)
 #define mos_request_op_seg6_encap_replace_MSGTYPE mos_seg6_encap
 #define mos_request_op_route_batch_MSGTYPE mos_route_batch
 #define mos_request_op_route_show_MSGTYPE mos_route
-#define mos_request_op_ping_MSGTYPE mos_ping
+#define mos_request_op_ping_MSGTYPE mos_ping_session_request
+#define mos_request_op_ping_poll_MSGTYPE mos_ping_poll_request
 
 #define mos_set_result_FIELDLIST(X, a) \
 X(a, STATIC,   SINGULAR, UINT32,   index,             1)
@@ -681,12 +726,6 @@ X(a, STATIC,   REPEATED, MESSAGE,  dcores,            1)
 #define mos_dcore_runtime_list_DEFAULT NULL
 #define mos_dcore_runtime_list_dcores_MSGTYPE mos_dcore_runtime
 
-#define mos_ping_result_FIELDLIST(X, a) \
-X(a, STATIC,   SINGULAR, UINT32,   id,                1) \
-X(a, STATIC,   SINGULAR, DOUBLE,   rtt,               2)
-#define mos_ping_result_CALLBACK NULL
-#define mos_ping_result_DEFAULT NULL
-
 #define mos_reply_FIELDLIST(X, a) \
 X(a, STATIC,   SINGULAR, UINT32,   id,                1) \
 X(a, STATIC,   SINGULAR, INT32,    err,               2) \
@@ -699,7 +738,8 @@ X(a, STATIC,   ONEOF,    MESSAGE,  (result,routes,result.routes),  15) \
 X(a, STATIC,   ONEOF,    MESSAGE,  (result,seg6_locals,result.seg6_locals),  16) \
 X(a, STATIC,   ONEOF,    MESSAGE,  (result,seg6_encaps,result.seg6_encaps),  17) \
 X(a, STATIC,   ONEOF,    MESSAGE,  (result,dcores,result.dcores),  18) \
-X(a, STATIC,   ONEOF,    MESSAGE,  (result,ping_result,result.ping_result),  19)
+X(a, STATIC,   ONEOF,    MESSAGE,  (result,ping_result,result.ping_result),  19) \
+X(a, STATIC,   ONEOF,    MESSAGE,  (result,ping_poll_reply,result.ping_poll_reply),  20)
 #define mos_reply_CALLBACK NULL
 #define mos_reply_DEFAULT NULL
 #define mos_reply_result_set_MSGTYPE mos_set_result
@@ -711,7 +751,8 @@ X(a, STATIC,   ONEOF,    MESSAGE,  (result,ping_result,result.ping_result),  19)
 #define mos_reply_result_seg6_locals_MSGTYPE mos_seg6_local_list
 #define mos_reply_result_seg6_encaps_MSGTYPE mos_seg6_encap_list
 #define mos_reply_result_dcores_MSGTYPE mos_dcore_runtime_list
-#define mos_reply_result_ping_result_MSGTYPE mos_ping_result
+#define mos_reply_result_ping_result_MSGTYPE mos_ping_session_request_reply
+#define mos_reply_result_ping_poll_reply_MSGTYPE mos_ping_poll_reply
 
 extern const pb_msgdesc_t mos_key_msg;
 extern const pb_msgdesc_t mos_ip6_prefix_msg;
@@ -724,7 +765,10 @@ extern const pb_msgdesc_t mos_dcore_runtime_msg;
 extern const pb_msgdesc_t mos_seg6_local_msg;
 extern const pb_msgdesc_t mos_seg6_encap_msg;
 extern const pb_msgdesc_t mos_list_msg;
-extern const pb_msgdesc_t mos_ping_msg;
+extern const pb_msgdesc_t mos_ping_session_request_msg;
+extern const pb_msgdesc_t mos_ping_session_request_reply_msg;
+extern const pb_msgdesc_t mos_ping_poll_request_msg;
+extern const pb_msgdesc_t mos_ping_poll_reply_msg;
 extern const pb_msgdesc_t mos_request_msg;
 extern const pb_msgdesc_t mos_set_result_msg;
 extern const pb_msgdesc_t mos_batch_result_msg;
@@ -735,7 +779,6 @@ extern const pb_msgdesc_t mos_route_list_msg;
 extern const pb_msgdesc_t mos_seg6_local_list_msg;
 extern const pb_msgdesc_t mos_seg6_encap_list_msg;
 extern const pb_msgdesc_t mos_dcore_runtime_list_msg;
-extern const pb_msgdesc_t mos_ping_result_msg;
 extern const pb_msgdesc_t mos_reply_msg;
 
 /* Defines for backwards compatibility with code written before nanopb-0.4.0 */
@@ -750,7 +793,10 @@ extern const pb_msgdesc_t mos_reply_msg;
 #define mos_seg6_local_fields &mos_seg6_local_msg
 #define mos_seg6_encap_fields &mos_seg6_encap_msg
 #define mos_list_fields &mos_list_msg
-#define mos_ping_fields &mos_ping_msg
+#define mos_ping_session_request_fields &mos_ping_session_request_msg
+#define mos_ping_session_request_reply_fields &mos_ping_session_request_reply_msg
+#define mos_ping_poll_request_fields &mos_ping_poll_request_msg
+#define mos_ping_poll_reply_fields &mos_ping_poll_reply_msg
 #define mos_request_fields &mos_request_msg
 #define mos_set_result_fields &mos_set_result_msg
 #define mos_batch_result_fields &mos_batch_result_msg
@@ -761,7 +807,6 @@ extern const pb_msgdesc_t mos_reply_msg;
 #define mos_seg6_local_list_fields &mos_seg6_local_list_msg
 #define mos_seg6_encap_list_fields &mos_seg6_encap_list_msg
 #define mos_dcore_runtime_list_fields &mos_dcore_runtime_list_msg
-#define mos_ping_result_fields &mos_ping_result_msg
 #define mos_reply_fields &mos_reply_msg
 
 /* Maximum encoded size of messages (where known) */
@@ -778,8 +823,10 @@ extern const pb_msgdesc_t mos_reply_msg;
 #define mos_list_size                            8
 #define mos_lko_list_size                        1318
 #define mos_lko_size                             80
-#define mos_ping_result_size                     15
-#define mos_ping_size                            48
+#define mos_ping_poll_reply_size                 18
+#define mos_ping_poll_request_size               6
+#define mos_ping_session_request_reply_size      6
+#define mos_ping_session_request_size            59
 #define mos_reply_size                           9962
 #define mos_request_size                         18699
 #define mos_route_batch_size                     18688

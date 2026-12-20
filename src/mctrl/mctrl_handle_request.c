@@ -103,6 +103,9 @@ int mctrl_handle_request(struct mctrl_instance *instance, uint8_t *buf, uint32_t
 	case mos_request_ping_tag:
 		res = ping_route(instance, &req.op.ping, &rep);
 		break;
+	case mos_request_ping_poll_tag:
+		res = ping_poll(instance, &req.op.ping_poll, &rep);
+		break;
 	default:
 		/* iface set/del: a port added at runtime would never be polled yet */
 		res = -EOPNOTSUPP;

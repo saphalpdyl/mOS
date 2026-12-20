@@ -10,10 +10,15 @@
 #include "mos/mlib/graph/frame.h"
 #include "mos/mlib/graph/node.h"
 #include "mos/mlib/graph/worker.h"
+#include "mos/mnet/control/punt.h"
 #include "mos/mnet/ip6/icmp6.h"
 #include "mos/mnet/scratch/scratch.h"
 
-enum { NODE_NEXT_DROP, NODE_NEXT_PUNT, NODE_NEXT_ICMP_REWRITE };
+enum {
+	NODE_NEXT_DROP,
+	NODE_NEXT_PUNT,
+	NODE_NEXT_ICMP_REWRITE,
+};
 
 static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this_node_rte_handle,
 			      mlib_frame_handle_t frame_handle)
@@ -37,7 +42,11 @@ static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this
 		case MNET_ICMP6_TYPE_DST_UNREACHABLE:
 		case MNET_ICMP6_TYPE_PKT_TOO_BIG:
 		case MNET_ICMP6_TYPE_ECHO_REP:
+			scratch->punt_reason = MNET_PUNT_REASON_ICMP_ECHO_REPLY;
+			nexts[i] = NODE_NEXT_PUNT;
+			break;
 		case MNET_ICMP6_TYPE_PARAM_PROB:
+			scratch->punt_reason = MNET_PUNT_REASON_REPORT_TO_CONTROL_PLANE;
 			nexts[i] = NODE_NEXT_PUNT;
 			break;
 		default:

@@ -25,22 +25,18 @@ Done/In-progress:
 - `End.X`, `End`, `End.DT6`, `H.Encaps`, `H.Encaps.Red` and IPv6 forwarding supported.
 - Benchmarked on a custom 82599 poll-mode driver `moxy` on 10GbE Intel X520-DA2
 - Containerlab support and Go client to allow for Maeto port
-- ICMPv6 errors and Echo Request/Reply
-- pingctl in the works
+- ICMPv6 errors and Echo Request/Reply and `ping`
 
 Not yet:
 
 - Extensive SRv6 support: `End.DX2/6` with **USD**, **PSP**, **USP**, and **NEXT-C-SID**.
 - Neighbor Discovery (NS/NA)
-- .... others as I figure it out
 
 ## Graph
 
 What the current node graph looks like. The unikernel (with `moxy` + `X520-DA2`) has no filesystem, so the graph cannot
 be dumped. The graph below represents one of the test runs. Everything is the same except rx/tx interfaces would be
 `interface-rx@moxy0` (for example) in the unikernel run.
-
-While sharing a lot of nodes with VPP, I have tak
 
 ![Current graph layout](out/mos_graph.svg)
 

@@ -26,7 +26,7 @@
  */
 struct __attribute__((aligned(8))) mlib_ring_desc {
 	uint32_t buf_idx;
-	uint32_t metadata;
+	uint32_t metadata; /* What metadata is, is left up to the caller */
 };
 
 _Static_assert(sizeof(struct mlib_ring_desc) <= 8,

@@ -43,6 +43,9 @@
  * run-to-completion for the previous loop. The caller has to ensure that the operation does not
  * take long than 50us (70us is what a 1024-slot ring buffer can absorb packets for).
  *
+ *	- NO SEMANTIC: No replace semantics or concurrency protection. Just a normal table that only
+ * one core reads and writes to
+ *
  */
 
 #define MLIB_GLT_SLOT_STATE_MASK 0x3
@@ -53,9 +56,10 @@
 
 #define MLIB_GLT_SLOT_FLIPPED 4 /* Yes read; no write */
 
-#define MLIB_GLT_TYPE_ATOMIC	 0
-#define MLIB_GLT_TYPE_DBL_BUFFER 1
-#define MLIB_GLT_TYPE_BARRIER	 2
+#define MLIB_GLT_TYPE_ATOMIC	   0
+#define MLIB_GLT_TYPE_DBL_BUFFER   1
+#define MLIB_GLT_TYPE_BARRIER	   2
+#define MLIB_GLT_TYPE_NO_SEMANTICS 3
 
 // #########################################################################################
 #define MLIB_GLT_FIELDS_(a, b) a##b
@@ -65,6 +69,7 @@
 
 #define _MLIB_GLT_STRUCT_FIELDS0(object, n_max) MOS_RCU(object) elts[n_max]
 #define _MLIB_GLT_STRUCT_FIELDS2(object, n_max) _MLIB_GLT_STRUCT_FIELDS_DEFAULT(object, n_max)
+#define _MLIB_GLT_STRUCT_FIELDS3(object, n_max) _MLIB_GLT_STRUCT_FIELDS_DEFAULT(object, n_max)
 #define _MLIB_GLT_STRUCT_FIELDS1(object, n_max) \
 	object elts[n_max];                     \
 	object shadow_elts[n_max];              \
@@ -79,6 +84,7 @@
 	MOS_RCU_STORE_ANY((o_val), &(v_val));
 
 #define _MLIB_GLT_REPLACE_HANDLER2(t_ptr, o_val, v_val, slot_val) (o_val) = (v_val);
+#define _MLIB_GLT_REPLACE_HANDLER3(t_ptr, o_val, v_val, slot_val) (o_val) = (v_val);
 
 #define _MLIB_GLT_REPLACE_HANDLER1(t_ptr, o_val, v_val, slot_val)                                  \
 	do { /* Write to shadow slot; No RCU */                                                    \
@@ -97,6 +103,7 @@
 	MOS_RCU_STORE_ANY((t_ptr)->elts[(slot_val)], &(o_val))
 #define _MLIB_GLT_SET_HANDLER1(t_ptr, o_val, slot_val) (t_ptr)->elts[(slot_val)] = (o_val)
 #define _MLIB_GLT_SET_HANDLER2(t_ptr, o_val, slot_val) (t_ptr)->elts[(slot_val)] = (o_val)
+#define _MLIB_GLT_SET_HANDLER3(t_ptr, o_val, slot_val) (t_ptr)->elts[(slot_val)] = (o_val)
 
 // #########################################################################################
 #define _MLIB_GLT_GET_SIGNATURE_(a, b) a##b
@@ -117,6 +124,8 @@
 		return &t->elts[slot];                                                       \
 	}
 #define _MLIB_GLT_GET_SIGNATURE2(table_name, object, n_max) \
+	_MLIB_GLT_GET_SIGNATURE_DEFAULT(object, table_name, n_max)
+#define _MLIB_GLT_GET_SIGNATURE3(table_name, object, n_max) \
 	_MLIB_GLT_GET_SIGNATURE_DEFAULT(object, table_name, n_max)
 
 /* Get for double buffer type requires checking the flag and switching to the shadow*/
@@ -163,6 +172,8 @@
 					   n_max) /* Atomic has no replace-reclaim mechanism */
 #define _MLIB_GLT_REPLACE_RECLAIM_HANDLER2( \
 	t_ptr, n_max) /* Barrier has nothing to replace-reclaim either */
+#define _MLIB_GLT_REPLACE_RECLAIM_HANDLER3( \
+	t_ptr, n_max) /* No semantics has nothing to replace-reclaim */
 
 #define _MLIB_GLT_REPLACE_RECLAIM_HANDLER1(t_ptr, n_max)                                 \
 	do {                                                                             \
@@ -188,27 +199,28 @@
  *	.h: MLIB_GLT_DECLARE(mnet_fib_adj_table, mnet_fib_adj, MNET_FIB_ADJ_MAX_N)
  *	.c: MLIB_GLT_DEFINE(mnet_fib_adj_table, mnet_fib_adj, MNET_FIB_ADJ_MAX_N)
  */
-#define MLIB_GLT_DECLARE(table_name, object, n_max, glt_type)                             \
-	static const uint32_t table_name##_IDX_INVALID __attribute__((unused)) = 0;       \
-	static const uint32_t table_name##_IDX_FIRST __attribute__((unused)) = 1;         \
-                                                                                          \
-	struct table_name {                                                               \
-		MLIB_GLT_FIELDS(glt_type)(struct object, n_max);                          \
-		MOS_RCU(uint8_t) used[n_max];                                             \
-		uint32_t reclaim_q[n_max];                                                \
-		uint32_t refs[n_max];                                                     \
-		uint32_t n_elts;                                                          \
-		uint32_t n_reclaims;                                                      \
-	};                                                                                \
-	int table_name##_set(struct table_name *t, uint32_t slot, struct object elt);     \
-	int table_name##_clear(struct table_name *t, uint32_t slot);                      \
-	int table_name##_slot_used(struct table_name *t, uint32_t slot);                  \
-	int table_name##_ref(struct table_name *t, uint32_t slot);                        \
-	int table_name##_unref(struct table_name *t, uint32_t slot);                      \
-	int table_name##_replace(struct table_name *t, uint32_t slot, struct object elt); \
-	/* Run only after a grace period */                                               \
-	int table_name##_reclaim(struct table_name *t);                                   \
-                                                                                          \
+#define MLIB_GLT_DECLARE(table_name, object, n_max, glt_type)                                 \
+	static const uint32_t table_name##_IDX_INVALID __attribute__((unused)) = 0;           \
+	static const uint32_t table_name##_IDX_FIRST __attribute__((unused)) = 1;             \
+                                                                                              \
+	struct table_name {                                                                   \
+		MLIB_GLT_FIELDS(glt_type)(struct object, n_max);                              \
+		MOS_RCU(uint8_t) used[n_max];                                                 \
+		uint32_t reclaim_q[n_max];                                                    \
+		uint32_t refs[n_max];                                                         \
+		uint32_t n_elts;                                                              \
+		uint32_t n_reclaims;                                                          \
+	};                                                                                    \
+	int table_name##_set(struct table_name *t, uint32_t slot, struct object elt);         \
+	int table_name##_clear(struct table_name *t, uint32_t slot);                          \
+	int table_name##_slot_used(struct table_name *t, uint32_t slot);                      \
+	int table_name##_ref(struct table_name *t, uint32_t slot);                            \
+	int table_name##_unref(struct table_name *t, uint32_t slot);                          \
+	int table_name##_replace(struct table_name *t, uint32_t slot, struct object elt);     \
+	/* Run only after a grace period */                                                   \
+	int table_name##_reclaim(struct table_name *t);                                       \
+	int table_name##_append(struct table_name *t, struct object elt, uint32_t *out_slot); \
+                                                                                              \
 	MLIB_GLT_GET_SIGNATURE(glt_type)(table_name, object, n_max)
 
 /* WARN: This assumes a single write-multiple reader model */
@@ -331,6 +343,18 @@
 		MLIB_GLT_REPLACE_RECLAIM_HANDLER(glt_type)(t, n_max);                             \
 		/* Double buffer reclaim handler returns early */                                 \
 		return 0;                                                                         \
+	}                                                                                         \
+	int table_name##_append(struct table_name *t, struct object elt, uint32_t *out_slot)      \
+	{                                                                                         \
+		MOS_RCU_MARK_UNSAFE_OKAY();                                                       \
+		const uint8_t *used = MOS_RCU_UNSAFE_LOAD_ARR(t->used);                           \
+		for (int i = table_name##_IDX_FIRST; i < n_max; i++) {                            \
+			if (used[i] == MLIB_GLT_SLOT_FREE) {                                      \
+				*out_slot = i;                                                    \
+				return table_name##_set(t, i, elt);                               \
+			}                                                                         \
+		}                                                                                 \
+		return -ENOBUFS;                                                                  \
 	}
 
 #endif // MOS_LIB_TABLE_H

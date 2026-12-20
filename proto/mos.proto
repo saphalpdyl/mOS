@@ -148,12 +148,29 @@ message list {
   uint32 cursor = 2;
 }
 
-message ping {
+message ping_session_request {
   bytes da = 1;
   bytes sa = 2;
-  uint32 id = 3;
   uint32 seq_num = 4;
+  uint32 fib_idx = 5;
+  int32 previous_session = 6;
 }
+
+message ping_session_request_reply {
+  // The session identifier
+  uint32 id = 1;
+}
+
+message ping_poll_request {
+  uint32 identifier = 1;
+}
+
+message ping_poll_reply {
+  uint32 identifier = 1;
+  uint32 rtt_ns = 2;
+  uint32 done = 3;
+}
+
 
 message request {
   uint32 id = 1;
@@ -188,7 +205,8 @@ message request {
     route_batch route_batch = 30;
     route route_show = 40; // Lookup the route to its LPM
 
-    ping ping = 41;
+    ping_session_request ping = 41;
+    ping_poll_request ping_poll = 42;
   }
 }
 
@@ -238,10 +256,7 @@ message dcore_runtime_list {
   repeated dcore_runtime dcores = 1;
 }
 
-message ping_result {
-  uint32 id = 1;
-  double rtt = 2;
-}
+
 
 message reply {
   uint32 id = 1;
@@ -259,6 +274,7 @@ message reply {
     seg6_local_list seg6_locals = 16;
     seg6_encap_list seg6_encaps = 17;
     dcore_runtime_list dcores = 18;
-    ping_result ping_result = 19;
+    ping_session_request_reply ping_result = 19;
+    ping_poll_reply ping_poll_reply = 20;
   }
 }

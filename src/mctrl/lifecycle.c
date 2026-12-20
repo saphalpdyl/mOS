@@ -10,6 +10,7 @@
 #include "mos/common.h"
 #include "mos/mapi/mapi.h"
 #include "mos/mctrl/hashmap.h"
+#include "mos/mnet/control/ping.h"
 #include "mos/mnet/fib/adj.h"
 #include "mos/mnet/fib/lpm.h"
 #include "mos/mnet/interface.h"
@@ -93,7 +94,8 @@ static void free_tables(struct mnet_fib_lko_table *lko_table, struct mnet_fib_ad
 			struct mnet_interface_table *iface_table,
 			struct mnet_fib_lpm_hash_table *hash_table,
 			struct mnet_fib_seg6_local_table *seg6_local_table,
-			struct mnet_fib_seg6_encap_table *seg6_encap_table)
+			struct mnet_fib_seg6_encap_table *seg6_encap_table,
+			struct mnet_ping_request_table *ping_table)
 {
 	free(lko_table);
 	free(adj_table);
@@ -107,6 +109,7 @@ static void free_tables(struct mnet_fib_lko_table *lko_table, struct mnet_fib_ad
 	}
 	free(seg6_local_table);
 	free(seg6_encap_table);
+	free(ping_table);
 }
 
 /* Zeroed and cache-line aligned; calloc only guarantees 16 B alignment */
@@ -171,9 +174,11 @@ int mctrl_lifecycle_init(struct mctrl_instance *instance)
 	struct mnet_fib_lpm_hash_table *hash_table =
 		aligned_alloc(MLIB_CACHE_LINE_SIZE, sizeof(*hash_table));
 
+	struct mnet_ping_request_table *ping_table = alloc_table(sizeof(*ping_table));
+
 	int res = -ENOMEM;
 	if (!lko_table || !adj_table || !iface_table || !hash_table || !seg6_local_table ||
-	    !seg6_encap_table) {
+	    !seg6_encap_table || !ping_table) {
 		/* The hash table's free() needs it zeroed */
 		if (hash_table)
 			memset(hash_table, 0, sizeof(*hash_table));
@@ -191,13 +196,15 @@ int mctrl_lifecycle_init(struct mctrl_instance *instance)
 				      MNET_FIB_SEG6_MAX_N);
 	create_hmap_and_assign_module(instance, MNET_WM_SEG6_ENCAP_TABLE, seg6_encap_table,
 				      MNET_FIB_SEG6_MAX_N);
+	create_hmap_and_assign_module(instance, MNET_WM_PING_REQUEST_TABLE, ping_table,
+				      MNET_PING_REQUEST_MAX_N);
 
 	return 0;
 
 fail:
 	MLIB_LOG_ERR("failed to init mnet");
 	free_tables(lko_table, adj_table, iface_table, hash_table, seg6_local_table,
-		    seg6_encap_table);
+		    seg6_encap_table, ping_table);
 	return res;
 }
 
@@ -248,8 +255,10 @@ int mctrl_lifecycle_deinit(struct mctrl_instance *instance)
 		glts_store->modules[MNET_WM_SEG6_LOCAL_TABLE];
 	struct mnet_fib_seg6_encap_table *seg6_encap_table =
 		glts_store->modules[MNET_WM_SEG6_ENCAP_TABLE];
+	struct mnet_ping_request_table *ping_table =
+		glts_store->modules[MNET_WM_PING_REQUEST_TABLE];
 
 	free_tables(lko_table, adj_table, iface_table, route_table, seg6_local_table,
-		    seg6_encap_table);
+		    seg6_encap_table, ping_table);
 	return 0;
 }

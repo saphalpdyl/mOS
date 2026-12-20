@@ -8,3 +8,8 @@ stop-example:
 
 mos-image-build:
 	sudo docker build -t mos-qemu .
+
+build-kernel:
+	sudo $(MAKE) -C ../ kernel-clab
+
+kernel-build-and-run: build-kernel run-example

@@ -6,6 +6,7 @@ topology:
       image: mos-qemu:latest
       binds:
         - ./example.moscfg:/moscfg/example.moscfg
+        - ./example.moscfg:/ap
         - ./build/mosctl:/usr/local/bin/mosctl
         - ./build/mos-kernel_qemu-x86_64:/mos/kernel
       # gdb: attach to localhost:1234 with unikraft/.unikraft/clab-build/*.dbg as symbols

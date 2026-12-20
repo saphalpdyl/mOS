@@ -58,6 +58,10 @@ struct __attribute__((packed)) mnet_scratch {
 	/* reader: ip6-lookup */
 	uint32_t fib_idx;
 
+	/* writer: ip6-icmp-input */
+	/* reader: ccore */
+	uint8_t punt_reason;
+
 	union {
 		/* writer: ip6-lookup (the lko's target) */
 		uint32_t obj_idx;

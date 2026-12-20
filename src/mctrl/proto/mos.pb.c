@@ -39,7 +39,16 @@ PB_BIND(mos_seg6_encap, mos_seg6_encap, AUTO)
 PB_BIND(mos_list, mos_list, AUTO)
 
 
-PB_BIND(mos_ping, mos_ping, AUTO)
+PB_BIND(mos_ping_session_request, mos_ping_session_request, AUTO)
+
+
+PB_BIND(mos_ping_session_request_reply, mos_ping_session_request_reply, AUTO)
+
+
+PB_BIND(mos_ping_poll_request, mos_ping_poll_request, AUTO)
+
+
+PB_BIND(mos_ping_poll_reply, mos_ping_poll_reply, AUTO)
 
 
 PB_BIND(mos_request, mos_request, 4)
@@ -72,9 +81,6 @@ PB_BIND(mos_seg6_encap_list, mos_seg6_encap_list, 2)
 PB_BIND(mos_dcore_runtime_list, mos_dcore_runtime_list, 2)
 
 
-PB_BIND(mos_ping_result, mos_ping_result, AUTO)
-
-
 PB_BIND(mos_reply, mos_reply, 4)
 
 
@@ -88,12 +94,4 @@ PB_BIND(mos_reply, mos_reply, 4)
 
 
 
-
-#ifndef PB_CONVERT_DOUBLE_FLOAT
-/* On some platforms (such as AVR), double is really float.
- * To be able to encode/decode double on these platforms, you need.
- * to define PB_CONVERT_DOUBLE_FLOAT in pb.h or compiler command line.
- */
-PB_STATIC_ASSERT(sizeof(double) == 8, DOUBLE_MUST_BE_8_BYTES)
-#endif
 

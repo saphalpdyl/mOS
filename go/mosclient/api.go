@@ -168,12 +168,36 @@ func (c *Client) RouteAddBatch(routes []*mospb.Route) (int, error) {
 }
 
 // Ping asks mOS to send one ICMPv6 Echo Request to da
-func (c *Client) Ping(da []byte) (*mospb.PingResult, error) {
-	reply, err := c.do(&mospb.Request{Op: &mospb.Request_Ping{Ping: &mospb.Ping{Da: da}}})
+func (c *Client) Ping(da []byte, previousSessionID int32) (*mospb.PingSessionRequestReply, error) {
+	reply, err := c.do(&mospb.Request{
+		Op: &mospb.Request_Ping{
+			Ping: &mospb.PingSessionRequest{
+				Da:              da,
+				FibIdx:          0,
+				PreviousSession: previousSessionID,
+			},
+		},
+	})
+
 	if err != nil {
 		return nil, err
 	}
 	return reply.GetPingResult(), nil
+}
+
+func (c *Client) PingPoll(identifier uint32) (*mospb.PingPollReply, error) {
+	reply, err := c.do(&mospb.Request{
+		Op: &mospb.Request_PingPoll{
+			PingPoll: &mospb.PingPollRequest{
+				Identifier: identifier,
+			},
+		},
+	})
+
+	if err != nil {
+		return nil, err
+	}
+	return reply.GetPingPollReply(), nil
 }
 
 func (c *Client) DcoresStart() error {

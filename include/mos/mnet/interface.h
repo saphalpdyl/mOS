@@ -37,6 +37,11 @@ _Static_assert((MNET_IFACEADDR_RANGE_GLOBAL_N + MNET_IFACEADDR_RANGE_LL_N) ==
 		       MNET_IFACEADDR_RANGE_TOTAL_N,
 	       "These must match. interface addrs are on the stack");
 
+/* Reserved ifindexes */
+#define MNET_INTERFACE_RES_PUNT	      63
+#define MNET_INTERFACE_RES_CPU_PORT   62
+#define MNET_INTERFACE_RES_DEFAULT_LO 61
+
 #include "mos/common.h"
 #include "mos/mlib/core/buffer.h"
 #include "mos/mlib/core/buffer_pool.h"

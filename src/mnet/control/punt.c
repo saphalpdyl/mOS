@@ -220,7 +220,7 @@ MNET_INTERFACE_STATIC_NODE_DECLARE(punt) = {
 			.name = "punt",
 			.backend = "punt",
 			.backend_args = "punt_to=ccore",
-			.ifindex = MNET_MAX_INTERFACES - 1,
+			.ifindex = MNET_INTERFACE_RES_PUNT,
 			.mtu = 9000,
 			.type = MNET_INTERFACE_TYPE_PORT,
 		},

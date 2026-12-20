@@ -14,7 +14,6 @@
 #include "mos/mnet/fib/lko.h"
 #include "mos/mnet/fib/lpm.h"
 #include "mos/mnet/ip6/icmp6.h"
-#include "mos/mnet/ip6/ip6.h"
 #include "mos/mnet/ip6/ip6_hdr.h"
 #include "mos/mnet/mnet.h"
 #include "mos/mnet/scratch/scratch.h"
@@ -45,71 +44,6 @@ static const uint32_t mnet_lko_to_next[] = {
 	[MNET_FIB_LKO_LOCALSID_DECAP] = NODE_NEXT_SEG6_LOCAL_DECAP,
 	[MNET_FIB_LKO_SR_POLICY] = NODE_NEXT_SEG6_ENCAP,
 };
-
-#define MNET_FIB_LOOKUP_WIDTH 4 /* Quad loop */
-static __mos_always_inline void mnet_fib_lookup_xn(struct mnet_fib_lpm_hash_table *route_table,
-						   uint32_t *fib_idx, struct mnet_ip6_header **hdr,
-						   uint32_t *lko_idx, int n)
-{
-	uint64_t hi[MNET_FIB_LOOKUP_WIDTH];
-	uint64_t lo[MNET_FIB_LOOKUP_WIDTH];
-	uint64_t meta[MNET_FIB_LOOKUP_WIDTH];
-	uint32_t key[MNET_FIB_LOOKUP_WIDTH];
-
-	uint64_t da_hi[MNET_FIB_LOOKUP_WIDTH];
-	uint64_t da_lo[MNET_FIB_LOOKUP_WIDTH];
-
-	uint32_t pending = (1u << n) - 1;
-
-	for (int k = 0; k < n; k++) {
-		lko_idx[k] = mnet_fib_lko_table_IDX_INVALID;
-		mnet_ip6_load(&da_hi[k], &da_lo[k], hdr[k]->da);
-	}
-
-	MLIB_PROBE_BEGIN(MLIB_PROBE_FIB_SEARCH);
-
-	/* Acquire the pointer once, so that RCU can safely replace the active_prefix ptr without
-	 * the loop re-accessing it everytime */
-	struct mnet_fib_lpm_hash_table_active_prefix *active_prefix =
-		MOS_RCU_LOAD(route_table->active_prefix);
-
-	for (int i = 0; i < active_prefix->n_active_prefixes; i++) {
-		for (int j = 0; j < n; j++) {
-			const uint8_t prefix_len = active_prefix->active_prefixes[i];
-			meta[j] = mnet_fib_lpm_gen_meta(fib_idx[j], prefix_len);
-
-			const uint64_t hi_mask = route_table->hi_mask[prefix_len];
-			const uint64_t lo_mask = route_table->lo_mask[prefix_len];
-
-			hi[j] = da_hi[j] & hi_mask;
-			lo[j] = da_lo[j] & lo_mask;
-
-			key[j] = mnet_fib_hash_gen(MNET_FIB_HASH_SEED, &meta[j], &hi[j], &lo[j]);
-			__builtin_prefetch(
-				&route_table->buckets[(key[j] & (MNET_LPM_HASH_BUCKET_N - 1))], 0,
-				2);
-		}
-
-		for (int j = 0; j < n; j++) {
-			uint32_t found;
-			// if (lko_idx[j] != mnet_fib_lko_table_IDX_INVALID)
-			//	continue;
-			// table->buckets[(key & (MNET_LPM_HASH_BUCKET_N - 1))]
-
-			mnet_fib_lpm_search_in_bucket(route_table, &found, key[j], meta[j], hi[j],
-						      lo[j]);
-			lko_idx[j] =
-				lko_idx[j] == mnet_fib_lko_table_IDX_INVALID ? found : lko_idx[j];
-
-			/* On hit: set j bit on complete to 0 */
-			pending &= ~((uint32_t)(found != mnet_fib_lko_table_IDX_INVALID) << j);
-		}
-
-		if (pending == 0)
-			break;
-	}
-	MLIB_PROBE_END(MLIB_PROBE_FIB_SEARCH, n);
-}
 
 static __mos_always_inline void mnet_process_pkt_group(struct mlib_worker *worker,
 						       struct mnet_fib_lpm_hash_table *route_table,
@@ -157,13 +91,7 @@ static __mos_always_inline void mnet_process_pkt_group(struct mlib_worker *worke
 			continue;
 		}
 
-#ifndef NDEBUG
-		if (lko.next_type >= MNET_FIB_LKO_N_TYPES) {
-			MLIB_LOG_DEBUG("err: unknown LKO next_type");
-			nexts[pos + i] = NODE_NEXT_DROP;
-			continue;
-		}
-#endif
+		MOS_ASSERT(lko.next_type < MNET_FIB_LKO_N_TYPES);
 
 		((struct mnet_scratch *)buf[i]->scratch)->obj_idx = lko.index;
 		nexts[pos + i] = mnet_lko_to_next[lko.next_type];

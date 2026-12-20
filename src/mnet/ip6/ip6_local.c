@@ -15,7 +15,7 @@
 enum {
 	NODE_NEXT_DROP,
 	NODE_NEXT_PUNT,
-	NODE_NEXT_IP6_INPUT,
+	NODE_NEXT_IP6_ICMP_INPUT,
 };
 
 static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this_node_rte_handle,
@@ -37,7 +37,7 @@ static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this
 		case MNET_IP_PROTO_ESP:
 			break;
 		case MNET_IP_PROTO_ICMP6:
-			nexts[i] = NODE_NEXT_IP6_INPUT;
+			nexts[i] = NODE_NEXT_IP6_ICMP_INPUT;
 			continue;
 		default:
 			nexts[i] = NODE_NEXT_DROP;
@@ -84,6 +84,6 @@ MLIB_NODE_REGISTER(ip6_local) = {
 		{
 			[NODE_NEXT_DROP] = "drop",
 			[NODE_NEXT_PUNT] = "interface-tx@punt",
-			[NODE_NEXT_IP6_INPUT] = "ip6-icmp-input",
+			[NODE_NEXT_IP6_ICMP_INPUT] = "ip6-icmp-input",
 		},
 };

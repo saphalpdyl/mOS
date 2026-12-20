@@ -16,6 +16,7 @@
 #include "mos/mnet/interface.h"
 #include "mos/mnet/mnet.h"
 
+
 enum {
 	NODE_NEXT_DROP,
 	NODE_NEXT_ETHERNET_INPUT,
@@ -40,7 +41,7 @@ static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this
 	if (n_received == 0)
 		return 0;
 
-	uint64_t timestamp = __builtin_ia32_rdtsc();
+	uint64_t timestamp = MOS_TIME_NOW_NS();
 
 	/* The backend doesn't know which interface its port is */
 	for (uint32_t i = 0; i < n_received; i++) {

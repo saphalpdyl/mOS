@@ -37,5 +37,5 @@ mos.dcore_runtime_list.dcores max_count:16
 # repeated max
 mos.route_batch.routes max_count:256
 # Ping addresses
-mos.ping.da max_size:16 fixed_length:true
-mos.ping.sa max_size:16 fixed_length:true
+mos.ping_session_request.da max_size:16 fixed_length:true
+mos.ping_session_request.sa max_size:16 fixed_length:true

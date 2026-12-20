@@ -35,4 +35,19 @@ typedef struct mlib_rte *mlib_rte_handle_t;
 #define MOS_ASSERT(x) assert(x)
 #endif
 
+/* Monotonic time in ns */
+#ifdef __Unikraft__
+#include <uk/plat/time.h>
+#define MOS_TIME_NOW_NS() ((uint64_t)ukplat_monotonic_clock())
+#else
+#include <time.h>
+static inline uint64_t mos_time_now_ns(void)
+{
+	struct timespec ts;
+	clock_gettime(CLOCK_MONOTONIC, &ts);
+	return (uint64_t)ts.tv_sec * 1000000000ull + (uint64_t)ts.tv_nsec;
+}
+#define MOS_TIME_NOW_NS() mos_time_now_ns()
+#endif
+
 #endif // MOS_COMMON_H
