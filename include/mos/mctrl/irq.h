@@ -21,17 +21,17 @@
 #define MSR_TSC_DEADLINE	0x6e0
 
 /* Only purpose is to end hlt instr */
-int empty_irq_handler(void *arg __attribute__((__unused__)))
+static inline int empty_irq_handler(void *arg __attribute__((__unused__)))
 {
 	return 1;
 }
 
-int mos_idle_register(void)
+static inline int mos_idle_register(void)
 {
 	return uk_intctlr_irq_register(MOS_IDLE_IRQ, empty_irq_handler, NULL);
 }
 
-int mos_idle_dcore_init(void)
+static inline int mos_idle_dcore_init(void)
 {
 	__u32 eax, ebx, ecx, edx;
 
@@ -46,7 +46,7 @@ int mos_idle_dcore_init(void)
 	return 0;
 }
 
-int mos_idle_halt(void)
+static inline int mos_idle_halt(void)
 {
 	uk_lcpu_disable_irq();
 	uk_arch_x86_64_wrmsrl(MSR_TSC_DEADLINE, __builtin_ia32_rdtsc() + MOS_IDLE_TICKS);

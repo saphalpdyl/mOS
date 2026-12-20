@@ -2,7 +2,6 @@
 /*
  * Copyright (c) 2026 saphalpdyl.
  */
-/* Empty tables; mapi fills them in PRE_PASS */
 
 #include <stdlib.h>
 #include <time.h>
@@ -12,23 +11,20 @@
 #include <uk/libparam.h>
 
 #include "mos/mapi/mapi.h"
+#include "mos/mctrl/ccore.h"
 #include "mos/mctrl/irq.h"
 #include "mos/mctrl/lifecycle.h"
 #include "mos/mctrl/net_stack.h"
 #include "mos/mlib/core/buffer_pool.h"
 #include "mos/mlib/core/log.h"
 #include "mos/mlib/core/probe.h"
-#include "mos/mnet/control/ping.h"
 #include "mos/mnet/control/punt.h"
 #include "mos/mnet/control/punt_device.h"
-#include "mos/mnet/fib/adj.h"
 #include "mos/mnet/fib/lpm.h"
 #include "mos/mnet/ip6/icmp6.h"
 #include "mos/mnet/mnet.h"
-#include "mos/mnet/srv6/seg6.h"
 
 #include "moxy.h"
-#include "uk/plat/time.h"
 #include "uk_moxy.h"
 #include "uktest/scenarios.h"
 #include "unistd.h"
@@ -36,205 +32,12 @@
 #define MCTRL_CONTROL_DEV_ID   0x0
 #define MCTRL_DCORE_STACK_SIZE 65536
 
-static uint64_t mctrl_dcore_ids[MCTRL_DCORE_MAX];
+uint64_t mctrl_dcore_ids[MCTRL_DCORE_MAX];
 UK_LIBPARAM_PARAM_ARR(mctrl_dcore_ids, __u64, MCTRL_DCORE_MAX,
 		      "Dataplane-cores to be used by mOS.");
 
 struct mctrl_instance instance = {0};
 extern uint64_t mos_bench_drop_pkts;
-
-void mctrl_synchronize(struct mctrl_instance *instance);
-
-__noreturn void mctrl_dcore_worker_loop(void)
-{
-	/*
-	 * Custom CPU start entry never inits the lcpu automatically, causing triple faults.
-	 */
-	struct uk_lcpu *this_lcpu = uk_lcpu_get_current();
-
-	if (uk_lcpu_init(this_lcpu) != 0)
-		uk_lcpu_halt();
-
-	uint64_t cpu_idx = uk_pcpuvar_current_get(uk_pcpuvar_cpu_idx);
-
-#ifdef MOS_LOW_RES_IRQ_MODE
-	if (mos_idle_dcore_init() != 0) {
-		for (;;) {
-		}
-	}
-
-	for (;;) {
-		if (__atomic_load_n(&instance.mctrl__atomic_global_dcores_start,
-				    __ATOMIC_ACQUIRE) == 1)
-			break;
-
-		mos_idle_halt();
-	}
-
-#define HLT_AFTER_IDLE_COUNT 5
-	uint32_t idle_count = 0;
-	for (;;) {
-		if (idle_count >= HLT_AFTER_IDLE_COUNT) {
-			idle_count = 0;
-
-			MOS_RCU_STORE(instance.dcore_counters[cpu_idx].offline, 1);
-			mos_idle_halt();
-			MOS_RCU_STORE_SEQ_CST(instance.dcore_counters[cpu_idx].offline, 0);
-		}
-
-		{
-			MOS_RCU_MARK_UNSAFE_OKAY();
-			MOS_RCU_STORE(
-				instance.dcore_counters[cpu_idx].worker_loop_counter,
-				MOS_RCU_UNSAFE_LOAD(
-					instance.dcore_counters[cpu_idx].worker_loop_counter) +
-					1);
-		}
-
-		MOS_RCU_STORE(instance.dcore_counters[cpu_idx].offline, 0);
-		MOS_RCU_STORE(instance.dcore_counters[cpu_idx].in_use, 1);
-
-		if (mlib_worker_run_once(instance.workers[cpu_idx]) == -ENOBUFS) {
-			idle_count++;
-			continue;
-		}
-
-		idle_count = 0;
-	}
-#endif
-
-	for (;;) {
-		if (__atomic_load_n(&instance.mctrl__atomic_global_dcores_start,
-				    __ATOMIC_ACQUIRE) == 1)
-			break;
-	}
-	mlib_worker_run_loop(instance.workers[cpu_idx], &instance.dcore_counters[cpu_idx]);
-};
-
-void __mos_always_inline _mctrl_synchornize_wait(struct mctrl_instance *instance)
-{
-	uint64_t snapshots[MCTRL_DCORE_MAX];
-	for (int i = 0; i < instance->n_workers; i++) {
-		snapshots[i] = MOS_RCU_LOAD(
-			instance->dcore_counters[mctrl_dcore_ids[i]].worker_loop_counter);
-	}
-
-	for (int i = 0; i < instance->n_workers; i++) {
-		/* Spin while the dcore is online and the counter hasn't changed */
-		while (!MOS_RCU_LOAD(instance->dcore_counters[mctrl_dcore_ids[i]].offline) &&
-		       (MOS_RCU_LOAD(
-				instance->dcore_counters[mctrl_dcore_ids[i]].worker_loop_counter) ==
-			snapshots[i])) {
-			__builtin_ia32_pause();
-		}
-	}
-}
-
-void mctrl_punt_ring_poll(struct mctrl_instance *instance)
-{
-	struct mnet_interface_table *iface_table =
-		instance->glts_store.modules[MNET_WM_IFACE_TABLE];
-	struct mnet_interface *punt_iface =
-		mnet_interface_table_get(iface_table, MNET_INTERFACE_RES_PUNT);
-	struct mnet_punt_data *data = punt_iface->port;
-
-#define MCTRL_PUNT_POLL_CCORE_MAX 32
-
-	for (uint8_t i = 0; i < instance->n_workers; i++) {
-		/* rx the dcore's tx-rings */
-		struct mlib_ring *ring = &data->tx_rings[i];
-		struct mlib_ring_desc descs[MCTRL_PUNT_POLL_CCORE_MAX];
-		uint32_t n_got = mlib_ring_fetch(ring, (struct mlib_ring_desc *)descs,
-						 MCTRL_PUNT_POLL_CCORE_MAX);
-
-		for (uint32_t pkt_i = 0; pkt_i < n_got; pkt_i++) {
-			struct mlib_buffer *buf = mlib_pool_get_buffer(
-				instance->workers[mctrl_dcore_ids[i]]->pool, descs[pkt_i].buf_idx);
-			struct mnet_scratch *scratch = (void *)buf->scratch;
-
-			switch (scratch->punt_reason) {
-			case MNET_PUNT_REASON_ICMP_ECHO_REPLY: {
-				struct mnet_ping_request_table *ping_request_table =
-					instance->glts_store.modules[MNET_WM_PING_REQUEST_TABLE];
-				MOS_ASSERT(ping_request_table != NULL);
-
-				MLIB_LOG_INFO("ext_upper_proto value is %d",
-					      scratch->ip6_ext_hdrs.ext_upper_proto);
-				struct mnet_icmp6_echo_request_header *icmp_hdr =
-					mlib_buffer_get_data_with_offset(
-						buf, scratch->ip6_ext_hdrs.ext_upper_proto);
-
-				MLIB_LOG_INFO("we got %d ping_request_table entires",
-					      ping_request_table->n_elts);
-
-				uint16_t identifier = mos_ntohs(icmp_hdr->identifier);
-
-				if (identifier == mnet_ping_request_table_IDX_INVALID ||
-				    identifier >= MNET_PING_REQUEST_MAX_N) {
-					continue;
-				}
-
-				struct mnet_ping_request_entry *entry =
-					mnet_ping_request_table_get(ping_request_table, identifier);
-				if (!entry || entry->identifier != identifier) {
-					continue;
-				}
-
-				struct mnet_icmp6_mos_body *icmp_body =
-					mlib_buffer_get_data_with_offset(
-						buf,
-						scratch->ip6_ext_hdrs.ext_upper_proto +
-							sizeof(struct
-							       mnet_icmp6_echo_request_header));
-
-				entry->rtt_ns = buf->rx_timestamp - icmp_body->tx_timestamp;
-				entry->done = 1;
-				mnet_ping_request_table_replace(ping_request_table, identifier,
-								*entry);
-				continue;
-			}
-			case MNET_PUNT_REASON_REPORT_TO_CONTROL_PLANE:
-			case MNET_PUNT_REASON_ND_ENTRY:
-			case MNET_PUNT_REASON_NS_ENTRY:
-			default:
-				continue;
-			}
-		}
-
-		mlib_ring_ack_fetch(ring, n_got);
-	}
-}
-
-/* RCU pattern: spins until it detects changes in all dcore counters (quiescent state) and applies
- * removes */
-void mctrl_synchronize(struct mctrl_instance *instance)
-{
-	_mctrl_synchornize_wait(instance);
-
-	uint64_t n_reclaimed = 0;
-
-	/* Quiescent region; free to remove */
-	struct mnet_fib_lko_table *lko_table = instance->glts_store.modules[MNET_WM_LKO_TABLE];
-	n_reclaimed += mnet_fib_lko_table_reclaim(lko_table);
-
-	struct mnet_fib_adj_table *adj_table = instance->glts_store.modules[MNET_WM_ADJ_TABLE];
-	n_reclaimed += mnet_fib_adj_table_reclaim(adj_table);
-
-	struct mnet_fib_seg6_encap_table *encap_table =
-		instance->glts_store.modules[MNET_WM_SEG6_ENCAP_TABLE];
-	n_reclaimed += mnet_fib_seg6_encap_table_reclaim(encap_table);
-
-	struct mnet_fib_seg6_local_table *local_table =
-		instance->glts_store.modules[MNET_WM_SEG6_LOCAL_TABLE];
-	n_reclaimed += mnet_fib_seg6_local_table_reclaim(local_table);
-
-	struct mnet_fib_lpm_hash_table *route_table =
-		instance->glts_store.modules[MNET_WM_ROUTE_TABLE];
-	mnet_fib_lpm_hash_table_reclaim(route_table);
-
-	if (n_reclaimed > 0)
-		_mctrl_synchornize_wait(instance);
-}
 
 int main(void)
 {
