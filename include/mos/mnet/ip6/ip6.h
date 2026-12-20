@@ -16,7 +16,13 @@
 
 typedef uint8_t mnet_ip6_t[MNET_IP6_ADDR_SIZE];
 
+#define MNET_IP6_T_LOW_32_BITS(ip_addr) ((uint8_t *)&ip_addr[MNET_IP6_ADDR_SIZE - 4])
+
 static const mnet_ip6_t MNET_IP6_UNSPECIFIED_ADDR = {0};
+static const mnet_ip6_t MNET_IP6_MCAST_ALL_ROUTERS = {0xFF, 0x02, 0, 0, 0, 0, 0, 0,
+						      0,    0,	  0, 0, 0, 0, 0, 0x02};
+static const mnet_ip6_t MNET_IP6_MCAST_ALL_NODES = {0xFF, 0x02, 0, 0, 0, 0, 0, 0,
+						    0,	  0,	0, 0, 0, 0, 0, 0x01};
 
 static __mos_always_inline int mnet_ip6_is_link_local(const mnet_ip6_t ip6)
 {

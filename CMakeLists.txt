@@ -80,6 +80,8 @@ add_library(mnet OBJECT
         src/mnet/control/punt_dispatch.c
         src/mnet/ip6/ip6_icmp_write.c
         src/mnet/control/ping.c
+        src/mnet/ip6/ip6_neigh.c
+        src/mnet/ip6/ip6_mcast_write.c
 )
 target_link_libraries(mnet PUBLIC mlib)
 

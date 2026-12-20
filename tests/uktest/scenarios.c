@@ -74,14 +74,14 @@ static void mock_base(void)
 
 	adjs[0] = (struct mnet_fib_adj_config_static){
 		.lko_index = 1,
-		.ether_type = mos_htons(0x86DD),
+		.ether_type = 0x86DD,
 		.tx_if = 0,
 		.is_static_da = 1,
 		.far_da = {0x02, 0, 0, 0, 0, 0x01},
 	};
 	adjs[1] = (struct mnet_fib_adj_config_static){
 		.lko_index = 3,
-		.ether_type = mos_htons(0x86DD),
+		.ether_type = 0x86DD,
 		.tx_if = 1,
 		.is_static_da = 1,
 		.far_da = {0x02, 0, 0, 0, 0, 0xbb},
@@ -220,7 +220,7 @@ static int mock_fib(void)
 							   .next_type = MNET_FIB_LKO_ADJ};
 		a[i] = (struct mnet_fib_adj_config_static){
 			.lko_index = i + 1,
-			.ether_type = mos_htons(0x86DD),
+			.ether_type = 0x86DD,
 			.tx_if = 1,
 			.is_static_da = 1,
 			.far_da = {0x02, 0, 0, 0, 0, 0xbb},

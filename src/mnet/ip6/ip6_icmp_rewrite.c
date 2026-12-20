@@ -138,7 +138,6 @@ static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this
 				       sizeof(mnet_ip6_t));
 			}
 			break;
-		case MNET_ICMP6_TYPE_PKT_TOO_BIG:
 		case MNET_ICMP6_TYPE_PARAM_PROB:
 			MOS_ASSERT(scratch->icmp.ptr != 0);
 
@@ -153,6 +152,7 @@ static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this
 			prepend_pseduo_ip6_hdr(buf, iface, &icmp_len);
 
 			break;
+		case MNET_ICMP6_TYPE_PKT_TOO_BIG:
 		case MNET_ICMP6_TYPE_ECHO_REP:
 		default:
 			nexts[i] = NODE_NEXT_DROP;

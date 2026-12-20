@@ -26,6 +26,12 @@ static __mos_always_inline uint32_t mnet_punt_dev_rx(struct mlib_ring *ring,
 	return mlib_ring_fetch(ring, out_descs, 256);
 }
 
+static __mos_always_inline uint32_t mnet_punt_dev_rx_one(struct mlib_ring *ring,
+							 struct mlib_ring_desc *out_desc)
+{
+	return mlib_ring_fetch(ring, out_desc, 1);
+}
+
 /* Assumes that the pkts processed are contigous. Remember that pkts that were unused (due to
  * cancellation or whatever) have to marked to drop. Mark with MNET_GENERAL_FLAG_PKT_DROP in
  * scratch

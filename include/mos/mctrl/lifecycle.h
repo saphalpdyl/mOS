@@ -75,6 +75,7 @@ int mctrl_name_set(struct mctrl_instance *instance, uint8_t glt_mod_id, uint32_t
 void mctrl_name_clear(struct mctrl_instance *instance, uint8_t glt_mod_id, uint32_t slot);
 
 int mctrl_lifecycle_init(struct mctrl_instance *instance);
+int mctrl_lifecycle_routes_install_reserved(struct mctrl_instance *instance);
 int mctrl_lifecycle_deinit(struct mctrl_instance *instance);
 
 struct __attribute__((aligned(32))) mctrl_lifecycle_glt_registration;

@@ -72,35 +72,35 @@ struct __attribute__((packed)) mnet_scratch {
 		uint32_t adj_idx;
 		/* reader: seg6-local, seg6-decap, seg6-encap */
 		uint32_t seg6_idx;
-
-		/* Only on the ICMP path, where obj_idx is dead */
-		/* writer: ip6-lookup, seg6-local (errors to send), ip6-icmp-input (received
-		 * header), ip6-icmp-rewrite / -write (the message they built),
-		 * mnet_create_icmp6_echo_packet
-		 */
-		/* reader: ip6-icmp-input, ip6-icmp-rewrite, ip6-icmp-write */
-		struct {
-			uint8_t type;
-			uint8_t code;
-			union {
-				uint16_t chcksum;
-				/* Parameter Problem pointer */
-				/* writer: seg6-local */
-				/* reader: ip6-icmp-rewrite */
-				uint16_t ptr;
-			};
-		} icmp;
 	};
-	union {
-		/* writer: ip6-input; ip6-icmp-rewrite / -write after rebuilding a packet */
-		/* reader: ip6-local, ip6-icmp-*, seg6-local, seg6-decap */
-		struct mnet_ip6_ext_hdr_scratch ip6_ext_hdrs;
+	/* writer: ip6-input; ip6-icmp-rewrite / -write after rebuilding a packet */
+	/* reader: ip6-local, ip6-icmp-*, seg6-local, seg6-decap */
+	struct mnet_ip6_ext_hdr_scratch ip6_ext_hdrs;
 
-		/* Injected packets only, where ip6-input never ran */
-		/* writer: mnet_create_icmp6_echo_packet (ccore) */
-		/* reader: punt-dispatch */
-		uint16_t local_proto;
-	};
+	/* Injected packets only, where ip6-input never ran */
+	/* writer: mnet_create_icmp6_echo_packet,punt_poll (ccore) */
+	/* reader: punt-dispatch ip6-mcast-write*/
+	struct {
+		uint16_t proto;
+		uint32_t tx_if;
+	} local_metadata;
+
+	/* writer: ip6-lookup, seg6-local (errors to send), ip6-icmp-input (received header),
+	 * ip6-icmp-rewrite / -write (the message they built), mnet_create_icmp6_echo_packet,
+	 * punt_poll (ccore)
+	 */
+	/* reader: ip6-icmp-input, ip6-icmp-rewrite, ip6-icmp-write, punt_poll (ccore) */
+	struct {
+		uint8_t type;
+		uint8_t code;
+		union {
+			uint16_t chcksum;
+			/* Parameter Problem pointer */
+			/* writer: seg6-local */
+			/* reader: ip6-icmp-rewrite */
+			uint16_t ptr;
+		};
+	} icmp;
 };
 
 _Static_assert(sizeof(struct mnet_scratch) < MLIB_BUF_SCRATCH_SIZE,

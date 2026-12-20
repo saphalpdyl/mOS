@@ -33,7 +33,7 @@ static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this
 
 		MOS_ASSERT(buf->data_len != 0);
 
-		switch (scratch->local_proto) {
+		switch (scratch->local_metadata.proto) {
 		case MNET_IP_PROTO_ICMP6:
 			nexts[i] = NODE_NEXT_ICMP6_WRITE;
 			break;

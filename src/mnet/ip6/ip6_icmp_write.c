@@ -11,12 +11,15 @@
 #include "mos/mnet/interface_tx.h"
 #include "mos/mnet/ip6/icmp6.h"
 #include "mos/mnet/ip6/ip6_hdr.h"
+#include "mos/mnet/ip6/ip6_neigh.h"
 #include "mos/mnet/mnet.h"
 #include "mos/mnet/scratch/scratch.h"
 
 enum {
 	NODE_NEXT_DROP,
 	NODE_NEXT_IP6_LOOKUP,
+	NODE_NEXT_IP6_REWRITE,
+	NODE_NEXT_IP6_MCAST_WRITE,
 };
 
 struct ip6_icmp_write_node_data {
@@ -73,7 +76,25 @@ static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this
 			}
 
 			memcpy(ip6_hdr->sa, addr, sizeof(mnet_ip6_t));
+			nexts[i] = NODE_NEXT_IP6_LOOKUP;
 
+			break;
+		case MNET_ICMP6_TYPE_RA:
+			/* We assume the cursor is in the ip6_header*/
+			ip6_hdr = mlib_buffer_get_data(buf);
+			ip6_hdr->hop_limit = 255;
+			ip6_hdr->labels = mos_htonl(6 << 28);
+			ip6_hdr->next_hdr = MNET_IP_PROTO_ICMP6;
+
+			icmp_len = (uint16_t)(buf->data_len - sizeof(struct mnet_ip6_header));
+			ip6_hdr->payload_len = mos_htons(icmp_len);
+
+			/* IPv6 SA/DA already assigned by the c-core */
+
+			rewrite_hdr = mlib_buffer_get_data_with_offset(
+				buf, sizeof(struct mnet_ip6_header));
+
+			nexts[i] = NODE_NEXT_IP6_MCAST_WRITE;
 			break;
 		default:
 			nexts[i] = NODE_NEXT_DROP;
@@ -90,8 +111,6 @@ static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this
 		rewrite_hdr->chksm = 0;
 		rewrite_hdr->chksm = mos_htons(
 			mnet_ip6_upper_csum(ip_hdr, rewrite_hdr, icmp_len, MNET_IP_PROTO_ICMP6));
-
-		nexts[i] = NODE_NEXT_IP6_LOOKUP;
 	}
 
 	return mlib_worker_node_send_to_nexts(worker, this_node_rte_handle, frame->bufs, nexts,
@@ -137,5 +156,7 @@ MLIB_NODE_REGISTER(ip6_icmp_write) = {
 		{
 			[NODE_NEXT_DROP] = "drop",
 			[NODE_NEXT_IP6_LOOKUP] = "ip6-lookup",
+			[NODE_NEXT_IP6_REWRITE] = "ip6-rewrite",
+			[NODE_NEXT_IP6_MCAST_WRITE] = "ip6-mcast-write",
 		},
 };

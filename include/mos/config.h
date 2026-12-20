@@ -28,7 +28,7 @@ struct mnet_fib_lko_config_static {
 
 struct mnet_fib_adj_config_static {
 	uint32_t lko_index;
-	uint16_t ether_type;
+	uint16_t ether_type; /* host order; mapi swaps */
 
 	uint32_t ref_count;
 	uint32_t tx_if;

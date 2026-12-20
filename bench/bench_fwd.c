@@ -129,7 +129,7 @@ static int load_fib_file(const char *path, struct fib_file *ff)
 					.index = i + 1, .next_type = MNET_FIB_LKO_ADJ};
 				ff->adjs[i] = (struct mnet_fib_adj_config_static){
 					.lko_index = i + 1,
-					.ether_type = mos_htons(0x86DD),
+					.ether_type = 0x86DD,
 					.tx_if = 0,
 					.is_static_da = 1,
 					.far_da = {0x02, 0x00, 0x00, 0x00, 0x00, 0x01},
@@ -251,7 +251,7 @@ int main(int argc, char **argv)
 #undef ENCAP_SA
 	struct mnet_fib_adj_config_static adjs[] = {
 		{.lko_index = 1,
-		 .ether_type = mos_htons(0x86DD),
+		 .ether_type = 0x86DD,
 		 .tx_if = 0,
 		 .is_static_da = 1,
 		 .far_da = {0x02, 0x00, 0x00, 0x00, 0x00, 0x01}},

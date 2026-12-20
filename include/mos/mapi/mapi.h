@@ -26,6 +26,11 @@ int mapi_seg6_local_replace(void **modules, uint32_t slot,
 int mapi_seg6_encap_replace(void **modules, uint32_t slot,
 			    const struct mnet_fib_seg6_encap_config_static *c);
 
+/* Appends */
+/* Writes to the first free slot and returns it in out_slot */
+int mapi_adj_append(void **modules, const struct mnet_fib_adj_config_static *c,
+		    uint32_t *out_slot);
+
 /* -EBUSY while something still points at it */
 int mapi_adj_clear(void **modules, uint32_t slot);
 int mapi_lko_clear(void **modules, uint32_t slot);

@@ -35,6 +35,9 @@ enum MNET_WORKER_MODULE {
 	/* NO SEMANTICS */
 	MNET_WM_PING_REQUEST_TABLE,
 
+	/* NO SEMANTICS */
+	MNET_WM_NEIGH_CACHE_TABLE,
+
 	MNET_WM_MAX_N, /* Keep this at the bottom */
 };
 

@@ -165,6 +165,10 @@ static int global_open(struct mnet_interface *iface, const char *args, void **po
 		}
 	}
 
+	if ((err = uk_netdev_promiscuous_set(dev, 1)) != 0) {
+		MOS_LOG_ERR("failed to set promiscuous mode for device %d: err=%d", dev_id, err);
+	}
+
 	/* Fetch MAC address */
 	const struct uk_hwaddr *dev_hwaddr = uk_netdev_hwaddr_get(dev);
 	if (!dev_hwaddr) {

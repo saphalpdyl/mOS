@@ -148,7 +148,7 @@ int adj_set(struct mctrl_instance *mi, const mos_adj *a, int replace, uint32_t *
 
 	struct mnet_fib_adj_config_static c = {
 		.ether_type =
-			mos_htons(a->ether_type ? (uint16_t)a->ether_type : MNET_ETHER_TYPE_IP6),
+			a->ether_type ? (uint16_t)a->ether_type : MNET_ETHER_TYPE_IP6,
 		.tx_if = (uint32_t)ifindex,
 		.is_static_da = a->is_static_da,
 	};

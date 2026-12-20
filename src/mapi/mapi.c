@@ -94,17 +94,16 @@ static int lko_write(void **modules, uint32_t slot, const struct mnet_fib_lko_co
 	return 0;
 }
 
-static int adj_write(void **modules, uint32_t slot, const struct mnet_fib_adj_config_static *c,
-		     int replace)
+/* Builds the adj and its prebuilt ethernet header from c */
+static int adj_build(void **modules, const struct mnet_fib_adj_config_static *c,
+		     struct mnet_fib_adj *out)
 {
-	struct mnet_fib_adj_table *table = modules[MNET_WM_ADJ_TABLE];
 	struct mnet_interface_table *iface_table = modules[MNET_WM_IFACE_TABLE];
-	MOS_ASSERT(table != NULL);
 	MOS_ASSERT(iface_table != NULL);
 
 	struct mnet_interface *iface = mnet_interface_table_get(iface_table, c->tx_if);
 	if (!iface) {
-		MLIB_LOG_ERR("adj %u: no interface with tx_if %u", slot, c->tx_if);
+		MLIB_LOG_ERR("adj: no interface with tx_if %u", c->tx_if);
 		return -EINVAL;
 	}
 
@@ -113,13 +112,28 @@ static int adj_write(void **modules, uint32_t slot, const struct mnet_fib_adj_co
 		.parent_lko = c->lko_index,
 	};
 
-	struct mnet_ethernet_header hdr = {.ether_type = c->ether_type};
+	struct mnet_ethernet_header hdr = {.ether_type = mos_htons(c->ether_type)};
 	memcpy(&hdr.sa, iface->mac, sizeof(mnet_ether_mac_t));
 	if (c->is_static_da) {
 		memcpy(&hdr.da, c->far_da, sizeof(mnet_ether_mac_t));
 		memcpy(adj.dst_mac, c->far_da, sizeof(mnet_ether_mac_t));
 	}
 	adj.rewrite = hdr;
+
+	*out = adj;
+	return 0;
+}
+
+static int adj_write(void **modules, uint32_t slot, const struct mnet_fib_adj_config_static *c,
+		     int replace)
+{
+	struct mnet_fib_adj_table *table = modules[MNET_WM_ADJ_TABLE];
+	MOS_ASSERT(table != NULL);
+
+	struct mnet_fib_adj adj;
+	int res = adj_build(modules, c, &adj);
+	if (res != 0)
+		return res;
 
 	return replace ? mnet_fib_adj_table_replace(table, slot, adj)
 		       : mnet_fib_adj_table_set(table, slot, adj);
@@ -321,6 +335,20 @@ int mapi_adj_set(void **modules, uint32_t slot, const struct mnet_fib_adj_config
 int mapi_adj_replace(void **modules, uint32_t slot, const struct mnet_fib_adj_config_static *c)
 {
 	return adj_write(modules, slot, c, 1);
+}
+
+int mapi_adj_append(void **modules, const struct mnet_fib_adj_config_static *c,
+		    uint32_t *out_slot)
+{
+	struct mnet_fib_adj_table *table = modules[MNET_WM_ADJ_TABLE];
+	MOS_ASSERT(table != NULL);
+
+	struct mnet_fib_adj adj;
+	int res = adj_build(modules, c, &adj);
+	if (res != 0)
+		return res;
+
+	return mnet_fib_adj_table_append(table, adj, out_slot);
 }
 
 int mapi_seg6_local_set(void **modules, uint32_t slot, const struct mnet_fib_seg6_config_static *c)

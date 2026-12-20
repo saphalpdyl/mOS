@@ -40,6 +40,14 @@ static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this
 			continue;
 		}
 
+		if (mnet_ip6_is_multicast(ip6_hdr->da)) {
+			scratch->l3_flag = MNET_L3_TYPE_MULTICAST;
+		} else if (__mos_unlikely(mnet_ip6_is_unspecified(ip6_hdr->da))) {
+			scratch->l3_flag = MNET_L3_TYPE_UNSPECIFIED;
+		} else {
+			scratch->l3_flag = MNET_L3_TYPE_UNICAST;
+		}
+
 		if (mnet_ip6_walk_hdr((const uint8_t *)ip6_hdr, ip6_hdr->payload_len,
 				      &scratch->ip6_ext_hdrs) != 0) {
 			nexts[i] = NODE_NEXT_DROP;
@@ -50,14 +58,6 @@ static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this
 			scratch->l3_flag = MNET_L3_TYPE_LINK_LOCAL | MNET_L3_TYPE_UNICAST;
 			nexts[i] = NODE_NEXT_IP6_LOCAL;
 			continue;
-		}
-
-		if (mnet_ip6_is_multicast(ip6_hdr->da)) {
-			scratch->l3_flag = MNET_L3_TYPE_MULTICAST;
-		} else if (__mos_unlikely(mnet_ip6_is_unspecified(ip6_hdr->da))) {
-			scratch->l3_flag = MNET_L3_TYPE_UNSPECIFIED;
-		} else {
-			scratch->l3_flag = MNET_L3_TYPE_UNICAST;
 		}
 
 		nexts[i] = NODE_NEXT_IP6_LOOKUP;

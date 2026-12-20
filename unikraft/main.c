@@ -47,6 +47,12 @@ int main(void)
 		return res;
 	}
 
+	/* Installing reserved routes and objects in the tables */
+	if ((res = mctrl_lifecycle_routes_install_reserved(&instance)) < 0) {
+		MLIB_LOG_ERR("mctrl: failed to install reserved objects: err=%d", res);
+		goto cleanup;
+	}
+
 	/* The entirety of the system lives on a loop here*/
 	if ((res = mctrl_net_init(MCTRL_CONTROL_DEV_ID)) < 0) {
 		MLIB_LOG_ERR("mctrl: failed to initialize control device: err=%d", res);

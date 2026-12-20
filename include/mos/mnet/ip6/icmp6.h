@@ -14,7 +14,6 @@
 #include "mos/mnet/scratch/ip6_scratch.h"
 #include "mos/mnet/scratch/scratch.h"
 
-
 #define MNET_ICMP6_TYPE_DST_UNREACHABLE 1
 #define MNET_ICMP6_TYPE_PKT_TOO_BIG	2
 #define MNET_ICMP6_TYPE_TIME_EXCD	3
@@ -62,8 +61,9 @@ static __mos_always_inline int mnet_create_icmp6_echo_packet(struct mlib_buffer 
 
 	memcpy(ip6_hdr->da, dst_addr, sizeof(mnet_ip6_t));
 
-	scratch->local_proto = MNET_IP_PROTO_ICMP6;    /* To route through punt-dispatch */
-	scratch->icmp.type = MNET_ICMP6_TYPE_ECHO_REQ; /* To route through icmp-write */
+	scratch->local_metadata.proto = MNET_IP_PROTO_ICMP6; /* To route through punt-dispatch */
+	scratch->icmp.type =
+		MNET_ICMP6_TYPE_ECHO_REQ; /* To route through icmp-write */
 
 	struct mnet_icmp6_echo_request_header *echo_req_hdr =
 		mlib_buffer_get_data_with_offset(buf, sizeof(struct mnet_ip6_header));

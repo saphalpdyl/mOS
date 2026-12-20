@@ -14,6 +14,7 @@
 #include "mos/mnet/fib/adj.h"
 #include "mos/mnet/fib/lpm.h"
 #include "mos/mnet/interface.h"
+#include "mos/mnet/ip6/ip6_neigh.h"
 #include "mos/mnet/mnet.h"
 #include "mos/mnet/srv6/seg6.h"
 
@@ -152,6 +153,45 @@ static void free_mod_in_map(struct mctrl_instance *instance, uint32_t mod_id)
 	free(instance->obj_map.entries[mod_id]);
 	instance->obj_map.entries[mod_id] = NULL;
 	instance->obj_map.n_entries[mod_id] = 0;
+}
+
+int mctrl_lifecycle_routes_install_reserved(struct mctrl_instance *instance)
+{
+	int res;
+
+	/* Reserved LOCAL LKO */
+	struct mnet_fib_lko_config_static res_local_lko = {
+		.next_type = MNET_FIB_LKO_LOCAL,
+		.index = 0,
+	};
+	if ((res = mapi_lko_replace(instance->glts_store.modules, mnet_fib_lko_table_IDX_FIRST,
+				    &res_local_lko)) != 0) {
+		return res;
+	}
+
+	struct mnet_fib_route_config_static all_routers_mcast = {
+		.lko_index = mnet_fib_lko_table_IDX_FIRST,
+		.fib_index = 0, /* Default FIB */
+		.prefix_length = 128,
+		.ip6 = {0xff, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+			0x00, 0x00, 0x00, 0x02},
+	};
+	struct mnet_fib_route_config_static all_node_mcast = {
+		.lko_index = mnet_fib_lko_table_IDX_FIRST,
+		.fib_index = 0, /* Default FIB */
+		.prefix_length = 128,
+		.ip6 = {0xff, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+			0x00, 0x00, 0x00, 0x01},
+	};
+
+	if ((res = mapi_route_add(instance->glts_store.modules, &all_node_mcast)) != 0) {
+		return res;
+	}
+	if ((res = mapi_route_add(instance->glts_store.modules, &all_routers_mcast)) != 0) {
+		return res;
+	}
+
+	return 0;
 }
 
 int mctrl_lifecycle_init(struct mctrl_instance *instance)
@@ -317,4 +357,11 @@ MCTRL_REGISTER_GLT(mnet_ping_request_table) = {
 	.flags = 0x0,
 	.entry_size = sizeof(struct mnet_ping_request_table),
 	.n_entries_max = MNET_PING_REQUEST_MAX_N,
+};
+
+MCTRL_REGISTER_GLT(mnet_neigh_cache_table) = {
+	.glt_number = MNET_WM_NEIGH_CACHE_TABLE,
+	.flags = 0x0,
+	.entry_size = sizeof(struct mnet_neigh_cache_table),
+	.n_entries_max = MNET_NEIGH_CACHE_MAX_N,
 };

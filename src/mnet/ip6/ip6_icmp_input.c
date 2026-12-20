@@ -12,6 +12,7 @@
 #include "mos/mlib/graph/worker.h"
 #include "mos/mnet/control/punt.h"
 #include "mos/mnet/ip6/icmp6.h"
+#include "mos/mnet/ip6/ip6_neigh.h"
 #include "mos/mnet/scratch/scratch.h"
 
 enum {
@@ -47,6 +48,15 @@ static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this
 			break;
 		case MNET_ICMP6_TYPE_PARAM_PROB:
 			scratch->punt_reason = MNET_PUNT_REASON_REPORT_TO_CONTROL_PLANE;
+			nexts[i] = NODE_NEXT_PUNT;
+			break;
+
+		/* Defined in ip6_neigh.h */
+		case MNET_ICMP6_TYPE_NA:
+		case MNET_ICMP6_TYPE_RA:
+		case MNET_ICMP6_TYPE_NS:
+		case MNET_ICMP6_TYPE_RS:
+			scratch->punt_reason = MNET_PUNT_REASON_LEARN_NEIGH;
 			nexts[i] = NODE_NEXT_PUNT;
 			break;
 		default:

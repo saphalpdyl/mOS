@@ -59,7 +59,7 @@
 	};                                                                                   \
 	struct mnet_fib_adj_config_static adjs[TEST_STATIC_CAP] = {                          \
 		{.lko_index = 1,                                                             \
-		 .ether_type = mos_htons(0x86DD),                                            \
+		 .ether_type = 0x86DD,                                                       \
 		 .tx_if = 0,                                                                 \
 		 .is_static_da = 1,                                                          \
 		 .far_da = TEST_NEIGH_MAC},                                                  \
