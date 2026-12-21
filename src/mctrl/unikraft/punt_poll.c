@@ -213,8 +213,6 @@ static void punt_neigh_rs(struct mctrl_instance *instance, struct mnet_punt_data
 	if (mnet_punt_dev_tx(rx_ring, 1) != 0) {
 		return;
 	}
-
-	MLIB_LOG_INFO("Got router advertisement");
 }
 
 static void punt_learn_neigh(struct mctrl_instance *instance, struct mnet_punt_data *data,

@@ -164,20 +164,20 @@ int mctrl_lifecycle_routes_install_reserved(struct mctrl_instance *instance)
 		.next_type = MNET_FIB_LKO_LOCAL,
 		.index = 0,
 	};
-	if ((res = mapi_lko_replace(instance->glts_store.modules, mnet_fib_lko_table_IDX_FIRST,
+	if ((res = mapi_lko_replace(instance->glts_store.modules, MNET_FIB_LKO_RES_LOCAL,
 				    &res_local_lko)) != 0) {
 		return res;
 	}
 
 	struct mnet_fib_route_config_static all_routers_mcast = {
-		.lko_index = mnet_fib_lko_table_IDX_FIRST,
+		.lko_index = MNET_FIB_LKO_RES_LOCAL,
 		.fib_index = 0, /* Default FIB */
 		.prefix_length = 128,
 		.ip6 = {0xff, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
 			0x00, 0x00, 0x00, 0x02},
 	};
 	struct mnet_fib_route_config_static all_node_mcast = {
-		.lko_index = mnet_fib_lko_table_IDX_FIRST,
+		.lko_index = MNET_FIB_LKO_RES_LOCAL,
 		.fib_index = 0, /* Default FIB */
 		.prefix_length = 128,
 		.ip6 = {0xff, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
@@ -216,7 +216,18 @@ int mctrl_lifecycle_init(struct mctrl_instance *instance)
 			if (!this_table)
 				goto fail;
 
-			create_hmap_and_assign_module(instance, reg->glt_number, this_table,
+			instance->glts_store.modules[i] = this_table;
+		}
+	}
+
+	for (uint16_t k = 0; k < MNET_WM_MAX_N; k++) {
+		for (const struct mctrl_lifecycle_glt_registration *reg =
+			     __start_mctrl_lifecycle_glt_reg;
+		     reg < __stop_mctrl_lifecycle_glt_reg; reg++) {
+			if (reg->glt_number != k)
+				continue;
+
+			create_hmap_and_assign_module(instance, k, instance->glts_store.modules[k],
 						      reg->n_entries_max);
 		}
 	}
