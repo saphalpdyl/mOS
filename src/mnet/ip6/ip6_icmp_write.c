@@ -80,6 +80,7 @@ static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this
 
 			break;
 		case MNET_ICMP6_TYPE_RA:
+		case MNET_ICMP6_TYPE_NA:
 			/* We assume the cursor is in the ip6_header*/
 			ip6_hdr = mlib_buffer_get_data(buf);
 			ip6_hdr->hop_limit = 255;
@@ -94,7 +95,9 @@ static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this
 			rewrite_hdr = mlib_buffer_get_data_with_offset(
 				buf, sizeof(struct mnet_ip6_header));
 
-			nexts[i] = NODE_NEXT_IP6_MCAST_WRITE;
+			nexts[i] = scratch->l3_flag & MNET_L3_TYPE_UNICAST
+					   ? NODE_NEXT_IP6_REWRITE
+					   : NODE_NEXT_IP6_MCAST_WRITE;
 			break;
 		default:
 			nexts[i] = NODE_NEXT_DROP;

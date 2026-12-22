@@ -30,8 +30,24 @@ int mapi_seg6_encap_replace(void **modules, uint32_t slot,
 
 /* Reserved range only (-EINVAL outside it). A route is mOS's when its lko is reserved */
 int mapi_route_add_reserved(void **modules, const struct mnet_fib_route_config_static *c);
+int mapi_lko_set_reserved(void **modules, uint32_t slot, const struct mnet_fib_lko_config_static *c);
 int mapi_lko_replace_reserved(void **modules, uint32_t slot,
 			       const struct mnet_fib_lko_config_static *c);
+int mapi_lko_clear_reserved(void **modules, uint32_t slot);
+int mapi_adj_set_reserved(void **modules, uint32_t slot, const struct mnet_fib_adj_config_static *c);
+int mapi_adj_replace_reserved(void **modules, uint32_t slot,
+			      const struct mnet_fib_adj_config_static *c);
+int mapi_adj_clear_reserved(void **modules, uint32_t slot);
+int mapi_seg6_local_set_reserved(void **modules, uint32_t slot,
+				 const struct mnet_fib_seg6_config_static *c);
+int mapi_seg6_local_replace_reserved(void **modules, uint32_t slot,
+				     const struct mnet_fib_seg6_config_static *c);
+int mapi_seg6_local_clear_reserved(void **modules, uint32_t slot);
+int mapi_seg6_encap_set_reserved(void **modules, uint32_t slot,
+				 const struct mnet_fib_seg6_encap_config_static *c);
+int mapi_seg6_encap_replace_reserved(void **modules, uint32_t slot,
+				     const struct mnet_fib_seg6_encap_config_static *c);
+int mapi_seg6_encap_clear_reserved(void **modules, uint32_t slot);
 /* Writes to the first free reserved slot and returns it in out_slot */
 int mapi_adj_append(void **modules, const struct mnet_fib_adj_config_static *c,
 		    uint32_t *out_slot);

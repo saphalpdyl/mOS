@@ -76,8 +76,107 @@ static struct mnet_neigh_cache_entry *neigh_cache_find(struct mnet_neigh_cache_t
 	return NULL;
 }
 
-static void punt_neigh_rs(struct mctrl_instance *instance, struct mnet_punt_data *data, uint8_t i,
-			  struct mlib_buffer *buf)
+static void neigh_walk_options_and_find(struct mnet_neigh_options_common *common_opt_header,
+					uint8_t target_option, void **option)
+{
+
+	for (int option_i = 0; option_i < MNET_NEIGHT_OPTIONS_MAX_WALK_N; option_i++) {
+		if (common_opt_header->type == target_option) {
+			*option = (void *)common_opt_header;
+			break;
+		}
+
+		if (common_opt_header->len == 0) {
+			break;
+		}
+
+		/* Move by 8 * len octets forward */
+		common_opt_header =
+			(struct mnet_neigh_options_common *)((uint8_t *)common_opt_header +
+							     (common_opt_header->len * 8));
+	}
+}
+
+static struct mnet_neigh_cache_entry *
+neigh_create_or_update_cache_entry(struct mctrl_instance *instance,
+				   struct mnet_neigh_cache_table *nh_table, struct mlib_buffer *buf,
+				   mnet_ether_mac_t *ll_addr, mnet_ip6_t *neigh_ip)
+{
+	/* Search for the cache entry */
+	struct mnet_neigh_cache_entry *this_nh_entry = neigh_cache_find(nh_table, *neigh_ip);
+
+	/* Addr not found in cache: Create the adj and addr */
+	if (!this_nh_entry) {
+		/* Create the adj entry */
+		uint32_t adj_idx;
+		struct mnet_fib_adj_config_static adj_config = {
+			.tx_if = buf->rx_if,
+			.ether_type = MNET_ETHER_TYPE_IP6,
+			.lko_index = mnet_fib_lko_table_IDX_INVALID,
+			.is_static_da = 1,
+		};
+		memcpy(&adj_config.far_da, ll_addr, sizeof(mnet_ether_mac_t));
+
+		if (mapi_adj_append(instance->glts_store.modules, &adj_config, &adj_idx) < 0) {
+			MLIB_LOG_ERR("punt_poll: couldn't add adj, skipping....");
+			return NULL;
+		}
+
+		char adj_name[16];
+		snprintf(adj_name, sizeof(adj_name) / sizeof(char), "nd-%d", adj_idx);
+		if (mctrl_name_set(instance, MNET_WM_ADJ_TABLE, adj_idx, adj_name) != 0) {
+			MLIB_LOG_ERR("punt_poll: could not set ND-adj name ");
+		}
+
+		/* Create the neighbor entry with STALE state */
+		struct mnet_neigh_cache_entry e = {
+			.adj_idx = adj_idx,
+			.is_router = 0,
+			.state = MNET_NEIGH_CACHE_STATE_STALE,
+			.ifindex = buf->rx_if,
+		};
+		memcpy(&e.neigh_addr, neigh_ip, sizeof(mnet_ip6_t));
+		memcpy(&e.neigh_mac, ll_addr, sizeof(mnet_ether_mac_t));
+
+		uint32_t nh_idx;
+		if (mnet_neigh_cache_table_append(nh_table, e, &nh_idx) < 0) {
+			MLIB_LOG_ERR("punt_poll: couldn't add neigh entry, skipping....");
+			return NULL;
+		}
+
+		struct mnet_neigh_cache_entry *new_nh_entry =
+			mnet_neigh_cache_table_get(nh_table, nh_idx);
+		MOS_ASSERT(new_nh_entry != NULL);
+
+		return new_nh_entry;
+	}
+
+	/* Addr found check if we need to update */
+	if (memcmp(&this_nh_entry->neigh_mac, ll_addr, sizeof(mnet_ether_mac_t)) != 0) {
+		memcpy(&this_nh_entry->neigh_mac, ll_addr, sizeof(mnet_ether_mac_t));
+		/* Update adj */
+		struct mnet_fib_adj_config_static c = {
+			.tx_if = this_nh_entry->ifindex,
+			.lko_index = mnet_fib_lko_table_IDX_INVALID,
+			.is_static_da = 1,
+			.ether_type = MNET_ETHER_TYPE_IP6,
+		};
+
+		memcpy(c.far_da, ll_addr, sizeof(mnet_ether_mac_t));
+		if (mapi_adj_replace_reserved(instance->glts_store.modules, this_nh_entry->adj_idx,
+					      &c) != 0) {
+			MLIB_LOG_ERR("punt_poll: failed to replace reserved new adj update");
+			return this_nh_entry;
+		}
+
+		this_nh_entry->state = MNET_NEIGH_CACHE_STATE_STALE;
+	}
+
+	return this_nh_entry;
+}
+
+static void punt_neigh_rs(struct mctrl_instance *instance, struct mnet_punt_data *punt_port_data,
+			  uint8_t i, struct mlib_buffer *buf)
 {
 	struct mnet_scratch *scratch = (void *)buf->scratch;
 
@@ -88,7 +187,7 @@ static void punt_neigh_rs(struct mctrl_instance *instance, struct mnet_punt_data
 	struct mnet_interface_table *iface_table =
 		instance->glts_store.modules[MNET_WM_IFACE_TABLE];
 
-	struct mlib_ring *rx_ring = &data->rx_rings[i];
+	struct mlib_ring *rx_ring = &punt_port_data->rx_rings[i];
 	MOS_ASSERT(rx_ring != NULL);
 
 	struct mnet_ip6_header *ip6_header = mlib_buffer_get_data(buf);
@@ -104,16 +203,9 @@ static void punt_neigh_rs(struct mctrl_instance *instance, struct mnet_punt_data
 	struct mnet_neigh_options_common *common_opt_header = mlib_buffer_get_data_with_offset(
 		buf, scratch->ip6_ext_hdrs.ext_upper_proto + sizeof(mnet_neigh_rs_hdr_t));
 
-	struct mnet_neigh_options_ll_addr *ll_addr_opt;
-	for (int option_i = 0; option_i < MNET_NEIGHT_OPTIONS_MAX_WALK_N; option_i++) {
-		if (common_opt_header->type == MNET_NEIGH_OPTIONS_TYPE_SOURCE_LL_ADDR) {
-			ll_addr_opt = (void *)common_opt_header;
-			break;
-		}
-
-		/* Move by 8 * len octets forward */
-		common_opt_header += common_opt_header->len * 8;
-	}
+	struct mnet_neigh_options_ll_addr *ll_addr_opt = NULL;
+	neigh_walk_options_and_find(common_opt_header, MNET_NEIGH_OPTIONS_TYPE_SOURCE_LL_ADDR,
+				    (void **)&ll_addr_opt);
 
 	struct mnet_neigh_ra_hdr response_ra = {
 		.icmp_hdr_common =
@@ -156,54 +248,13 @@ static void punt_neigh_rs(struct mctrl_instance *instance, struct mnet_punt_data
 	 * goes to ip6-mcast-write */
 	ra_buf_scratch->local_metadata.tx_if = buf->rx_if;
 
-	/* As per RFC, we have to unicast RA if we have a neigbor cache entry. We won't do that for
-	 * now because it requires more machinery */
+	/* As per RFC, we have to unicast RA if we have a neigbor cache entry. We won't do
+	 * that for now because it requires more machinery */
 	/* TODO: UNICAST RA */
 	if (ll_addr_opt != NULL) {
-		/* Search for the cache entry */
-		struct mnet_neigh_cache_entry *this_nh_entry =
-			neigh_cache_find(nh_table, ip6_header->sa);
-
-		/* Addr not found in cache: Create the adj and addr */
-		if (!this_nh_entry) {
-			/* Create the adj entry */
-			uint32_t adj_idx;
-			struct mnet_fib_adj_config_static adj_config = {
-				.tx_if = buf->rx_if,
-				.ether_type = MNET_ETHER_TYPE_IP6,
-				.lko_index = mnet_fib_lko_table_IDX_INVALID,
-				.is_static_da = 1,
-			};
-			memcpy(&adj_config.far_da, ll_addr_opt->addr, sizeof(mnet_ether_mac_t));
-
-			if (mapi_adj_append(instance->glts_store.modules, &adj_config, &adj_idx) <
-			    0) {
-				MLIB_LOG_ERR("punt_poll: couldn't add adj, skipping....");
-				return;
-			}
-
-			char adj_name[16];
-			snprintf(adj_name, sizeof(adj_name) / sizeof(char), "nd-%d", adj_idx);
-			if (mctrl_name_set(instance, MNET_WM_ADJ_TABLE, adj_idx, adj_name) != 0) {
-				MLIB_LOG_ERR("punt_poll: could not set ND-adj name ");
-			}
-
-			/* Create the neighbor entry with STALE state */
-			struct mnet_neigh_cache_entry e = {
-				.adj_idx = adj_idx,
-				.is_router = 0,
-				.state = MNET_NEIGH_CACHE_STATE_STALE,
-				.ifindex = buf->rx_if,
-			};
-			memcpy(&e.neigh_addr, ip6_header->sa, sizeof(mnet_ip6_t));
-			memcpy(&e.neigh_mac, ll_addr_opt->addr, sizeof(mnet_ether_mac_t));
-
-			uint32_t nh_idx;
-			if (mnet_neigh_cache_table_append(nh_table, e, &nh_idx) < 0) {
-				MLIB_LOG_ERR("punt_poll: couldn't add neigh entry, skipping....");
-				return;
-			}
-		}
+		neigh_create_or_update_cache_entry(instance, nh_table, buf,
+						   (mnet_ether_mac_t *)ll_addr_opt->addr,
+						   &ip6_header->sa);
 	}
 
 	/* Write to RA offset */
@@ -225,9 +276,20 @@ static void punt_neigh_rs(struct mctrl_instance *instance, struct mnet_punt_data
 	}
 }
 
-static void punt_neigh_ns(struct mctrl_instance *instance, struct mnet_punt_data *data, uint8_t i,
-			  struct mlib_buffer *buf)
+static void punt_neigh_ns(struct mctrl_instance *instance, struct mnet_punt_data *punt_port_data,
+			  uint8_t i, struct mlib_buffer *buf)
 {
+	/*
+	 *  - get the required pointers and stuff for quality of life
+	 *  - TODO: verify NS packet
+	 *  - walk options of the NS header
+	 *  - get link-local of the rx iface and verify that one of it matches with the target
+	 * ll_addr option
+	 *  - if ll_addr option was found create/update the neighbor cache entry
+	 *  - create the NA packet
+	 *  - send the NA packet
+	 */
+
 	struct mnet_scratch *scratch = (void *)buf->scratch;
 
 	struct mnet_neigh_cache_table *nh_table =
@@ -237,16 +299,18 @@ static void punt_neigh_ns(struct mctrl_instance *instance, struct mnet_punt_data
 	struct mnet_interface_table *iface_table =
 		instance->glts_store.modules[MNET_WM_IFACE_TABLE];
 
-	struct mlib_ring *rx_ring = &data->rx_rings[i];
+	struct mlib_ring *rx_ring = &punt_port_data->rx_rings[i];
 	MOS_ASSERT(rx_ring != NULL);
 
 	/* Get target address */
 	struct mnet_ip6_header *ip6_header = mlib_buffer_get_data(buf);
 
-	uint8_t send_na_unsoliticed = 0;
-	if (mnet_ip6_is_unspecified(ip6_header->sa)) {
-		send_na_unsoliticed = 1;
-	}
+	struct mnet_neigh_options_common *common_opt_header = mlib_buffer_get_data_with_offset(
+		buf, scratch->ip6_ext_hdrs.ext_upper_proto + sizeof(struct mnet_neigh_ns_hdr));
+
+	struct mnet_neigh_options_ll_addr *ll_addr_opt = NULL;
+	neigh_walk_options_and_find(common_opt_header, MNET_NEIGH_OPTIONS_TYPE_SOURCE_LL_ADDR,
+				    (void **)&ll_addr_opt);
 
 	/* Get the link-local address of the RS sender */
 	struct mnet_interface *rx_iface = mnet_interface_table_get(iface_table, buf->rx_if);
@@ -256,31 +320,145 @@ static void punt_neigh_ns(struct mctrl_instance *instance, struct mnet_punt_data
 	struct mnet_neigh_ns_hdr *ns_header =
 		mlib_buffer_get_data_with_offset(buf, scratch->ip6_ext_hdrs.ext_upper_proto);
 
-	struct mnet_ip6_t *target_addr;
-	i = 0;
-	while (target_addr != NULL) {
-		if (memcmp(target_addr, mnet_interface_link_local_addr_get(rx_iface, i),
+	if (!mnet_ip6_is_unicast(ns_header->target_addr)) {
+		/* VERIFY: target addr is a "valid" unicast or anycast (unicast) addr */
+		return;
+	}
+
+	/* TODO: The Target Address is a unicast or anycast address for which the
+      node is offering proxy service, or The Target Address is a "tentative" address on which
+      Duplicate Address Detection is being performed [ADDRCONF]. */
+
+	mnet_ip6_t *target_addr = NULL;
+
+	/* We search if the target_addr matches any of the addr of the receieving interface */
+	for (int k = 0; k < rx_iface->n_ip6_link_local_addrs; k++) {
+		if (memcmp(ns_header->target_addr, mnet_interface_link_local_addr_get(rx_iface, k),
 			   sizeof(mnet_ip6_t)) != 0) {
-			i++;
 			continue;
 		}
 
 		/* Found a match */
+		target_addr = &ns_header->target_addr;
+		break;
+	}
+
+	if (!target_addr) /* The packet was not for us or likely miserably spoofed */
+		return;
+
+	/* Creating the NA packet */
+	uint8_t send_na_unsoliticed = 0;
+	if (mnet_ip6_is_unspecified(ip6_header->sa)) {
+
+		/* VERIFY: SA = :: with SLLA option is to be rejected */
+		if (ll_addr_opt)
+			return;
+
+		send_na_unsoliticed = 1;
+	}
+
+	/* Get a free buffer form the rx-punt descriptor ring */
+	struct mlib_ring_desc desc;
+	if (mnet_punt_dev_rx_one(rx_ring, &desc) != 1) {
+		MLIB_LOG_INFO("punt_poll: could not fetch one rx "
+			      "slot from rx_ring ");
+		return;
+	}
+
+	struct mlib_buffer *na_buf =
+		mlib_pool_get_buffer(instance->workers[mctrl_dcore_ids[i]]->pool, desc.buf_idx);
+	MOS_ASSERT(buf != NULL);
+
+	struct mnet_scratch *na_buf_scratch = (void *)na_buf->scratch;
+
+	if (ll_addr_opt != NULL) {
+		/* Store the cache in the neighbor cache entry */
+		struct mnet_neigh_cache_entry *this_nh_entry = neigh_create_or_update_cache_entry(
+			instance, nh_table, buf, (mnet_ether_mac_t *)&ll_addr_opt->addr,
+			&ip6_header->sa);
+
+		if (!this_nh_entry) {
+			MLIB_LOG_ERR("punt_poll: NS failed to get or create nh entry");
+			return;
+		}
+
+		na_buf_scratch->adj_idx = this_nh_entry->adj_idx;
+		/* This stops ip6-rewrite from decrementing hop limit */
+		na_buf_scratch->general_flag = MNET_GENERAL_FLAG_PKT_GENERATED_LOCAL;
+	}
+
+	/* Destination MAC resolution depends on ll addr's presence
+	 */
+	na_buf_scratch->local_metadata.proto =
+		MNET_IP_PROTO_ICMP6;			/* To route through punt-dispatch */
+	na_buf_scratch->icmp.type = MNET_ICMP6_TYPE_NA; /* To route through icmp-write */
+
+	/* Goes through ip6-mcast-write, tx_if being set signifies to ip6-icmp-write that it
+	 * goes to ip6-mcast-write */
+	na_buf_scratch->local_metadata.tx_if = buf->rx_if;
+
+	struct mnet_ip6_header *na_ip6_header = mlib_buffer_get_data(na_buf);
+	if (send_na_unsoliticed) {
+		memcpy(na_ip6_header->da, MNET_IP6_MCAST_ALL_NODES, sizeof(mnet_ip6_t));
+		/* Setting the flag accordingly */
+		na_buf_scratch->l2_flag = MNET_L2_TYPE_MULTICAST;
+		na_buf_scratch->l3_flag = MNET_L3_TYPE_MULTICAST;
+	} else {
+		memcpy(na_ip6_header->da, ip6_header->sa, sizeof(mnet_ip6_t));
+		na_buf_scratch->l2_flag = MNET_L2_TYPE_UNICAST;
+		na_buf_scratch->l3_flag = MNET_L3_TYPE_UNICAST;
+	}
+	memcpy(na_ip6_header->sa, target_addr, sizeof(mnet_ip6_t));
+
+	struct mnet_neigh_na_hdr *na_header =
+		mlib_buffer_get_data_with_offset(na_buf, sizeof(*na_ip6_header));
+
+	na_header->icmp_hdr_common.type = MNET_ICMP6_TYPE_NA;
+	na_header->icmp_hdr_common.code = 0;
+	na_header->flags = send_na_unsoliticed == 1 ? 0 : MNET_NEIGH_NA_FLAG_SOLICITED_FLAG;
+	/* TODO: Override should be set to 0 for ip6_header->sa == anycast */
+	na_header->flags |= MNET_NEIGH_NA_FLAG_ROUTER_FLAG | MNET_NEIGH_NA_FLAG_OVERRIDE_FLAG;
+
+	na_header->_res_ = 0;
+	na_header->_res__ = 0;
+
+	/* For unsolicited addrs, the target_addr cannot be a multicast */
+	memcpy(&na_header->target_addr, target_addr, sizeof(mnet_ip6_t));
+	MOS_ASSERT(!mnet_ip6_is_multicast(na_header->target_addr));
+
+	/* Setting option target link layer address. MUST on unsolicited. SHOULD on solicited */
+	struct mnet_neigh_options_ll_addr *na_target_ll_addr_header =
+		mlib_buffer_get_data_with_offset(na_buf,
+						 sizeof(*na_ip6_header) + sizeof(*na_header));
+	na_target_ll_addr_header->common.type = MNET_NEIGH_OPTIONS_TYPE_TARGET_LL_ADDR;
+	na_target_ll_addr_header->common.len =
+		1; /* common.len requires length in units of 8 octets */
+
+	memcpy(na_target_ll_addr_header->addr, rx_iface->mac, sizeof(mnet_ether_mac_t));
+
+	na_buf->data_len = sizeof(struct mnet_ip6_header) + sizeof(struct mnet_neigh_ns_hdr) +
+			   sizeof(struct mnet_neigh_options_ll_addr) + sizeof(mnet_ether_mac_t);
+
+	if (mnet_punt_dev_tx(rx_ring, 1) != 0) {
+		MLIB_LOG_ERR("punt_poll: couldn't tx to punt");
+		return;
 	}
 }
 
-static void punt_learn_neigh(struct mctrl_instance *instance, struct mnet_punt_data *data,
+static void punt_learn_neigh(struct mctrl_instance *instance, struct mnet_punt_data *punt_port_data,
 			     uint8_t i, struct mlib_buffer *buf)
 {
 	struct mnet_scratch *scratch = (void *)buf->scratch;
 
 	switch (scratch->icmp.type) {
 	case MNET_ICMP6_TYPE_RS:
-		punt_neigh_rs(instance, data, i, buf);
+		punt_neigh_rs(instance, punt_port_data, i, buf);
 		break;
 	case MNET_ICMP6_TYPE_RA:
 	case MNET_ICMP6_TYPE_NA:
 	case MNET_ICMP6_TYPE_NS:
+		punt_neigh_ns(instance, punt_port_data, i, buf);
+		break;
 	default:
 		break;
 	}

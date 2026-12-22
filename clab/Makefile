@@ -8,6 +8,7 @@ stop-example:
 
 mos-image-build:
 	sudo docker build -t mos-qemu .
+	sudo docker build -t mos-host ./hosts
 
 build-kernel:
 	sudo $(MAKE) -C ../ kernel-clab

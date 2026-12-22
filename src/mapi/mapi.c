@@ -353,6 +353,14 @@ int mapi_lko_replace(void **modules, uint32_t slot, const struct mnet_fib_lko_co
 	return lko_write(modules, slot, c, 1);
 }
 
+int mapi_lko_set_reserved(void **modules, uint32_t slot, const struct mnet_fib_lko_config_static *c)
+{
+	if (slot < MNET_FIB_LKO_RES_FIRST || slot >= MNET_FIB_LKO_MAX_N)
+		return -EINVAL;
+
+	return lko_write(modules, slot, c, 0);
+}
+
 int mapi_lko_replace_reserved(void **modules, uint32_t slot,
 			       const struct mnet_fib_lko_config_static *c)
 {
@@ -374,6 +382,23 @@ int mapi_adj_replace(void **modules, uint32_t slot, const struct mnet_fib_adj_co
 {
 	if (slot >= MNET_FIB_ADJ_RES_FIRST)
 		return -EPERM;
+
+	return adj_write(modules, slot, c, 1);
+}
+
+int mapi_adj_set_reserved(void **modules, uint32_t slot, const struct mnet_fib_adj_config_static *c)
+{
+	if (slot < MNET_FIB_ADJ_RES_FIRST || slot >= MNET_FIB_ADJ_MAX_N)
+		return -EINVAL;
+
+	return adj_write(modules, slot, c, 0);
+}
+
+int mapi_adj_replace_reserved(void **modules, uint32_t slot,
+			      const struct mnet_fib_adj_config_static *c)
+{
+	if (slot < MNET_FIB_ADJ_RES_FIRST || slot >= MNET_FIB_ADJ_MAX_N)
+		return -EINVAL;
 
 	return adj_write(modules, slot, c, 1);
 }
@@ -420,6 +445,24 @@ int mapi_seg6_local_replace(void **modules, uint32_t slot,
 	return seg6_local_write(modules, slot, c, 1);
 }
 
+int mapi_seg6_local_set_reserved(void **modules, uint32_t slot,
+				 const struct mnet_fib_seg6_config_static *c)
+{
+	if (slot < MNET_FIB_SEG6_RES_FIRST || slot >= MNET_FIB_SEG6_MAX_N)
+		return -EINVAL;
+
+	return seg6_local_write(modules, slot, c, 0);
+}
+
+int mapi_seg6_local_replace_reserved(void **modules, uint32_t slot,
+				     const struct mnet_fib_seg6_config_static *c)
+{
+	if (slot < MNET_FIB_SEG6_RES_FIRST || slot >= MNET_FIB_SEG6_MAX_N)
+		return -EINVAL;
+
+	return seg6_local_write(modules, slot, c, 1);
+}
+
 int mapi_seg6_encap_set(void **modules, uint32_t slot,
 			const struct mnet_fib_seg6_encap_config_static *c)
 {
@@ -438,13 +481,28 @@ int mapi_seg6_encap_replace(void **modules, uint32_t slot,
 	return seg6_encap_write(modules, slot, c, 1);
 }
 
+int mapi_seg6_encap_set_reserved(void **modules, uint32_t slot,
+				 const struct mnet_fib_seg6_encap_config_static *c)
+{
+	if (slot < MNET_FIB_SEG6_RES_FIRST || slot >= MNET_FIB_SEG6_MAX_N)
+		return -EINVAL;
+
+	return seg6_encap_write(modules, slot, c, 0);
+}
+
+int mapi_seg6_encap_replace_reserved(void **modules, uint32_t slot,
+				     const struct mnet_fib_seg6_encap_config_static *c)
+{
+	if (slot < MNET_FIB_SEG6_RES_FIRST || slot >= MNET_FIB_SEG6_MAX_N)
+		return -EINVAL;
+
+	return seg6_encap_write(modules, slot, c, 1);
+}
+
 /* Busy is checked before unreffing, so a refused delete changes nothing */
 
-int mapi_adj_clear(void **modules, uint32_t slot)
+static int adj_clear(void **modules, uint32_t slot)
 {
-	if (slot >= MNET_FIB_ADJ_RES_FIRST)
-		return -EPERM;
-
 	struct mnet_fib_adj_table *table = modules[MNET_WM_ADJ_TABLE];
 	MOS_ASSERT(table != NULL);
 
@@ -454,11 +512,24 @@ int mapi_adj_clear(void **modules, uint32_t slot)
 	return mnet_fib_adj_table_clear(table, slot);
 }
 
-int mapi_lko_clear(void **modules, uint32_t slot)
+int mapi_adj_clear(void **modules, uint32_t slot)
 {
-	if (slot >= MNET_FIB_LKO_RES_FIRST)
+	if (slot >= MNET_FIB_ADJ_RES_FIRST)
 		return -EPERM;
 
+	return adj_clear(modules, slot);
+}
+
+int mapi_adj_clear_reserved(void **modules, uint32_t slot)
+{
+	if (slot < MNET_FIB_ADJ_RES_FIRST || slot >= MNET_FIB_ADJ_MAX_N)
+		return -EINVAL;
+
+	return adj_clear(modules, slot);
+}
+
+static int lko_clear(void **modules, uint32_t slot)
+{
 	struct mnet_fib_lko_table *table = modules[MNET_WM_LKO_TABLE];
 	MOS_ASSERT(table != NULL);
 
@@ -479,11 +550,24 @@ int mapi_lko_clear(void **modules, uint32_t slot)
 	return 0;
 }
 
-int mapi_seg6_local_clear(void **modules, uint32_t slot)
+int mapi_lko_clear(void **modules, uint32_t slot)
 {
-	if (slot >= MNET_FIB_SEG6_RES_FIRST)
+	if (slot >= MNET_FIB_LKO_RES_FIRST)
 		return -EPERM;
 
+	return lko_clear(modules, slot);
+}
+
+int mapi_lko_clear_reserved(void **modules, uint32_t slot)
+{
+	if (slot < MNET_FIB_LKO_RES_FIRST || slot >= MNET_FIB_LKO_MAX_N)
+		return -EINVAL;
+
+	return lko_clear(modules, slot);
+}
+
+static int seg6_local_clear(void **modules, uint32_t slot)
+{
 	struct mnet_fib_seg6_local_table *table = modules[MNET_WM_SEG6_LOCAL_TABLE];
 	struct mnet_fib_adj_table *adj_table = modules[MNET_WM_ADJ_TABLE];
 	MOS_ASSERT(adj_table != NULL);
@@ -507,11 +591,24 @@ int mapi_seg6_local_clear(void **modules, uint32_t slot)
 	return 0;
 }
 
-int mapi_seg6_encap_clear(void **modules, uint32_t slot)
+int mapi_seg6_local_clear(void **modules, uint32_t slot)
 {
 	if (slot >= MNET_FIB_SEG6_RES_FIRST)
 		return -EPERM;
 
+	return seg6_local_clear(modules, slot);
+}
+
+int mapi_seg6_local_clear_reserved(void **modules, uint32_t slot)
+{
+	if (slot < MNET_FIB_SEG6_RES_FIRST || slot >= MNET_FIB_SEG6_MAX_N)
+		return -EINVAL;
+
+	return seg6_local_clear(modules, slot);
+}
+
+static int seg6_encap_clear(void **modules, uint32_t slot)
+{
 	struct mnet_fib_seg6_encap_table *table = modules[MNET_WM_SEG6_ENCAP_TABLE];
 	MOS_ASSERT(table != NULL);
 
@@ -519,6 +616,22 @@ int mapi_seg6_encap_clear(void **modules, uint32_t slot)
 		return -ENOENT;
 
 	return mnet_fib_seg6_encap_table_clear(table, slot);
+}
+
+int mapi_seg6_encap_clear(void **modules, uint32_t slot)
+{
+	if (slot >= MNET_FIB_SEG6_RES_FIRST)
+		return -EPERM;
+
+	return seg6_encap_clear(modules, slot);
+}
+
+int mapi_seg6_encap_clear_reserved(void **modules, uint32_t slot)
+{
+	if (slot < MNET_FIB_SEG6_RES_FIRST || slot >= MNET_FIB_SEG6_MAX_N)
+		return -EINVAL;
+
+	return seg6_encap_clear(modules, slot);
 }
 
 int mapi_route_del(void **modules, const struct mnet_fib_route_config_static *c)

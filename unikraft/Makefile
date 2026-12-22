@@ -1,5 +1,6 @@
 .PHONY: clean
 
+
 # Unikraft's own make, skipping kraft's ~5 s of overhead. Needs a prior `make configure`.
 BUILD_DIR ?= $(CURDIR)/.unikraft/build
 build:
@@ -12,7 +13,8 @@ build:
 		-j$(shell nproc)
 	python3 compdb.py $(BUILD_DIR)/compile_commands.json compile_commands.json
 
-clab-build: export EXTRA_CFLAGS=-DMOS_LOW_RES_IRQ_MODE
+CLAB_OPT ?= -Og
+clab-build: export EXTRA_CFLAGS=-DMOS_LOW_RES_IRQ_MODE $(CLAB_OPT)
 clab-build: BUILD_DIR=$(CURDIR)/.unikraft/clab-build
 clab-build: build
 

@@ -47,10 +47,11 @@ static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this
 	MLIB_PROBE_BEGIN(MLIB_PROBE_IPREWRITE);
 	for (size_t i = 0; i < frame->count; i++) {
 		struct mlib_buffer *buf = mlib_pool_get_buffer(worker->pool, frame->bufs[i]);
-		struct mnet_ip6_header *ip6_hdr_ptr = mlib_buffer_get_data(buf);
-		ip6_hdr_ptr->hop_limit--;
-
 		struct mnet_scratch *scratch = mlib_buffer_get_scratch(buf);
+		struct mnet_ip6_header *ip6_hdr_ptr = mlib_buffer_get_data(buf);
+
+		if (__mos_likely(!(scratch->general_flag & MNET_GENERAL_FLAG_PKT_GENERATED_LOCAL)))
+			ip6_hdr_ptr->hop_limit--;
 
 		if (scratch->adj_idx == mnet_fib_adj_table_IDX_INVALID) {
 			MLIB_LOG_WARN("buffer has no adj_idx, dropping...");

@@ -50,8 +50,8 @@ struct __attribute__((packed)) mnet_scratch {
 	uint8_t l3_flag;
 
 	/* MNET_GENERAL_FLAG_* */
-	/* writer: punt-dispatch */
-	/* reader: none yet */
+	/* writer: punt-dispatch punt_poll:NS */
+	/* reader: ip6-rewrite */
 	uint8_t general_flag;
 
 	/* writer: seg6-decap (End.DT6 table); 0 from the template */
