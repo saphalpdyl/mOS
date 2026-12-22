@@ -10,6 +10,10 @@
 
 #define MNET_FIB_SEG6_MAX_N MNET_FIB_LKO_MAX_N
 
+/* Both seg6 tables: the top RES_N slots belong to mOS itself; mapi refuses them to users */
+#define MNET_FIB_SEG6_RES_N	64
+#define MNET_FIB_SEG6_RES_FIRST (MNET_FIB_SEG6_MAX_N - MNET_FIB_SEG6_RES_N)
+
 #define MNET_SEG6_LOCAL_END	0x0001
 #define MNET_SEG6_LOCAL_END_X	0x0005
 #define MNET_SEG6_LOCAL_END_DT4 0x0013

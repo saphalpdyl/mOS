@@ -58,6 +58,15 @@ enum object_type {
   OBJECT_ROUTE = 4;
   OBJECT_SEG6_LOCAL = 5;
   OBJECT_SEG6_ENCAP = 6;
+  OBJECT_NEIGH = 7;
+}
+
+// Same values as MNET_NEIGH_CACHE_STATE_*
+enum neigh_state {
+  NEIGH_STATE_UNSPEC = 0;
+  NEIGH_STATE_REACHABLE = 1;
+  NEIGH_STATE_STALE = 2;
+  NEIGH_STATE_INCOMPLETE = 3;
 }
 
 // An object's own key: its name or its index (slot), never both
@@ -140,6 +149,19 @@ message seg6_encap {
   seg6_encap_behavior behavior = 3;
   bytes encap_sa = 4;
   repeated bytes sids = 5;
+}
+
+// A neighbour cache entry; read-only, mOS learns these itself
+message neigh {
+  uint32 index = 1;
+  string iface_name = 2;
+  uint32 iface_index = 3;
+  bytes addr = 4;
+  bytes mac = 5;
+  neigh_state state = 6;
+  bool is_router = 7;
+  string adj_name = 8;
+  uint32 adj_index = 9;
 }
 
 // list returns up to a page of objects starting at cursor; reply.next_cursor 0 means done
@@ -252,6 +274,11 @@ message seg6_encap_list {
   uint32 next_cursor = 2;
 }
 
+message neigh_list {
+  repeated neigh neighs = 1;
+  uint32 next_cursor = 2;
+}
+
 message dcore_runtime_list {
   repeated dcore_runtime dcores = 1;
 }
@@ -276,5 +303,6 @@ message reply {
     dcore_runtime_list dcores = 18;
     ping_session_request_reply ping_result = 19;
     ping_poll_reply ping_poll_reply = 20;
+    neigh_list neighs = 21;
   }
 }

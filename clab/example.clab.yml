@@ -12,8 +12,10 @@ topology:
       # gdb: attach to localhost:1234 with unikraft/.unikraft/clab-build/*.dbg as symbols
       ports:
         - 1234:1234
-      env:
-        MOS_GDB: wait  # 1: gdb server on; wait: also paused at boot
+      # env:
+      #   MOS_GDB: wait  # 1: gdb server on; wait: also paused at boot
+      exec:
+        - mosctl lc start
 
     host1:
       kind: linux

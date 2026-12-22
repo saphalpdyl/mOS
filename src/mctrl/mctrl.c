@@ -28,6 +28,7 @@
 #include "mos/mnet/ip6/icmp6.h"
 #include "mos/mnet/ip6/ip6.h"
 #include "mos/mnet/ip6/ip6_hdr.h"
+#include "mos/mnet/ip6/ip6_neigh.h"
 #include "mos/mnet/mnet.h"
 #include "mos/mnet/srv6/seg6.h"
 
@@ -143,7 +144,7 @@ int adj_set(struct mctrl_instance *mi, const mos_adj *a, int replace, uint32_t *
 	int is_new = slot == 0;
 	if (!is_new && !replace)
 		return -EEXIST;
-	if (is_new && (slot = FREE_SLOT(table, MNET_FIB_ADJ_MAX_N)) == 0)
+	if (is_new && (slot = FREE_SLOT(table, MNET_FIB_ADJ_RES_FIRST)) == 0)
 		return -ENOSPC;
 
 	struct mnet_fib_adj_config_static c = {
@@ -189,7 +190,7 @@ int lko_set(struct mctrl_instance *mi, const mos_lko *l, int replace, uint32_t *
 	int is_new = slot == 0;
 	if (!is_new && !replace)
 		return -EEXIST;
-	if (is_new && (slot = FREE_SLOT(table, MNET_FIB_LKO_MAX_N)) == 0)
+	if (is_new && (slot = FREE_SLOT(table, MNET_FIB_LKO_RES_FIRST)) == 0)
 		return -ENOSPC;
 
 	struct mnet_fib_lko_config_static c = {
@@ -232,7 +233,7 @@ int seg6_local_set(struct mctrl_instance *mi, const mos_seg6_local *s, int repla
 	int is_new = slot == 0;
 	if (!is_new && !replace)
 		return -EEXIST;
-	if (is_new && (slot = FREE_SLOT(table, MNET_FIB_SEG6_MAX_N)) == 0)
+	if (is_new && (slot = FREE_SLOT(table, MNET_FIB_SEG6_RES_FIRST)) == 0)
 		return -ENOSPC;
 
 	struct mnet_fib_seg6_config_static c = {
@@ -270,7 +271,7 @@ int seg6_encap_set(struct mctrl_instance *mi, const mos_seg6_encap *e, int repla
 	int is_new = slot == 0;
 	if (!is_new && !replace)
 		return -EEXIST;
-	if (is_new && (slot = FREE_SLOT(table, MNET_FIB_SEG6_MAX_N)) == 0)
+	if (is_new && (slot = FREE_SLOT(table, MNET_FIB_SEG6_RES_FIRST)) == 0)
 		return -ENOSPC;
 
 	mnet_ip6_t sids[8];
@@ -636,6 +637,42 @@ void list_seg6_encaps(struct mctrl_instance *mi, uint32_t cursor, mos_reply *rep
 	out->next_cursor = slot < MNET_FIB_SEG6_MAX_N ? slot : 0;
 }
 
+void list_neighs(struct mctrl_instance *mi, uint32_t cursor, mos_reply *rep)
+{
+	mos_neigh_list *out = &rep->result.neighs;
+	rep->which_result = mos_reply_neighs_tag;
+
+	struct mnet_neigh_cache_table *table = mi->glts_store.modules[MNET_WM_NEIGH_CACHE_TABLE];
+	struct mnet_interface_table *ifaces = mi->glts_store.modules[MNET_WM_IFACE_TABLE];
+	MOS_ASSERT(table != NULL);
+	MOS_ASSERT(ifaces != NULL);
+
+	uint32_t slot = cursor ? cursor : mnet_neigh_cache_table_IDX_FIRST;
+	for (; slot < MNET_NEIGH_CACHE_MAX_N && out->neighs_count < LIST_PAGE; slot++) {
+		struct mnet_neigh_cache_entry *e = mnet_neigh_cache_table_get(table, slot);
+		if (!e)
+			continue;
+
+		mos_neigh *o = &out->neighs[out->neighs_count++];
+		o->index = slot;
+		o->iface_index = e->ifindex;
+
+		struct mnet_interface *iface = mnet_interface_table_get(ifaces, e->ifindex);
+		if (iface)
+			snprintf(o->iface_name, sizeof(o->iface_name), "%s", iface->name);
+
+		memcpy(o->addr, e->neigh_addr, sizeof(o->addr));
+		memcpy(o->mac, e->neigh_mac, sizeof(o->mac));
+		o->state = (mos_neigh_state)e->state;
+		o->is_router = e->is_router;
+		o->adj_index = e->adj_idx;
+		snprintf(o->adj_name, sizeof(o->adj_name), "%s",
+			 mctrl_slot_to_name(mi, MNET_WM_ADJ_TABLE, e->adj_idx));
+	}
+
+	out->next_cursor = slot < MNET_NEIGH_CACHE_MAX_N ? slot : 0;
+}
+
 int list(struct mctrl_instance *mi, const mos_list *l, mos_reply *rep)
 {
 	switch (l->type) {
@@ -656,6 +693,9 @@ int list(struct mctrl_instance *mi, const mos_list *l, mos_reply *rep)
 		return 0;
 	case mos_object_type_OBJECT_SEG6_ENCAP:
 		list_seg6_encaps(mi, l->cursor, rep);
+		return 0;
+	case mos_object_type_OBJECT_NEIGH:
+		list_neighs(mi, l->cursor, rep);
 		return 0;
 	default:
 		return -EINVAL;

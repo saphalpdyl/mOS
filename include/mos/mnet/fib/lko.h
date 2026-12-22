@@ -12,7 +12,11 @@
 
 #define MNET_FIB_LKO_MAX_N 131072
 
-#define MNET_FIB_LKO_RES_LOCAL MNET_FIB_LKO_MAX_N - 1
+/* The top RES_N slots belong to mOS itself; mapi refuses them to users */
+#define MNET_FIB_LKO_RES_N     64
+#define MNET_FIB_LKO_RES_FIRST (MNET_FIB_LKO_MAX_N - MNET_FIB_LKO_RES_N)
+
+#define MNET_FIB_LKO_RES_LOCAL (MNET_FIB_LKO_MAX_N - 1)
 
 typedef enum {
 	MNET_FIB_LKO_DROP,

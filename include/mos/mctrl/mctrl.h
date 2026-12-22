@@ -37,6 +37,7 @@ void list_lkos(struct mctrl_instance *mi, uint32_t cursor, mos_reply *rep);
 void list_routes(struct mctrl_instance *mi, uint32_t cursor, mos_reply *rep);
 void list_seg6_locals(struct mctrl_instance *mi, uint32_t cursor, mos_reply *rep);
 void list_seg6_encaps(struct mctrl_instance *mi, uint32_t cursor, mos_reply *rep);
+void list_neighs(struct mctrl_instance *mi, uint32_t cursor, mos_reply *rep);
 int list(struct mctrl_instance *mi, const mos_list *l, mos_reply *rep);
 int dcores_get_runtime(struct mctrl_instance *mi, mos_reply *rep);
 

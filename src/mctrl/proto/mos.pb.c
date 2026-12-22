@@ -36,6 +36,9 @@ PB_BIND(mos_seg6_local, mos_seg6_local, AUTO)
 PB_BIND(mos_seg6_encap, mos_seg6_encap, AUTO)
 
 
+PB_BIND(mos_neigh, mos_neigh, AUTO)
+
+
 PB_BIND(mos_list, mos_list, AUTO)
 
 
@@ -78,10 +81,15 @@ PB_BIND(mos_seg6_local_list, mos_seg6_local_list, 2)
 PB_BIND(mos_seg6_encap_list, mos_seg6_encap_list, 2)
 
 
+PB_BIND(mos_neigh_list, mos_neigh_list, 2)
+
+
 PB_BIND(mos_dcore_runtime_list, mos_dcore_runtime_list, 2)
 
 
 PB_BIND(mos_reply, mos_reply, 4)
+
+
 
 
 

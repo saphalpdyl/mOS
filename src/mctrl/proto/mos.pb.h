@@ -55,8 +55,17 @@ typedef enum _mos_object_type {
     mos_object_type_OBJECT_LKO = 3,
     mos_object_type_OBJECT_ROUTE = 4,
     mos_object_type_OBJECT_SEG6_LOCAL = 5,
-    mos_object_type_OBJECT_SEG6_ENCAP = 6
+    mos_object_type_OBJECT_SEG6_ENCAP = 6,
+    mos_object_type_OBJECT_NEIGH = 7
 } mos_object_type;
+
+/* Same values as MNET_NEIGH_CACHE_STATE_* */
+typedef enum _mos_neigh_state {
+    mos_neigh_state_NEIGH_STATE_UNSPEC = 0,
+    mos_neigh_state_NEIGH_STATE_REACHABLE = 1,
+    mos_neigh_state_NEIGH_STATE_STALE = 2,
+    mos_neigh_state_NEIGH_STATE_INCOMPLETE = 3
+} mos_neigh_state;
 
 /* Struct definitions */
 /* An object's own key: its name or its index (slot), never both */
@@ -144,6 +153,19 @@ typedef struct _mos_seg6_encap {
     pb_size_t sids_count;
     pb_byte_t sids[8][16];
 } mos_seg6_encap;
+
+/* A neighbour cache entry; read-only, mOS learns these itself */
+typedef struct _mos_neigh {
+    uint32_t index;
+    char iface_name[32];
+    uint32_t iface_index;
+    pb_byte_t addr[16];
+    pb_byte_t mac[6];
+    mos_neigh_state state;
+    bool is_router;
+    char adj_name[32];
+    uint32_t adj_index;
+} mos_neigh;
 
 /* list returns up to a page of objects starting at cursor; reply.next_cursor 0 means done */
 typedef struct _mos_list {
@@ -255,6 +277,12 @@ typedef struct _mos_seg6_encap_list {
     uint32_t next_cursor;
 } mos_seg6_encap_list;
 
+typedef struct _mos_neigh_list {
+    pb_size_t neighs_count;
+    mos_neigh neighs[16];
+    uint32_t next_cursor;
+} mos_neigh_list;
+
 typedef struct _mos_dcore_runtime_list {
     pb_size_t dcores_count;
     mos_dcore_runtime dcores[16];
@@ -277,6 +305,7 @@ typedef struct _mos_reply {
         mos_dcore_runtime_list dcores;
         mos_ping_session_request_reply ping_result;
         mos_ping_poll_reply ping_poll_reply;
+        mos_neigh_list neighs;
     } result;
 } mos_reply;
 
@@ -303,8 +332,12 @@ extern "C" {
 #define _mos_seg6_encap_behavior_ARRAYSIZE ((mos_seg6_encap_behavior)(mos_seg6_encap_behavior_SEG6_ENCAP_H_L2_RED+1))
 
 #define _mos_object_type_MIN mos_object_type_OBJECT_UNSPEC
-#define _mos_object_type_MAX mos_object_type_OBJECT_SEG6_ENCAP
-#define _mos_object_type_ARRAYSIZE ((mos_object_type)(mos_object_type_OBJECT_SEG6_ENCAP+1))
+#define _mos_object_type_MAX mos_object_type_OBJECT_NEIGH
+#define _mos_object_type_ARRAYSIZE ((mos_object_type)(mos_object_type_OBJECT_NEIGH+1))
+
+#define _mos_neigh_state_MIN mos_neigh_state_NEIGH_STATE_UNSPEC
+#define _mos_neigh_state_MAX mos_neigh_state_NEIGH_STATE_INCOMPLETE
+#define _mos_neigh_state_ARRAYSIZE ((mos_neigh_state)(mos_neigh_state_NEIGH_STATE_INCOMPLETE+1))
 
 
 
@@ -320,7 +353,10 @@ extern "C" {
 
 #define mos_seg6_encap_behavior_ENUMTYPE mos_seg6_encap_behavior
 
+#define mos_neigh_state_ENUMTYPE mos_neigh_state
+
 #define mos_list_type_ENUMTYPE mos_object_type
+
 
 
 
@@ -349,6 +385,7 @@ extern "C" {
 #define mos_dcore_runtime_init_default           {0, 0, 0}
 #define mos_seg6_local_init_default              {"", 0, _mos_seg6_local_behavior_MIN, "", 0, 0}
 #define mos_seg6_encap_init_default              {"", 0, _mos_seg6_encap_behavior_MIN, {0}, 0, {{0}, {0}, {0}, {0}, {0}, {0}, {0}, {0}}}
+#define mos_neigh_init_default                   {0, "", 0, {0}, {0}, _mos_neigh_state_MIN, 0, "", 0}
 #define mos_list_init_default                    {_mos_object_type_MIN, 0}
 #define mos_ping_session_request_init_default    {{0}, {0}, 0, 0, 0}
 #define mos_ping_session_request_reply_init_default {0}
@@ -363,6 +400,7 @@ extern "C" {
 #define mos_route_list_init_default              {0, {mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default}, 0}
 #define mos_seg6_local_list_init_default         {0, {mos_seg6_local_init_default, mos_seg6_local_init_default, mos_seg6_local_init_default, mos_seg6_local_init_default, mos_seg6_local_init_default, mos_seg6_local_init_default, mos_seg6_local_init_default, mos_seg6_local_init_default, mos_seg6_local_init_default, mos_seg6_local_init_default, mos_seg6_local_init_default, mos_seg6_local_init_default, mos_seg6_local_init_default, mos_seg6_local_init_default, mos_seg6_local_init_default, mos_seg6_local_init_default}, 0}
 #define mos_seg6_encap_list_init_default         {0, {mos_seg6_encap_init_default, mos_seg6_encap_init_default, mos_seg6_encap_init_default, mos_seg6_encap_init_default, mos_seg6_encap_init_default, mos_seg6_encap_init_default, mos_seg6_encap_init_default, mos_seg6_encap_init_default, mos_seg6_encap_init_default, mos_seg6_encap_init_default, mos_seg6_encap_init_default, mos_seg6_encap_init_default, mos_seg6_encap_init_default, mos_seg6_encap_init_default, mos_seg6_encap_init_default, mos_seg6_encap_init_default}, 0}
+#define mos_neigh_list_init_default              {0, {mos_neigh_init_default, mos_neigh_init_default, mos_neigh_init_default, mos_neigh_init_default, mos_neigh_init_default, mos_neigh_init_default, mos_neigh_init_default, mos_neigh_init_default, mos_neigh_init_default, mos_neigh_init_default, mos_neigh_init_default, mos_neigh_init_default, mos_neigh_init_default, mos_neigh_init_default, mos_neigh_init_default, mos_neigh_init_default}, 0}
 #define mos_dcore_runtime_list_init_default      {0, {mos_dcore_runtime_init_default, mos_dcore_runtime_init_default, mos_dcore_runtime_init_default, mos_dcore_runtime_init_default, mos_dcore_runtime_init_default, mos_dcore_runtime_init_default, mos_dcore_runtime_init_default, mos_dcore_runtime_init_default, mos_dcore_runtime_init_default, mos_dcore_runtime_init_default, mos_dcore_runtime_init_default, mos_dcore_runtime_init_default, mos_dcore_runtime_init_default, mos_dcore_runtime_init_default, mos_dcore_runtime_init_default, mos_dcore_runtime_init_default}}
 #define mos_reply_init_default                   {0, 0, 0, {mos_set_result_init_default}}
 #define mos_key_init_zero                        {"", 0}
@@ -375,6 +413,7 @@ extern "C" {
 #define mos_dcore_runtime_init_zero              {0, 0, 0}
 #define mos_seg6_local_init_zero                 {"", 0, _mos_seg6_local_behavior_MIN, "", 0, 0}
 #define mos_seg6_encap_init_zero                 {"", 0, _mos_seg6_encap_behavior_MIN, {0}, 0, {{0}, {0}, {0}, {0}, {0}, {0}, {0}, {0}}}
+#define mos_neigh_init_zero                      {0, "", 0, {0}, {0}, _mos_neigh_state_MIN, 0, "", 0}
 #define mos_list_init_zero                       {_mos_object_type_MIN, 0}
 #define mos_ping_session_request_init_zero       {{0}, {0}, 0, 0, 0}
 #define mos_ping_session_request_reply_init_zero {0}
@@ -389,6 +428,7 @@ extern "C" {
 #define mos_route_list_init_zero                 {0, {mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero}, 0}
 #define mos_seg6_local_list_init_zero            {0, {mos_seg6_local_init_zero, mos_seg6_local_init_zero, mos_seg6_local_init_zero, mos_seg6_local_init_zero, mos_seg6_local_init_zero, mos_seg6_local_init_zero, mos_seg6_local_init_zero, mos_seg6_local_init_zero, mos_seg6_local_init_zero, mos_seg6_local_init_zero, mos_seg6_local_init_zero, mos_seg6_local_init_zero, mos_seg6_local_init_zero, mos_seg6_local_init_zero, mos_seg6_local_init_zero, mos_seg6_local_init_zero}, 0}
 #define mos_seg6_encap_list_init_zero            {0, {mos_seg6_encap_init_zero, mos_seg6_encap_init_zero, mos_seg6_encap_init_zero, mos_seg6_encap_init_zero, mos_seg6_encap_init_zero, mos_seg6_encap_init_zero, mos_seg6_encap_init_zero, mos_seg6_encap_init_zero, mos_seg6_encap_init_zero, mos_seg6_encap_init_zero, mos_seg6_encap_init_zero, mos_seg6_encap_init_zero, mos_seg6_encap_init_zero, mos_seg6_encap_init_zero, mos_seg6_encap_init_zero, mos_seg6_encap_init_zero}, 0}
+#define mos_neigh_list_init_zero                 {0, {mos_neigh_init_zero, mos_neigh_init_zero, mos_neigh_init_zero, mos_neigh_init_zero, mos_neigh_init_zero, mos_neigh_init_zero, mos_neigh_init_zero, mos_neigh_init_zero, mos_neigh_init_zero, mos_neigh_init_zero, mos_neigh_init_zero, mos_neigh_init_zero, mos_neigh_init_zero, mos_neigh_init_zero, mos_neigh_init_zero, mos_neigh_init_zero}, 0}
 #define mos_dcore_runtime_list_init_zero         {0, {mos_dcore_runtime_init_zero, mos_dcore_runtime_init_zero, mos_dcore_runtime_init_zero, mos_dcore_runtime_init_zero, mos_dcore_runtime_init_zero, mos_dcore_runtime_init_zero, mos_dcore_runtime_init_zero, mos_dcore_runtime_init_zero, mos_dcore_runtime_init_zero, mos_dcore_runtime_init_zero, mos_dcore_runtime_init_zero, mos_dcore_runtime_init_zero, mos_dcore_runtime_init_zero, mos_dcore_runtime_init_zero, mos_dcore_runtime_init_zero, mos_dcore_runtime_init_zero}}
 #define mos_reply_init_zero                      {0, 0, 0, {mos_set_result_init_zero}}
 
@@ -436,6 +476,15 @@ extern "C" {
 #define mos_seg6_encap_behavior_tag              3
 #define mos_seg6_encap_encap_sa_tag              4
 #define mos_seg6_encap_sids_tag                  5
+#define mos_neigh_index_tag                      1
+#define mos_neigh_iface_name_tag                 2
+#define mos_neigh_iface_index_tag                3
+#define mos_neigh_addr_tag                       4
+#define mos_neigh_mac_tag                        5
+#define mos_neigh_state_tag                      6
+#define mos_neigh_is_router_tag                  7
+#define mos_neigh_adj_name_tag                   8
+#define mos_neigh_adj_index_tag                  9
 #define mos_list_type_tag                        1
 #define mos_list_cursor_tag                      2
 #define mos_ping_session_request_da_tag          1
@@ -486,6 +535,8 @@ extern "C" {
 #define mos_seg6_local_list_next_cursor_tag      2
 #define mos_seg6_encap_list_seg6_encaps_tag      1
 #define mos_seg6_encap_list_next_cursor_tag      2
+#define mos_neigh_list_neighs_tag                1
+#define mos_neigh_list_next_cursor_tag           2
 #define mos_dcore_runtime_list_dcores_tag        1
 #define mos_reply_id_tag                         1
 #define mos_reply_err_tag                        2
@@ -500,6 +551,7 @@ extern "C" {
 #define mos_reply_dcores_tag                     18
 #define mos_reply_ping_result_tag                19
 #define mos_reply_ping_poll_reply_tag            20
+#define mos_reply_neighs_tag                     21
 
 /* Struct field encoding specification for nanopb */
 #define mos_key_FIELDLIST(X, a) \
@@ -587,6 +639,19 @@ X(a, STATIC,   SINGULAR, FIXED_LENGTH_BYTES, encap_sa,          4) \
 X(a, STATIC,   REPEATED, FIXED_LENGTH_BYTES, sids,              5)
 #define mos_seg6_encap_CALLBACK NULL
 #define mos_seg6_encap_DEFAULT NULL
+
+#define mos_neigh_FIELDLIST(X, a) \
+X(a, STATIC,   SINGULAR, UINT32,   index,             1) \
+X(a, STATIC,   SINGULAR, STRING,   iface_name,        2) \
+X(a, STATIC,   SINGULAR, UINT32,   iface_index,       3) \
+X(a, STATIC,   SINGULAR, FIXED_LENGTH_BYTES, addr,              4) \
+X(a, STATIC,   SINGULAR, FIXED_LENGTH_BYTES, mac,               5) \
+X(a, STATIC,   SINGULAR, UENUM,    state,             6) \
+X(a, STATIC,   SINGULAR, BOOL,     is_router,         7) \
+X(a, STATIC,   SINGULAR, STRING,   adj_name,          8) \
+X(a, STATIC,   SINGULAR, UINT32,   adj_index,         9)
+#define mos_neigh_CALLBACK NULL
+#define mos_neigh_DEFAULT NULL
 
 #define mos_list_FIELDLIST(X, a) \
 X(a, STATIC,   SINGULAR, UENUM,    type,              1) \
@@ -720,6 +785,13 @@ X(a, STATIC,   SINGULAR, UINT32,   next_cursor,       2)
 #define mos_seg6_encap_list_DEFAULT NULL
 #define mos_seg6_encap_list_seg6_encaps_MSGTYPE mos_seg6_encap
 
+#define mos_neigh_list_FIELDLIST(X, a) \
+X(a, STATIC,   REPEATED, MESSAGE,  neighs,            1) \
+X(a, STATIC,   SINGULAR, UINT32,   next_cursor,       2)
+#define mos_neigh_list_CALLBACK NULL
+#define mos_neigh_list_DEFAULT NULL
+#define mos_neigh_list_neighs_MSGTYPE mos_neigh
+
 #define mos_dcore_runtime_list_FIELDLIST(X, a) \
 X(a, STATIC,   REPEATED, MESSAGE,  dcores,            1)
 #define mos_dcore_runtime_list_CALLBACK NULL
@@ -739,7 +811,8 @@ X(a, STATIC,   ONEOF,    MESSAGE,  (result,seg6_locals,result.seg6_locals),  16)
 X(a, STATIC,   ONEOF,    MESSAGE,  (result,seg6_encaps,result.seg6_encaps),  17) \
 X(a, STATIC,   ONEOF,    MESSAGE,  (result,dcores,result.dcores),  18) \
 X(a, STATIC,   ONEOF,    MESSAGE,  (result,ping_result,result.ping_result),  19) \
-X(a, STATIC,   ONEOF,    MESSAGE,  (result,ping_poll_reply,result.ping_poll_reply),  20)
+X(a, STATIC,   ONEOF,    MESSAGE,  (result,ping_poll_reply,result.ping_poll_reply),  20) \
+X(a, STATIC,   ONEOF,    MESSAGE,  (result,neighs,result.neighs),  21)
 #define mos_reply_CALLBACK NULL
 #define mos_reply_DEFAULT NULL
 #define mos_reply_result_set_MSGTYPE mos_set_result
@@ -753,6 +826,7 @@ X(a, STATIC,   ONEOF,    MESSAGE,  (result,ping_poll_reply,result.ping_poll_repl
 #define mos_reply_result_dcores_MSGTYPE mos_dcore_runtime_list
 #define mos_reply_result_ping_result_MSGTYPE mos_ping_session_request_reply
 #define mos_reply_result_ping_poll_reply_MSGTYPE mos_ping_poll_reply
+#define mos_reply_result_neighs_MSGTYPE mos_neigh_list
 
 extern const pb_msgdesc_t mos_key_msg;
 extern const pb_msgdesc_t mos_ip6_prefix_msg;
@@ -764,6 +838,7 @@ extern const pb_msgdesc_t mos_route_batch_msg;
 extern const pb_msgdesc_t mos_dcore_runtime_msg;
 extern const pb_msgdesc_t mos_seg6_local_msg;
 extern const pb_msgdesc_t mos_seg6_encap_msg;
+extern const pb_msgdesc_t mos_neigh_msg;
 extern const pb_msgdesc_t mos_list_msg;
 extern const pb_msgdesc_t mos_ping_session_request_msg;
 extern const pb_msgdesc_t mos_ping_session_request_reply_msg;
@@ -778,6 +853,7 @@ extern const pb_msgdesc_t mos_lko_list_msg;
 extern const pb_msgdesc_t mos_route_list_msg;
 extern const pb_msgdesc_t mos_seg6_local_list_msg;
 extern const pb_msgdesc_t mos_seg6_encap_list_msg;
+extern const pb_msgdesc_t mos_neigh_list_msg;
 extern const pb_msgdesc_t mos_dcore_runtime_list_msg;
 extern const pb_msgdesc_t mos_reply_msg;
 
@@ -792,6 +868,7 @@ extern const pb_msgdesc_t mos_reply_msg;
 #define mos_dcore_runtime_fields &mos_dcore_runtime_msg
 #define mos_seg6_local_fields &mos_seg6_local_msg
 #define mos_seg6_encap_fields &mos_seg6_encap_msg
+#define mos_neigh_fields &mos_neigh_msg
 #define mos_list_fields &mos_list_msg
 #define mos_ping_session_request_fields &mos_ping_session_request_msg
 #define mos_ping_session_request_reply_fields &mos_ping_session_request_reply_msg
@@ -806,6 +883,7 @@ extern const pb_msgdesc_t mos_reply_msg;
 #define mos_route_list_fields &mos_route_list_msg
 #define mos_seg6_local_list_fields &mos_seg6_local_list_msg
 #define mos_seg6_encap_list_fields &mos_seg6_encap_list_msg
+#define mos_neigh_list_fields &mos_neigh_list_msg
 #define mos_dcore_runtime_list_fields &mos_dcore_runtime_list_msg
 #define mos_reply_fields &mos_reply_msg
 
@@ -823,6 +901,8 @@ extern const pb_msgdesc_t mos_reply_msg;
 #define mos_list_size                            8
 #define mos_lko_list_size                        1318
 #define mos_lko_size                             80
+#define mos_neigh_list_size                      1862
+#define mos_neigh_size                           114
 #define mos_ping_poll_reply_size                 18
 #define mos_ping_poll_request_size               6
 #define mos_ping_session_request_reply_size      6

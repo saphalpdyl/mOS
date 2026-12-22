@@ -133,7 +133,7 @@ struct mnet_neigh_na_hdr {
 
 #define MNET_NEIGHT_OPTIONS_MAX_WALK_N 4
 
-struct mnet_neigh_options_common {
+struct __mos_packed mnet_neigh_options_common {
 	uint8_t type;
 	uint8_t len;
 };
@@ -172,6 +172,7 @@ struct mnet_neigh_cache_entry {
 	uint32_t adj_idx;
 	uint8_t is_router;
 	uint8_t state;
+	uint32_t ifindex;
 };
 
 MLIB_GLT_DECLARE(mnet_neigh_cache_table, mnet_neigh_cache_entry, MNET_NEIGH_CACHE_MAX_N,

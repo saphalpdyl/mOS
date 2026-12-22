@@ -3,6 +3,8 @@
  * Copyright (c) 2026 saphalpdyl.
  */
 
+#include <stdio.h>
+
 #include "mos/mapi/mapi.h"
 #include "mos/mctrl/ccore.h"
 #include "mos/mlib/core/buffer_pool.h"
@@ -180,13 +182,21 @@ static void punt_neigh_rs(struct mctrl_instance *instance, struct mnet_punt_data
 				return;
 			}
 
+			char adj_name[16];
+			snprintf(adj_name, sizeof(adj_name) / sizeof(char), "nd-%d", adj_idx);
+			if (mctrl_name_set(instance, MNET_WM_ADJ_TABLE, adj_idx, adj_name) != 0) {
+				MLIB_LOG_ERR("punt_poll: could not set ND-adj name ");
+			}
+
 			/* Create the neighbor entry with STALE state */
 			struct mnet_neigh_cache_entry e = {
 				.adj_idx = adj_idx,
 				.is_router = 0,
 				.state = MNET_NEIGH_CACHE_STATE_STALE,
+				.ifindex = buf->rx_if,
 			};
 			memcpy(&e.neigh_addr, ip6_header->sa, sizeof(mnet_ip6_t));
+			memcpy(&e.neigh_mac, ll_addr_opt->addr, sizeof(mnet_ether_mac_t));
 
 			uint32_t nh_idx;
 			if (mnet_neigh_cache_table_append(nh_table, e, &nh_idx) < 0) {
@@ -212,6 +222,50 @@ static void punt_neigh_rs(struct mctrl_instance *instance, struct mnet_punt_data
 
 	if (mnet_punt_dev_tx(rx_ring, 1) != 0) {
 		return;
+	}
+}
+
+static void punt_neigh_ns(struct mctrl_instance *instance, struct mnet_punt_data *data, uint8_t i,
+			  struct mlib_buffer *buf)
+{
+	struct mnet_scratch *scratch = (void *)buf->scratch;
+
+	struct mnet_neigh_cache_table *nh_table =
+		instance->glts_store.modules[MNET_WM_NEIGH_CACHE_TABLE];
+	MOS_ASSERT(nh_table != NULL);
+
+	struct mnet_interface_table *iface_table =
+		instance->glts_store.modules[MNET_WM_IFACE_TABLE];
+
+	struct mlib_ring *rx_ring = &data->rx_rings[i];
+	MOS_ASSERT(rx_ring != NULL);
+
+	/* Get target address */
+	struct mnet_ip6_header *ip6_header = mlib_buffer_get_data(buf);
+
+	uint8_t send_na_unsoliticed = 0;
+	if (mnet_ip6_is_unspecified(ip6_header->sa)) {
+		send_na_unsoliticed = 1;
+	}
+
+	/* Get the link-local address of the RS sender */
+	struct mnet_interface *rx_iface = mnet_interface_table_get(iface_table, buf->rx_if);
+	mnet_ip6_t *link_local_addr = mnet_interface_link_local_addr_get(rx_iface, 0);
+	MOS_ASSERT(link_local_addr != NULL);
+
+	struct mnet_neigh_ns_hdr *ns_header =
+		mlib_buffer_get_data_with_offset(buf, scratch->ip6_ext_hdrs.ext_upper_proto);
+
+	struct mnet_ip6_t *target_addr;
+	i = 0;
+	while (target_addr != NULL) {
+		if (memcmp(target_addr, mnet_interface_link_local_addr_get(rx_iface, i),
+			   sizeof(mnet_ip6_t)) != 0) {
+			i++;
+			continue;
+		}
+
+		/* Found a match */
 	}
 }
 

@@ -221,6 +221,7 @@ type Lists struct {
 	Routes     []*mospb.Route
 	Seg6Locals []*mospb.Seg6Local
 	Seg6Encaps []*mospb.Seg6Encap
+	Neighs     []*mospb.Neigh
 }
 
 // List fetches every page of one object type
@@ -255,6 +256,9 @@ func (c *Client) List(t mospb.ObjectType) (*Lists, error) {
 		case *mospb.Reply_Seg6Encaps:
 			all.Seg6Encaps = append(all.Seg6Encaps, r.Seg6Encaps.Seg6Encaps...)
 			next = r.Seg6Encaps.NextCursor
+		case *mospb.Reply_Neighs:
+			all.Neighs = append(all.Neighs, r.Neighs.Neighs...)
+			next = r.Neighs.NextCursor
 		default:
 			return nil, fmt.Errorf("mOS sent no list")
 		}

@@ -139,7 +139,8 @@ static int adj_write(void **modules, uint32_t slot, const struct mnet_fib_adj_co
 		       : mnet_fib_adj_table_set(table, slot, adj);
 }
 
-int mapi_route_add(void **modules, const struct mnet_fib_route_config_static *c)
+/* A route that points at a reserved lko belongs to mOS. reserved: the caller is mOS itself */
+static int route_add(void **modules, const struct mnet_fib_route_config_static *c, int reserved)
 {
 	struct mnet_fib_lpm_hash_table *table = modules[MNET_WM_ROUTE_TABLE];
 	struct mnet_fib_lko_table *lko_table = modules[MNET_WM_LKO_TABLE];
@@ -156,9 +157,18 @@ int mapi_route_add(void **modules, const struct mnet_fib_route_config_static *c)
 	uint64_t meta = mnet_fib_lpm_gen_meta(c->fib_index, c->prefix_length);
 	uint32_t key = mnet_fib_hash_gen(MNET_FIB_HASH_SEED, &meta, &hi, &lo);
 
+	int new_is_reserved = c->lko_index >= MNET_FIB_LKO_RES_FIRST;
+	if (reserved != new_is_reserved)
+		return reserved ? -EINVAL : -EPERM;
+
 	/* Adding an existing route moves it to the new lko */
 	uint32_t old_lko_index;
 	mnet_fib_lpm_search_in_bucket(table, &old_lko_index, key, meta, hi, lo);
+
+	/* Users can't take over a route mOS installed */
+	if (!reserved && old_lko_index != mnet_fib_lko_table_IDX_INVALID &&
+	    old_lko_index >= MNET_FIB_LKO_RES_FIRST)
+		return -EPERM;
 
 	int res = mnet_fib_lko_table_ref(lko_table, c->lko_index);
 	if (res != 0) {
@@ -177,6 +187,16 @@ int mapi_route_add(void **modules, const struct mnet_fib_route_config_static *c)
 		mnet_fib_lko_table_unref(lko_table, old_lko_index);
 
 	return 0;
+}
+
+int mapi_route_add(void **modules, const struct mnet_fib_route_config_static *c)
+{
+	return route_add(modules, c, 0);
+}
+
+int mapi_route_add_reserved(void **modules, const struct mnet_fib_route_config_static *c)
+{
+	return route_add(modules, c, 1);
 }
 
 static int seg6_local_write(void **modules, uint32_t slot,
@@ -319,21 +339,42 @@ static int seg6_encap_write(void **modules, uint32_t slot,
 
 int mapi_lko_set(void **modules, uint32_t slot, const struct mnet_fib_lko_config_static *c)
 {
+	if (slot >= MNET_FIB_LKO_RES_FIRST)
+		return -EPERM;
+
 	return lko_write(modules, slot, c, 0);
 }
 
 int mapi_lko_replace(void **modules, uint32_t slot, const struct mnet_fib_lko_config_static *c)
 {
+	if (slot >= MNET_FIB_LKO_RES_FIRST)
+		return -EPERM;
+
+	return lko_write(modules, slot, c, 1);
+}
+
+int mapi_lko_replace_reserved(void **modules, uint32_t slot,
+			       const struct mnet_fib_lko_config_static *c)
+{
+	if (slot < MNET_FIB_LKO_RES_FIRST || slot >= MNET_FIB_LKO_MAX_N)
+		return -EINVAL;
+
 	return lko_write(modules, slot, c, 1);
 }
 
 int mapi_adj_set(void **modules, uint32_t slot, const struct mnet_fib_adj_config_static *c)
 {
+	if (slot >= MNET_FIB_ADJ_RES_FIRST)
+		return -EPERM;
+
 	return adj_write(modules, slot, c, 0);
 }
 
 int mapi_adj_replace(void **modules, uint32_t slot, const struct mnet_fib_adj_config_static *c)
 {
+	if (slot >= MNET_FIB_ADJ_RES_FIRST)
+		return -EPERM;
+
 	return adj_write(modules, slot, c, 1);
 }
 
@@ -348,29 +389,52 @@ int mapi_adj_append(void **modules, const struct mnet_fib_adj_config_static *c,
 	if (res != 0)
 		return res;
 
-	return mnet_fib_adj_table_append(table, adj, out_slot);
+	/* mctrl is the only writer, so a plain read of used[] is safe */
+	MOS_RCU_MARK_UNSAFE_OKAY();
+	const uint8_t *used = MOS_RCU_UNSAFE_LOAD_ARR(table->used);
+
+	for (uint32_t slot = MNET_FIB_ADJ_RES_FIRST; slot < MNET_FIB_ADJ_MAX_N; slot++) {
+		if (used[slot] == MLIB_GLT_SLOT_FREE) {
+			*out_slot = slot;
+			return mnet_fib_adj_table_set(table, slot, adj);
+		}
+	}
+
+	return -ENOBUFS;
 }
 
 int mapi_seg6_local_set(void **modules, uint32_t slot, const struct mnet_fib_seg6_config_static *c)
 {
+	if (slot >= MNET_FIB_SEG6_RES_FIRST)
+		return -EPERM;
+
 	return seg6_local_write(modules, slot, c, 0);
 }
 
 int mapi_seg6_local_replace(void **modules, uint32_t slot,
 			    const struct mnet_fib_seg6_config_static *c)
 {
+	if (slot >= MNET_FIB_SEG6_RES_FIRST)
+		return -EPERM;
+
 	return seg6_local_write(modules, slot, c, 1);
 }
 
 int mapi_seg6_encap_set(void **modules, uint32_t slot,
 			const struct mnet_fib_seg6_encap_config_static *c)
 {
+	if (slot >= MNET_FIB_SEG6_RES_FIRST)
+		return -EPERM;
+
 	return seg6_encap_write(modules, slot, c, 0);
 }
 
 int mapi_seg6_encap_replace(void **modules, uint32_t slot,
 			    const struct mnet_fib_seg6_encap_config_static *c)
 {
+	if (slot >= MNET_FIB_SEG6_RES_FIRST)
+		return -EPERM;
+
 	return seg6_encap_write(modules, slot, c, 1);
 }
 
@@ -378,6 +442,9 @@ int mapi_seg6_encap_replace(void **modules, uint32_t slot,
 
 int mapi_adj_clear(void **modules, uint32_t slot)
 {
+	if (slot >= MNET_FIB_ADJ_RES_FIRST)
+		return -EPERM;
+
 	struct mnet_fib_adj_table *table = modules[MNET_WM_ADJ_TABLE];
 	MOS_ASSERT(table != NULL);
 
@@ -389,6 +456,9 @@ int mapi_adj_clear(void **modules, uint32_t slot)
 
 int mapi_lko_clear(void **modules, uint32_t slot)
 {
+	if (slot >= MNET_FIB_LKO_RES_FIRST)
+		return -EPERM;
+
 	struct mnet_fib_lko_table *table = modules[MNET_WM_LKO_TABLE];
 	MOS_ASSERT(table != NULL);
 
@@ -411,6 +481,9 @@ int mapi_lko_clear(void **modules, uint32_t slot)
 
 int mapi_seg6_local_clear(void **modules, uint32_t slot)
 {
+	if (slot >= MNET_FIB_SEG6_RES_FIRST)
+		return -EPERM;
+
 	struct mnet_fib_seg6_local_table *table = modules[MNET_WM_SEG6_LOCAL_TABLE];
 	struct mnet_fib_adj_table *adj_table = modules[MNET_WM_ADJ_TABLE];
 	MOS_ASSERT(adj_table != NULL);
@@ -436,6 +509,9 @@ int mapi_seg6_local_clear(void **modules, uint32_t slot)
 
 int mapi_seg6_encap_clear(void **modules, uint32_t slot)
 {
+	if (slot >= MNET_FIB_SEG6_RES_FIRST)
+		return -EPERM;
+
 	struct mnet_fib_seg6_encap_table *table = modules[MNET_WM_SEG6_ENCAP_TABLE];
 	MOS_ASSERT(table != NULL);
 
@@ -463,6 +539,8 @@ int mapi_route_del(void **modules, const struct mnet_fib_route_config_static *c)
 	uint32_t lko_index;
 	if (mnet_fib_lpm_search_in_bucket(table, &lko_index, key, meta, hi, lo) < 0)
 		return -ENOENT;
+	if (lko_index >= MNET_FIB_LKO_RES_FIRST)
+		return -EPERM;
 	if (mnet_fib_lpm_remove_from_bucket(table, key, meta, hi, lo) != 0)
 		return -ENOENT;
 

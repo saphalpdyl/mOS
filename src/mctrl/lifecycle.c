@@ -164,8 +164,8 @@ int mctrl_lifecycle_routes_install_reserved(struct mctrl_instance *instance)
 		.next_type = MNET_FIB_LKO_LOCAL,
 		.index = 0,
 	};
-	if ((res = mapi_lko_replace(instance->glts_store.modules, MNET_FIB_LKO_RES_LOCAL,
-				    &res_local_lko)) != 0) {
+	if ((res = mapi_lko_replace_reserved(instance->glts_store.modules, MNET_FIB_LKO_RES_LOCAL,
+					     &res_local_lko)) != 0) {
 		return res;
 	}
 
@@ -184,10 +184,13 @@ int mctrl_lifecycle_routes_install_reserved(struct mctrl_instance *instance)
 			0x00, 0x00, 0x00, 0x01},
 	};
 
-	if ((res = mapi_route_add(instance->glts_store.modules, &all_node_mcast)) != 0) {
+	mctrl_name_set(instance, MNET_WM_LKO_TABLE, MNET_FIB_LKO_RES_LOCAL, "sys-local");
+
+	if ((res = mapi_route_add_reserved(instance->glts_store.modules, &all_node_mcast)) != 0) {
 		return res;
 	}
-	if ((res = mapi_route_add(instance->glts_store.modules, &all_routers_mcast)) != 0) {
+	if ((res = mapi_route_add_reserved(instance->glts_store.modules, &all_routers_mcast)) !=
+	    0) {
 		return res;
 	}
 

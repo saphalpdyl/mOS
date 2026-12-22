@@ -13,6 +13,11 @@
 
 #define MNET_FIB_ADJ_MAX_N 1024
 
+/* The top RES_N slots belong to mOS itself (e.g. ND-learned neighbours); mapi refuses them
+ * to users */
+#define MNET_FIB_ADJ_RES_N     128
+#define MNET_FIB_ADJ_RES_FIRST (MNET_FIB_ADJ_MAX_N - MNET_FIB_ADJ_RES_N)
+
 struct __attribute__((aligned(32))) mnet_fib_adj {
 	uint32_t parent_lko;
 	mnet_ether_mac_t dst_mac;
