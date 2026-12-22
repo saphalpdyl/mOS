@@ -1,0 +1,51 @@
+name: integration
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  nd:
+    runs-on: ubuntu-24.04
+    env:
+      KRAFTKIT_NO_PROMPT: true
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go/go.mod
+
+      - name: Install tools
+        run: |
+          echo "deb [trusted=yes] https://deb.pkg.kraftkit.sh /" | sudo tee /etc/apt/sources.list.d/unikraft.list
+          sudo apt-get update
+          sudo apt-get install -y kraftkit build-essential flex bison libncurses-dev
+          bash -c "$(curl -sL https://get.containerlab.dev)"
+          python3 -m venv .venv
+          .venv/bin/pip install -r tests/integration/requirements.txt
+
+      - name: Build
+        run: |
+          make -C unikraft configure
+          make kernel-clab mosctl-clab
+          make -C clab mos-image-build
+
+      - name: Test
+        run: sudo .venv/bin/robot --outputdir robot-out tests/integration
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: robot-log
+          path: robot-out

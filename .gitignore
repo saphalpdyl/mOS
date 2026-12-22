@@ -56,3 +56,7 @@ unikraft/compile_commands.json
 clab/build/**
 !clab/build/.gitkeep
 clab/clab-mos-lab/**
+clab-*
+
+# RobotFramework
+results/**
