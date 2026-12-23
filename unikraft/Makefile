@@ -1,10 +1,10 @@
-.PHONY: clean
+.PHONY: clean musl
 
 -include ../local.env
 
 # Unikraft's own make, skipping kraft's ~5 s of overhead. Needs a prior `make configure`.
 BUILD_DIR ?= $(CURDIR)/.unikraft/build
-build:
+build: musl
 	-stty sane
 	$(MAKE) -s -C .unikraft/unikraft  \
 		A=$(CURDIR)  \
@@ -23,8 +23,21 @@ moxy-build: export EXTRA_CFLAGS=-DMOXY_DRIVER
 moxy-build: BUILD_DIR=$(CURDIR)/.unikraft/moxy-build
 moxy-build: build
 
+# musl download servers are unreliable causing flaky tests with no fault of ours
+MUSL_TGZ := musl-1.2.3.tar.gz
+MUSL_SHA256 := 7d5b0b6062521e4627e099e4c9dc8248d32a30285e959b7eecaa780cf8cfd4a4
+musl:
+	@f=$(BUILD_DIR)/libmusl/$(MUSL_TGZ); \
+	[ -s $$f ] && exit 0; \
+	mkdir -p $$(dirname $$f); \
+	src=$$(find .unikraft -path '*/libmusl/$(MUSL_TGZ)' -size +0 2>/dev/null | head -1); \
+	{ [ -n "$$src" ] && cp $$src $$f; } || \
+	curl -fsSL --retry 3 --max-time 120 -o $$f https://www.musl-libc.org/releases/$(MUSL_TGZ) || \
+	curl -fsSL --retry 3 --max-time 120 -o $$f https://sources.buildroot.net/musl/$(MUSL_TGZ); \
+	echo "$(MUSL_SHA256)  $$f" | sha256sum -c --quiet || { rm -f $$f; exit 1; }
+
 # Through kraft: fetches, regenerates .config from the Kraftfile. Run after Kraftfile changes.
-configure:
+configure: musl
 	-stty sane
 	kraft build --plat qemu --arch x86_64 --log-type=basic
 	python3 compdb.py .unikraft/build/compile_commands.json compile_commands.json
