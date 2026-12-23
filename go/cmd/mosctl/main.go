@@ -7,7 +7,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-const defaultAddr = "10.0.0.2:7600"
+const defaultAddr = "10.99.0.2:7600"
 
 // mctrl address of the command that is running; set by the --addr flag
 var addr string

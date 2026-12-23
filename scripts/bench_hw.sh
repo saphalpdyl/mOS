@@ -15,6 +15,9 @@ MULT=${MULT:-100%}        # TRex rate
 EXTRA_DEFS=${EXTRA_DEFS:-}
 MIN_MPPS=${MIN_MPPS:-}
 SKIP_BUILD=${SKIP_BUILD:-0}
+QEMU_CPUS=${QEMU_CPUS:-9,25}       # host CPUs for QEMU
+DCORE_CPU=${DCORE_CPU:-10}         # host CPU for the dcore vCPU
+X520_PCI=${X520_PCI:-0000:01:00.1}
 
 TREX_API=$HOME/tools/trex/v3.08/automation/trex_control_plane/interactive
 TREX_SERVER=127.0.0.1
@@ -57,7 +60,7 @@ build() {
 # Same arguments as `make moxy-qemu`, but serial goes to $LOG
 boot() {
 	rm -f "$PIDFILE"
-	taskset -c 9,25 qemu-system-x86_64 \
+	taskset -c "$QEMU_CPUS" qemu-system-x86_64 \
 		-enable-kvm -cpu host -m 2G -smp 2 \
 		-display none -monitor none -serial "file:$LOG" \
 		-no-reboot -no-shutdown \
@@ -67,13 +70,13 @@ boot() {
 		-append "mos.mctrl_dcore_ids=[ 1 ] --" \
 		-netdev tap,id=n2,ifname=tap2ctrl,script=no,downscript=no,vhost=on \
 		-device virtio-net-pci,netdev=n2,addr=0x3,mac=02:00:00:00:00:01 \
-		-device vfio-pci,host=0000:01:00.1,rombar=0 \
+		-device vfio-pci,host=$X520_PCI,rombar=0 \
 		-netdev tap,id=n3,ifname=tap0,script=no,downscript=no,vhost=on \
 		-device virtio-net-pci,netdev=n3,addr=0x5 \
 		-netdev tap,id=n4,ifname=tap1,script=no,downscript=no,vhost=on \
 		-device virtio-net-pci,netdev=n4,addr=0x6 || give_up "qemu failed to start"
 
-	"$ROOT/scripts/pin_dcore.sh" "$PIDFILE" 10 >/dev/null || give_up "couldn't pin the dcore"
+	"$ROOT/scripts/pin_dcore.sh" "$PIDFILE" "$DCORE_CPU" >/dev/null || give_up "couldn't pin the dcore"
 }
 
 # Retries for up to 2 minutes: mctrl only listens once the FIB is loaded

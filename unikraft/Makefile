@@ -1,5 +1,6 @@
 .PHONY: clean
 
+-include ../local.env
 
 # Unikraft's own make, skipping kraft's ~5 s of overhead. Needs a prior `make configure`.
 BUILD_DIR ?= $(CURDIR)/.unikraft/build
@@ -29,22 +30,29 @@ configure:
 	python3 compdb.py .unikraft/build/compile_commands.json compile_commands.json
 
 KERNEL_FILE ?= $(CURDIR)/.unikraft/build/mos-kernel_qemu-x86_64
+# Host CPUs for QEMU and the dcore vCPU, and the X520 port. Defaults: main PC.
+QEMU_CPUS ?= 9,25
+DCORE_CPU ?= 10
+DCORE2_CPU ?= 11
+X520_PCI  ?= 0000:01:00.1
 qemu:
 	-stty sane
 	sudo -v
 	sudo rm -f /tmp/mos-qemu.pid
-	sudo ../scripts/pin_dcore.sh /tmp/mos-qemu.pid 10 & \
-	sudo taskset -c 9,25 qemu-system-x86_64 \
+	sudo ../scripts/pin_dcore.sh /tmp/mos-qemu.pid $(DCORE_CPU) & \
+	sudo ../scripts/pin_dcore.sh /tmp/mos-qemu.pid $(DCORE2_CPU) 2 & \
+	sudo taskset -c $(QEMU_CPUS) qemu-system-x86_64 \
 	  -enable-kvm -cpu host -m 2G -nographic\
-	  -smp 2 -echr 0x02\
+	  -smp 3 -echr 0x02\
 	  -no-reboot -no-shutdown\
 	  -name mos,debug-threads=on,process=mos \
 	  -pidfile /tmp/mos-qemu.pid \
 	  -kernel $(KERNEL_FILE) \
-	  -append "mos.mctrl_dcore_ids=[ 1 ] --" \
+	  -append "mos.mctrl_dcore_ids=[ 1 2 ] --" \
 	  -netdev tap,id=n2,ifname=tap2ctrl,script=no,downscript=no,vhost=on \
 	  -device virtio-net-pci,netdev=n2,addr=0x3,mac=02:00:00:00:00:01 \
-	  -device vfio-pci,host=0000:01:00.1,rombar=0 \
+	  -device vfio-pci,host=$(X520_PCI),rombar=0 \
+	  -device vfio-pci,host=0000:01:00.0,rombar=0,addr=0x7 \
 	  -netdev tap,id=n3,ifname=tap0,script=no,downscript=no,vhost=on \
 	  -device virtio-net-pci,netdev=n3,addr=0x5 \
 	  -netdev tap,id=n4,ifname=tap1,script=no,downscript=no,vhost=on \
@@ -62,7 +70,7 @@ enable-tap:
 	sudo ip tuntap add tap0 mode tap user $$USER && sudo ip link set tap0 up
 	sudo ip tuntap add tap1 mode tap user $$USER && sudo ip link set tap1 up
 	sudo ip tuntap add tap2ctrl mode tap user $$USER && \
-	sudo ip addr add 10.0.0.8/24 dev tap2ctrl && \
+	sudo ip addr add 10.99.0.8/24 dev tap2ctrl && \
 	sudo ip link set tap2ctrl up
 
 clean:

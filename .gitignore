@@ -60,3 +60,7 @@ clab-*
 
 # RobotFramework
 results/**
+
+# Env
+local.env
+*.local.sh

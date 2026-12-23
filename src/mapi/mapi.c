@@ -10,6 +10,7 @@
 #include <string.h>
 
 #include "mos/common.h"
+#include "mos/mctrl/ccore.h"
 #include "mos/mlib/core/log.h"
 #include "mos/mnet/endian.h"
 #include "mos/mnet/fib/adj.h"
@@ -362,7 +363,7 @@ int mapi_lko_set_reserved(void **modules, uint32_t slot, const struct mnet_fib_l
 }
 
 int mapi_lko_replace_reserved(void **modules, uint32_t slot,
-			       const struct mnet_fib_lko_config_static *c)
+			      const struct mnet_fib_lko_config_static *c)
 {
 	if (slot < MNET_FIB_LKO_RES_FIRST || slot >= MNET_FIB_LKO_MAX_N)
 		return -EINVAL;
@@ -403,8 +404,7 @@ int mapi_adj_replace_reserved(void **modules, uint32_t slot,
 	return adj_write(modules, slot, c, 1);
 }
 
-int mapi_adj_append(void **modules, const struct mnet_fib_adj_config_static *c,
-		    uint32_t *out_slot)
+int mapi_adj_append(void **modules, const struct mnet_fib_adj_config_static *c, uint32_t *out_slot)
 {
 	struct mnet_fib_adj_table *table = modules[MNET_WM_ADJ_TABLE];
 	MOS_ASSERT(table != NULL);
@@ -661,54 +661,43 @@ int mapi_route_del(void **modules, const struct mnet_fib_route_config_static *c)
 	return 0;
 }
 
-static int apply_config(struct mlib_worker *worker)
+int mapi_apply_static_config(void **modules, struct mos_config *config)
 {
-	const struct mos_config *config = worker->config;
-	if (!config)
-		return 0; /* no boot config; tables come from mctrl */
 
-	MOS_ASSERT(worker->modules[MNET_WM_LKO_TABLE] != NULL);
-	MOS_ASSERT(worker->modules[MNET_WM_ADJ_TABLE] != NULL);
-	MOS_ASSERT(worker->modules[MNET_WM_ROUTE_TABLE] != NULL);
-	MOS_ASSERT(worker->modules[MNET_WM_IFACE_TABLE] != NULL);
-	MOS_ASSERT(worker->modules[MNET_WM_SEG6_LOCAL_TABLE] != NULL);
-	MOS_ASSERT(worker->modules[MNET_WM_SEG6_ENCAP_TABLE] != NULL);
+	MOS_ASSERT(modules[MNET_WM_LKO_TABLE] != NULL);
+	MOS_ASSERT(modules[MNET_WM_ADJ_TABLE] != NULL);
+	MOS_ASSERT(modules[MNET_WM_ROUTE_TABLE] != NULL);
+	MOS_ASSERT(modules[MNET_WM_IFACE_TABLE] != NULL);
+	MOS_ASSERT(modules[MNET_WM_SEG6_LOCAL_TABLE] != NULL);
+	MOS_ASSERT(modules[MNET_WM_SEG6_ENCAP_TABLE] != NULL);
 
 	/* Config entry i goes in slot _IDX_FIRST + i; targets before what points at them */
 	/* Interfaces are opened once, before any worker (mnet_interface_global_open_all) */
 	int res;
 	for (uint32_t i = 0; i < config->n_static_adjs; i++) {
-		if ((res = mapi_adj_set(worker->modules, mnet_fib_adj_table_IDX_FIRST + i,
+		if ((res = mapi_adj_set(modules, mnet_fib_adj_table_IDX_FIRST + i,
 					&config->static_adjs[i])) < 0)
 			return res;
 	}
 	for (uint32_t i = 0; i < config->n_static_seg6_routes; i++) {
-		if ((res = mapi_seg6_local_set(worker->modules,
-					       mnet_fib_seg6_local_table_IDX_FIRST + i,
+		if ((res = mapi_seg6_local_set(modules, mnet_fib_seg6_local_table_IDX_FIRST + i,
 					       &config->static_seg6_routes[i])) < 0)
 			return res;
 	}
 	for (uint32_t i = 0; i < config->n_static_seg6_encap_routes; i++) {
-		if ((res = mapi_seg6_encap_set(worker->modules,
-					       mnet_fib_seg6_encap_table_IDX_FIRST + i,
+		if ((res = mapi_seg6_encap_set(modules, mnet_fib_seg6_encap_table_IDX_FIRST + i,
 					       &config->static_seg6_encap_routes[i])) < 0)
 			return res;
 	}
 	for (uint32_t i = 0; i < config->n_static_lkos; i++) {
-		if ((res = mapi_lko_set(worker->modules, mnet_fib_lko_table_IDX_FIRST + i,
+		if ((res = mapi_lko_set(modules, mnet_fib_lko_table_IDX_FIRST + i,
 					&config->static_lkos[i])) < 0)
 			return res;
 	}
 	for (uint32_t i = 0; i < config->n_static_routes; i++) {
-		if ((res = mapi_route_add(worker->modules, &config->static_routes[i])) < 0)
+		if ((res = mapi_route_add(modules, &config->static_routes[i])) < 0)
 			return res;
 	}
 
 	return 0;
 }
-
-MLIB_WORKER_INIT_FUNCTION(mapi_config) = {
-	.init = apply_config,
-	.name = "mapi_apply_config",
-	.hook = MLIB_WORKER_INIT_HOOK_PRE_PASS,
-};

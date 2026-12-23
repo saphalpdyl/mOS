@@ -178,9 +178,9 @@ int mctrl_net_init(unsigned int dev_id)
 	}
 
 	ip4_addr_t ip, mask, gw;
-	IP4_ADDR(&ip, 10, 0, 0, 2);
+	IP4_ADDR(&ip, 10, 99, 0, 2);
 	IP4_ADDR(&mask, 255, 255, 255, 0);
-	IP4_ADDR(&gw, 10, 0, 0, 8);
+	IP4_ADDR(&gw, 10, 99, 0, 8);
 
 	if (uk_netdev_probe(dev) < 0) {
 		return -EINVAL;

@@ -111,22 +111,40 @@ int main(void)
 		{0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff},
 		{0xfc, 0x00, 0xff, 0xff, 0xbe, 0xef, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x02},
 	};
+
+	mnet_ip6_t mock_addrs2[] = {
+		{0xfe, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xfe, 0, 0xbe, 0x01},
+		{0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xbe, 0xff},
+		{0xfc, 0x00, 0xff, 0xff, 0xbe, 0xef, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff},
+	};
+
 	struct mlib_interface_config mock_ifaces[] = {
 		{
 			.type = MNET_INTERFACE_TYPE_PORT,
 			.mtu = 0,
 			.mac = {0x02, 0x0, 0x0, 0x0, 0x0, 0x02},
 			.backend = "moxy",
-			.backend_args = "dev=0,n_rx_q=1,n_tx_q=1",
+			.backend_args = "dev=0,n_rx_q=2,n_tx_q=2",
 			.name = "Ethernet/moxy0",
 			.ifindex = 0,
 			.ip6_addrs = mock_addrs,
 			.n_ip6_addrs = sizeof(mock_addrs) / sizeof(mnet_ip6_t),
 		},
+		{
+			.type = MNET_INTERFACE_TYPE_PORT,
+			.mtu = 0,
+			.mac = {0x02, 0x0, 0x0, 0x0, 0x0, 0x03},
+			.backend = "moxy",
+			.backend_args = "dev=1,n_rx_q=2,n_tx_q=2",
+			.name = "Ethernet/moxy1",
+			.ifindex = 1,
+			.ip6_addrs = mock_addrs2,
+			.n_ip6_addrs = sizeof(mock_addrs2) / sizeof(mnet_ip6_t),
+		},
 	};
 
 	iface_configs = (struct mlib_interface_config *)&mock_ifaces;
-	n_iface_configs = 1;
+	n_iface_configs = 2;
 
 	MLIB_LOG_INFO(
 		"mctrl: running moxy-build, will ignore all other non-moxy supported interfaces");
@@ -193,6 +211,13 @@ int main(void)
 			MLIB_LOG_ERR("Could not global start ifindex=%d with err=%d", i, res);
 			continue;
 		}
+	}
+
+	/* Install static configuration */
+	if ((res = mapi_apply_static_config((void **)&instance.glts_store.modules, &fib_cfg)) !=
+	    0) {
+		MLIB_LOG_ERR("mapi: could not apply static configuration: err=%d", res);
+		goto cleanup;
 	}
 
 #ifdef MOXY_DRIVER
