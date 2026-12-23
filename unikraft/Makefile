@@ -2,11 +2,11 @@
 
 -include ../local.env
 
-# Unikraft's own make, skipping kraft's ~5 s of overhead. Needs a prior `make configure`.
 BUILD_DIR ?= $(CURDIR)/.unikraft/build
 build: musl
 	-stty sane
 	$(MAKE) -s -C .unikraft/unikraft  \
+		UK_FULLVERSION=0.21.0 \
 		A=$(CURDIR)  \
 		L=$(CURDIR)/.unikraft/libs/musl:$(CURDIR)/.unikraft/libs/lwip \
 		O=$(BUILD_DIR) \

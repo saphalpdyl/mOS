@@ -156,7 +156,7 @@ extern const char uktest_fib_routes_end[];
  */
 static int mock_fib(void)
 {
-	if (uktest_fib_routes == uktest_fib_routes_end) {
+	if (&uktest_fib_routes[0] == &uktest_fib_routes_end[0]) {
 		MLIB_LOG_ERR("no routes embedded; generate tests/data/bench/fib/routes.txt and rebuild");
 		return -ENOENT;
 	}

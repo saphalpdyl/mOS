@@ -6,6 +6,7 @@ build-everything: kernel-clab mosctl-clab
 
 kernel-clab:
 	$(MAKE) -s -C unikraft clab-build
+	mkdir -p clab/build
 	cp $(CURDIR)/unikraft/.unikraft/clab-build/mos-kernel_qemu-x86_64 clab/build/
 
 ########################################################
