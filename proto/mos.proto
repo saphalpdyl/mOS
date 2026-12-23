@@ -67,6 +67,8 @@ enum neigh_state {
   NEIGH_STATE_REACHABLE = 1;
   NEIGH_STATE_STALE = 2;
   NEIGH_STATE_INCOMPLETE = 3;
+  NEIGH_STATE_PROBE = 4;
+  NEIGH_STATE_DELAY = 5;
 }
 
 // An object's own key: its name or its index (slot), never both

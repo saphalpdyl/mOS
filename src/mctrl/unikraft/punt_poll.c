@@ -279,19 +279,7 @@ static void punt_neigh_rs(struct mctrl_instance *instance, struct mnet_punt_data
 static void punt_neigh_ns(struct mctrl_instance *instance, struct mnet_punt_data *punt_port_data,
 			  uint8_t i, struct mlib_buffer *buf)
 {
-	/*
-	 *  - get the required pointers and stuff for quality of life
-	 *  - TODO: verify NS packet
-	 *  - walk options of the NS header
-	 *  - get link-local of the rx iface and verify that one of it matches with the target
-	 * ll_addr option
-	 *  - if ll_addr option was found create/update the neighbor cache entry
-	 *  - create the NA packet
-	 *  - send the NA packet
-	 */
-
-	struct mnet_scratch *scratch = (void *)buf->scratch;
-
+	struct mnet_scratch *scratch = mlib_buffer_get_scratch(buf);
 	struct mnet_neigh_cache_table *nh_table =
 		instance->glts_store.modules[MNET_WM_NEIGH_CACHE_TABLE];
 	MOS_ASSERT(nh_table != NULL);
@@ -445,6 +433,203 @@ static void punt_neigh_ns(struct mctrl_instance *instance, struct mnet_punt_data
 	}
 }
 
+/* 0 as lower bits if unchanged other returns state */
+#define MNET_NEIGH_NA_FSM_MAC_UPDATE	0x80
+#define MNET_NEIGH_NA_FSM_ROUTER_UPDATE 0x40
+#define MNET_NEIGH_NA_FSM_STATE_MASK	0x3F
+
+/* RFC 4861 section Appendix C: State machine for the Reachability State */
+static int na_fsm_update(uint16_t previous_state, uint8_t flags, int is_ll_addr_diff)
+{
+	/*
+	 * NEED RFC alongside for this!
+	 *
+	 * @RFC 4861 Sec. 7.2 5
+	 *
+	 * If the target's Neighbor Cache entry is in the INCOMPLETE state when the advertisement is
+	 * received, one of two things happens.  If the link layer has addresses and no Target
+	 * Link-Layer Address option is included, the receiving node SHOULD silently discard the
+	 * received advertisement.
+	 */
+	if (previous_state == MNET_NEIGH_CACHE_STATE_INCOMPLETE) {
+		if (is_ll_addr_diff == -1) /* No LL addr*/
+			return 0;	   /* Appendix contradicts sec. 7.2.5 */
+
+		/*
+		 * - It records the link-layer address in the Neighbor Cache entry.
+		 * - It sets the IsRouter flag in the cache entry based on the Router flag in the
+		 * received advertisement.
+		 */
+		int returning_state =
+			MNET_NEIGH_NA_FSM_MAC_UPDATE | MNET_NEIGH_NA_FSM_ROUTER_UPDATE;
+
+		/*
+		 * If the advertisement's Solicited flag is set, the state of the entry is set to
+		 * REACHABLE; otherwise, it is set to STALE.
+		 */
+		if (flags & MNET_NEIGH_NA_FLAG_SOLICITED_FLAG)
+			returning_state |= MNET_NEIGH_CACHE_STATE_REACHABLE;
+		else
+			returning_state |= MNET_NEIGH_CACHE_STATE_STALE;
+
+		/*
+		 * TODO: It sends any packets queued for the neighbor awaiting address resolution.
+		 */
+
+		return returning_state;
+	}
+
+	/*
+	 * If the Override flag is clear and the supplied link-layer address differs from that in
+	 * the cache, then one of two actions takes place:
+	 *
+	 * a. If the state of the entry is
+	 * REACHABLE, set it to STALE, but do not update the entry in any other way.
+	 *
+	 * b. Otherwise,
+	 * the received advertisement should be ignored and MUST NOT update the cache.
+	 */
+	if (!(flags & MNET_NEIGH_NA_FLAG_OVERRIDE_FLAG) && is_ll_addr_diff == 1) {
+		if (previous_state == MNET_NEIGH_CACHE_STATE_REACHABLE)
+			return MNET_NEIGH_CACHE_STATE_STALE;
+
+		return 0;
+	}
+
+	/*
+	 * If the Override flag is set, or the supplied link-layer address is the same as that in
+	 * the cache, or no Target Link-Layer Address option was supplied
+	 */
+	if (flags & MNET_NEIGH_NA_FLAG_OVERRIDE_FLAG || is_ll_addr_diff == -1 || !is_ll_addr_diff) {
+
+		/*
+		 * The IsRouter flag in the cache entry MUST be set based on the Router flag in the
+		 * received advertisement.
+		 */
+		int returning_state = MNET_NEIGH_NA_FSM_ROUTER_UPDATE;
+
+		/*
+		 * The link-layer address in the Target Link-Layer Address option MUST be inserted
+		 * in the cache (if one is supplied and differs from the already recorded address).
+		 */
+		if (is_ll_addr_diff == 1)
+			returning_state |= MNET_NEIGH_NA_FSM_MAC_UPDATE;
+
+		/*
+		 * If the Solicited flag is set, the state of the entry MUST be set to REACHABLE. If
+		 * the Solicited flag is zero and the link- layer address was updated with a
+		 * different address, the state MUST be set to STALE.  Otherwise, the entry's state
+		 * remains unchanged.
+		 */
+		if (flags & MNET_NEIGH_NA_FLAG_SOLICITED_FLAG) {
+			returning_state |= MNET_NEIGH_CACHE_STATE_REACHABLE;
+		} else if (is_ll_addr_diff == 1) {
+			returning_state |= MNET_NEIGH_CACHE_STATE_STALE;
+		}
+
+		/*
+		 * TODO: If the urgent information indicates a change from what a node is currently
+		 * using, the node should verify the reachability of the (new) path when it sends
+		 * the next packet.  There is no need to update the state for unsolicited
+		 * advertisements that do not change the contents of the cache
+		 *
+		 */
+
+		return returning_state;
+	}
+
+	return 0;
+}
+
+static void punt_neigh_na(struct mctrl_instance *instance, struct mnet_punt_data *punt_port_data,
+			  uint8_t i, struct mlib_buffer *buf)
+{
+	struct mnet_scratch *scratch = mlib_buffer_get_scratch(buf);
+	struct mnet_neigh_cache_table *nh_table =
+		instance->glts_store.modules[MNET_WM_NEIGH_CACHE_TABLE];
+	MOS_ASSERT(nh_table != NULL);
+
+	struct mnet_interface_table *iface_table =
+		instance->glts_store.modules[MNET_WM_IFACE_TABLE];
+
+	struct mlib_ring *rx_ring = &punt_port_data->rx_rings[i];
+	MOS_ASSERT(rx_ring != NULL);
+
+	/* Get target address */
+	struct mnet_ip6_header *ip6_header = mlib_buffer_get_data(buf);
+	if (scratch->ip6_ext_hdrs.upper_proto != MNET_IP_PROTO_ICMP6)
+		return;
+
+	/* VERIFY: Reject hop limit < 255 */
+	if (ip6_header->hop_limit < 255)
+		return;
+
+	struct mnet_neigh_na_hdr *na_hdr =
+		mlib_buffer_get_data_with_offset(buf, scratch->ip6_ext_hdrs.ext_upper_proto);
+	struct mnet_neigh_options_common *common_opt_header = mlib_buffer_get_data_with_offset(
+		buf, scratch->ip6_ext_hdrs.ext_upper_proto + sizeof(struct mnet_neigh_ns_hdr));
+
+	/* VERIFY: Solicited NA to multicast is ignored*/
+	if (mnet_ip6_is_multicast(ip6_header->da) &&
+	    na_hdr->flags & MNET_NEIGH_NA_FLAG_SOLICITED_FLAG) {
+		return;
+	}
+
+	struct mnet_neigh_options_ll_addr *ll_target_addr_opt = NULL;
+	neigh_walk_options_and_find(common_opt_header, MNET_NEIGH_OPTIONS_TYPE_TARGET_LL_ADDR,
+				    (void **)&ll_target_addr_opt);
+
+	struct mnet_neigh_cache_entry *cache_entry =
+		neigh_cache_find(nh_table, na_hdr->target_addr);
+	/* VERIFY: If no cache entry exists, the advertisement should be silently discarded */
+	if (!cache_entry)
+		return;
+
+	/* VERIFY: If no target ll addr supplied and cache state is INCOMPLETE */
+	if (ll_target_addr_opt == NULL && cache_entry->state == MNET_NEIGH_CACHE_STATE_INCOMPLETE) {
+		return;
+	}
+
+	int is_ll_addr_diff = -1; /* ll_addr doesn't exist */
+	if (ll_target_addr_opt != NULL) {
+		is_ll_addr_diff = memcmp(cache_entry->neigh_mac, ll_target_addr_opt->addr,
+					 sizeof(mnet_ether_mac_t)) == 0
+					  ? 0
+					  : 1;
+	}
+
+	int result = na_fsm_update(cache_entry->state, na_hdr->flags, is_ll_addr_diff);
+	uint8_t new_state = result & MNET_NEIGH_NA_FSM_STATE_MASK;
+	MOS_ASSERT(new_state <= MNET_NEIGH_CACHE_STATE_DELAY);
+
+	if (new_state) {
+		cache_entry->state = new_state;
+	}
+
+	if (result & MNET_NEIGH_NA_FSM_ROUTER_UPDATE) {
+		cache_entry->is_router = na_hdr->flags & MNET_NEIGH_NA_FLAG_ROUTER_FLAG ? 1 : 0;
+	}
+
+	if (result & MNET_NEIGH_NA_FSM_MAC_UPDATE) {
+		/* This is the only thing that changes the adj */
+		struct mnet_fib_adj_config_static new_adj_config = {
+			.ether_type = MNET_ETHER_TYPE_IP6,
+			.is_static_da = 1,
+			.lko_index = mnet_fib_lko_table_IDX_INVALID,
+			.tx_if = buf->rx_if,
+		};
+		memcpy(&new_adj_config.far_da, (mnet_ether_mac_t *)&ll_target_addr_opt->addr,
+		       sizeof(mnet_ether_mac_t));
+		memcpy(&cache_entry->neigh_mac, (mnet_ether_mac_t *)&ll_target_addr_opt->addr,
+		       sizeof(mnet_ether_mac_t));
+
+		if (mapi_adj_replace_reserved(instance->glts_store.modules, cache_entry->adj_idx,
+					      &new_adj_config) != 0) {
+			MLIB_LOG_ERR("punt_poll: NA failed to replace adjacency with updates");
+		}
+	}
+}
+
 static void punt_learn_neigh(struct mctrl_instance *instance, struct mnet_punt_data *punt_port_data,
 			     uint8_t i, struct mlib_buffer *buf)
 {
@@ -456,6 +641,8 @@ static void punt_learn_neigh(struct mctrl_instance *instance, struct mnet_punt_d
 		break;
 	case MNET_ICMP6_TYPE_RA:
 	case MNET_ICMP6_TYPE_NA:
+		punt_neigh_na(instance, punt_port_data, i, buf);
+		break;
 	case MNET_ICMP6_TYPE_NS:
 		punt_neigh_ns(instance, punt_port_data, i, buf);
 		break;

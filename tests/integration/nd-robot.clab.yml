@@ -21,36 +21,11 @@ topology:
         - ip -6 route add 2001:db8:2::/64 via 2001:db8:1::1
         - ip -6 route add 2001:db8:3::/64 via 2001:db8:1::1
         - ip -6 route add 2001:db8::ff/128 via 2001:db8:1::1
-
-    host2:
-      kind: linux
-      image: mos-host
-      exec:
-        - sysctl -w net.ipv6.conf.all.disable_ipv6=0
-        - ip -6 addr add 2001:db8:2::2/64 dev eth1
-        - ip -6 route add 2001:db8:1::/64 via 2001:db8:2::1
-        - ip -6 route add 2001:db8:3::/64 via 2001:db8:2::1
-
-    host3:
-      kind: linux
-      image: mos-host
-      exec:
-        - sysctl -w net.ipv6.conf.all.disable_ipv6=0
-        - ip -6 addr add 2001:db8:3::2/64 dev eth1
-        - ip -6 route add 2001:db8:1::/64 via 2001:db8:3::1
-        - ip -6 route add 2001:db8:2::/64 via 2001:db8:3::1
+      binds:
+        - ./nd_send.py:/nd_send.py
 
   links:
     - type: veth
       endpoints:
         - { node: mos1, interface: eth1, mac: "02:00:00:00:01:01" }
         - { node: host1, interface: eth1, mac: "02:00:00:00:01:02" }
-    - type: veth
-      endpoints:
-        - { node: mos1, interface: eth2, mac: "02:00:00:00:02:01" }
-        - { node: host2, interface: eth1, mac: "02:00:00:00:02:02" }
-
-    - type: veth
-      endpoints:
-        - { node: mos1, interface: eth3, mac: "02:00:00:00:03:01"}
-        - { node: host3, interface: eth1, mac: "02:00:00:00:03:02"}

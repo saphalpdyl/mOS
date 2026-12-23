@@ -28,10 +28,10 @@ done
 
 # Control: tap0 is mOS's gateway, eth0:7600 forwards to mctrl
 ip tuntap add tap0 mode tap
-ip addr add 10.0.0.8/24 dev tap0
+ip addr add 10.99.0.8/24 dev tap0
 ip link set tap0 up
 sysctl -qw net.ipv4.ip_forward=1
-iptables -t nat -A PREROUTING -i eth0 -p tcp --dport 7600 -j DNAT --to-destination 10.0.0.2:7600
+iptables -t nat -A PREROUTING -i eth0 -p tcp --dport 7600 -j DNAT --to-destination 10.99.0.2:7600
 
 NICS="-netdev tap,id=n0,ifname=tap0,script=no,downscript=no"
 NICS="$NICS -device virtio-net-pci,netdev=n0,addr=0x3,mac=02:00:00:00:00:01"

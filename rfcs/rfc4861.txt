@@ -3617,6 +3617,7 @@ RFC 4861               Neighbor Discovery in IPv6         September 2007
    II. If the Override flag is set, or the supplied link-layer address
        is the same as that in the cache, or no Target Link-Layer Address
        option was supplied, the received advertisement MUST update the
+
        Neighbor Cache entry as follows:
 
        - The link-layer address in the Target Link-Layer Address option
