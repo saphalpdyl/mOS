@@ -146,9 +146,9 @@ static void mock_encap(uint8_t behavior)
 	mock_route_fc00_2();
 }
 
-/* tests/uktest/fib_embed.S; NULL when routes.txt wasn't there at build time */
-extern const char uktest_fib_routes[] __attribute__((weak));
-extern const char uktest_fib_routes_end[] __attribute__((weak));
+/* tests/uktest/fib_embed.S; empty when routes.txt wasn't there at build time */
+extern const char uktest_fib_routes[];
+extern const char uktest_fib_routes_end[];
 
 /*
  * "fib": tools/fibgen routes.txt (format in tools/fibgen/gen.py). Every adjacency goes out
@@ -156,7 +156,7 @@ extern const char uktest_fib_routes_end[] __attribute__((weak));
  */
 static int mock_fib(void)
 {
-	if (!uktest_fib_routes) {
+	if (uktest_fib_routes == uktest_fib_routes_end) {
 		MLIB_LOG_ERR("no routes embedded; generate tests/data/bench/fib/routes.txt and rebuild");
 		return -ENOENT;
 	}

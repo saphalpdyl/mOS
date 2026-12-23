@@ -12,6 +12,7 @@
 #include <string.h>
 
 #include "mos/config.h"
+#include "mos/mapi/mapi.h"
 #include "mos/mctrl/lifecycle.h"
 #include "mos/mlib/core/buffer_pool.h"
 #include "mos/mlib/core/log.h"
@@ -90,6 +91,9 @@
 	if (worker_res == 0)                                                                \
 		worker_res = mnet_interface_global_open_all(                                \
 			mctrl->glts_store.modules, config.interfaces, config.n_interfaces); \
+	/* Static tables once, like main.c */                                               \
+	if (worker_res == 0)                                                                \
+		worker_res = mapi_apply_static_config(mctrl->glts_store.modules, &config);  \
 	if (worker_res == 0)                                                                \
 		worker_res = mlib_worker_init(&worker, &pool, &config, &frame_pool,         \
 					      mctrl->glts_store.modules, &global_data, 0);

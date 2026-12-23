@@ -57,8 +57,8 @@ APPMOS_SRCS-y += $(wildcard $(MOS_ROOT)/drivers/net/moxy/unikraft/*.c)
 
 # Routes for the "fib" stress scenario, embedded when present (tools/uktest/stress.sh)
 UKTEST_FIB_ROUTES := $(MOS_ROOT)/tests/data/bench/fib/routes.txt
-ifneq ($(wildcard $(UKTEST_FIB_ROUTES)),)
 APPMOS_SRCS-y += $(MOS_ROOT)/tests/uktest/fib_embed.S
+ifneq ($(wildcard $(UKTEST_FIB_ROUTES)),)
 APPMOS_ASFLAGS-y += -DUKTEST_FIB_ROUTES='"$(UKTEST_FIB_ROUTES)"'
 endif
 
