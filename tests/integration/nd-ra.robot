@@ -6,9 +6,9 @@ Suite Teardown    Destroy Lab
 
 *** Test Cases ***
 # RFC 4861 6.2.4. Two RAs prove the timer re-arms; no RS in the window proves
-# they weren't solicited Window assumes the current 2s interval.
+# they weren't solicited. Window assumes the current 5s interval.
 Unsolicited RAs Arrive Periodically
-    ${out}=    Run On Node    host1    python3 /nd_sniff.py 7
+    ${out}=    Run On Node    host1    python3 /nd_sniff.py 12
     ${ra}=    Get Regexp Matches    ${out}    ra=(\\d+)    1
     ${rs}=    Get Regexp Matches    ${out}    rs=(\\d+)    1
     Should Be True    ${ra}[0] >= 2    msg=expected >= 2 RAs, got ${out}
