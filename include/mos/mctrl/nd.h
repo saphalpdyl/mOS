@@ -10,7 +10,8 @@
 #include "mos/mnet/ip6/ip6_neigh.h"
 
 int mctrl_neigh_start_probe_timer(struct mctrl_instance *instance,
-				  struct mnet_neigh_cache_entry *nh_entry, uint32_t entry_idx);
+				  struct mnet_neigh_cache_entry *nh_entry, uint32_t entry_idx,
+				  uint32_t after_ms);
 int mctrl_neigh_stop_probe_timer(struct mctrl_instance *instance, uint32_t entry_idx);
 
 #endif // MOS_ND_H

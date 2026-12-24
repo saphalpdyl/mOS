@@ -213,6 +213,15 @@ func (c *Client) DcoresGetRuntime() ([]*mospb.DcoreRuntime, error) {
 	return reply.GetDcores().GetDcores(), nil
 }
 
+// ElGetState returns the ccore event loop's counts and its first events
+func (c *Client) ElGetState() (*mospb.ElState, error) {
+	reply, err := c.do(&mospb.Request{Op: &mospb.Request_ElGetState{}})
+	if err != nil {
+		return nil, err
+	}
+	return reply.GetEl(), nil
+}
+
 // Lists is every page of one List call; only the requested type's slice is filled
 type Lists struct {
 	Ifaces     []*mospb.Interface

@@ -737,3 +737,40 @@ int dcores_get_runtime(struct mctrl_instance *mi, mos_reply *rep)
 
 	return 0;
 }
+
+static void el_add(mos_el_state *out, const struct mctrl_event *evt, int queued, uint64_t now)
+{
+	if (out->events_count >= sizeof(out->events) / sizeof(out->events[0]))
+		return;
+
+	mos_el_event *o = &out->events[out->events_count++];
+	snprintf(o->name, sizeof(o->name), "%s", evt->name);
+	o->queued = queued;
+	if (!queued)
+		o->due_in_ms = ((int64_t)evt->deadline - (int64_t)now) / 1000000;
+}
+
+int el_get_state(struct mctrl_instance *mi, mos_reply *rep)
+{
+	struct mctrl_event_loop *l = &mi->master_loop;
+	mos_el_state *out = &rep->result.el;
+	rep->which_result = mos_reply_el_tag;
+
+	uint64_t now = MOS_TIME_NOW_NS();
+	out->n_timers = l->n__timer_q;
+	out->n_processed = l->n_events_processed;
+
+	for (uint32_t i = 0; i < l->n__timer_q; i++)
+		el_add(out, l->_timer_q[i], 0, now);
+
+	/* Cancelled entries stay in the ring as NULL */
+	for (uint32_t pos = l->_q.head; pos != l->_q.tail; pos++) {
+		struct mctrl_event *evt = *mctrl_event_q_get_item_at(&l->_q, pos);
+		if (!evt)
+			continue;
+		out->n_queued++;
+		el_add(out, evt, 1, now);
+	}
+
+	return 0;
+}

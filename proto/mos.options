@@ -39,6 +39,10 @@ mos.neigh_list.neighs max_count:16
 # MCTRL_DCORE_MAX
 mos.dcore_runtime_list.dcores max_count:16
 
+# mctrl_event.name; only the first 32 events fit, n_timers/n_queued are the totals
+mos.el_event.name max_size:64
+mos.el_state.events max_count:32
+
 # repeated max
 mos.route_batch.routes max_count:256
 # Ping addresses

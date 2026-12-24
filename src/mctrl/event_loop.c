@@ -146,6 +146,7 @@ void mctrl_el_poll(struct mctrl_event_loop *l, uint32_t n_max)
 			evt->state = MCTRL_EL_EVENT_STATE_NONE;
 
 			evt->fptr(l, evt);
+			l->n_events_processed++;
 			l->last_event_at = now;
 
 			/* Callbacks might need to see what the previous deadline was, so we only

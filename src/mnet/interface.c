@@ -120,6 +120,8 @@ static __mos_always_inline int mnet_interface_global_open_c(const struct mnet_in
 		mnet_neigh_config_default_init(&new_iface, &new_iface.nd_config, 1);
 	}
 
+	new_iface.nd_config.adv_send_advertisements = c->is_adv;
+
 	{
 		MOS_RCU_MARK_UNSAFE_OKAY();
 

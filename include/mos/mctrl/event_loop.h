@@ -36,6 +36,8 @@ struct mctrl_event {
 
 	/* IN_Q only fields */
 	uint32_t q_pos; /* For O(1) cancelling instead of scanning the list */
+
+	char name[64];
 };
 
 struct mctrl_event_loop {

@@ -134,6 +134,22 @@ message dcore_runtime {
   bool offline = 3;
 }
 
+// One event, for lc el
+message el_event {
+  string name = 1;
+  // In the run-now queue, else a timer
+  bool queued = 2;
+  // Timers only; negative is overdue
+  int64 due_in_ms = 3;
+}
+
+message el_state {
+  uint32 n_timers = 1;
+  uint32 n_queued = 2;
+  uint64 n_processed = 3;
+  repeated el_event events = 4;
+}
+
 message seg6_local {
   string name = 1;
   uint32 index = 2;
@@ -231,6 +247,8 @@ message request {
 
     ping_session_request ping = 41;
     ping_poll_request ping_poll = 42;
+    // Value is ignored
+    uint32 el_get_state = 43;
   }
 }
 
@@ -306,5 +324,6 @@ message reply {
     ping_session_request_reply ping_result = 19;
     ping_poll_reply ping_poll_reply = 20;
     neigh_list neighs = 21;
+    el_state el = 22;
   }
 }

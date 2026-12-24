@@ -151,6 +151,10 @@ neigh_create_or_update_cache_entry(struct mctrl_instance *instance,
 			mnet_neigh_cache_table_get(nh_table, nh_idx);
 		MOS_ASSERT(new_nh_entry != NULL);
 
+		/* Arm a REACHABLE_TIME_MS probe check */
+		mctrl_neigh_start_probe_timer(instance, new_nh_entry, nh_idx,
+					      MNET_NEIGH_CONST_REACHABLE_TIME_MS);
+
 		return new_nh_entry;
 	}
 
@@ -537,6 +541,15 @@ static void punt_neigh_na(struct mctrl_instance *instance, struct mnet_punt_data
 		if (mapi_adj_replace_reserved(instance->glts_store.modules, cache_entry->adj_idx,
 					      &new_adj_config) != 0) {
 			MLIB_LOG_ERR("punt_poll: NA failed to replace adjacency with updates");
+		}
+	}
+
+	/* Arm probe timer in 30s */
+	if (new_state == MNET_NEIGH_CACHE_STATE_REACHABLE ||
+	    new_state == MNET_NEIGH_CACHE_STATE_STALE) {
+		if (mctrl_neigh_start_probe_timer(instance, cache_entry, nh_idx,
+						  MNET_NEIGH_CONST_REACHABLE_TIME_MS) != 0) {
+			MLIB_LOG_ERR("punt_poll: failed to enqueue probe timer");
 		}
 	}
 }

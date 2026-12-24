@@ -40,6 +40,7 @@ void list_seg6_encaps(struct mctrl_instance *mi, uint32_t cursor, mos_reply *rep
 void list_neighs(struct mctrl_instance *mi, uint32_t cursor, mos_reply *rep);
 int list(struct mctrl_instance *mi, const mos_list *l, mos_reply *rep);
 int dcores_get_runtime(struct mctrl_instance *mi, mos_reply *rep);
+int el_get_state(struct mctrl_instance *mi, mos_reply *rep);
 
 /* Control plane initiated functions Non-CRUD (pings, BFD init, etc.) */
 int ping_route(struct mctrl_instance *instance, const mos_ping_session_request *p, mos_reply *rep);

@@ -30,6 +30,12 @@ PB_BIND(mos_route_batch, mos_route_batch, 4)
 PB_BIND(mos_dcore_runtime, mos_dcore_runtime, AUTO)
 
 
+PB_BIND(mos_el_event, mos_el_event, AUTO)
+
+
+PB_BIND(mos_el_state, mos_el_state, 2)
+
+
 PB_BIND(mos_seg6_local, mos_seg6_local, AUTO)
 
 

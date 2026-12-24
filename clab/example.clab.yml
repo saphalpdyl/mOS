@@ -15,7 +15,23 @@ topology:
       # env:
       #   MOS_GDB: wait  # 1: gdb server on; wait: also paused at boot
       exec:
-        - mosctl lc start
+        - sh -c 'until mosctl lc start; do sleep 1; done'
+
+    mos2:
+      kind: linux
+      image: mos-qemu:latest
+      binds:
+        - ./example.moscfg:/moscfg/example.moscfg
+        - ./example.moscfg:/ap
+        - ./build/mosctl:/usr/local/bin/mosctl
+        - ./build/mos-kernel_qemu-x86_64:/mos/kernel
+      # gdb: attach to localhost:1235 with unikraft/.unikraft/clab-build/*.dbg as symbols
+      ports:
+        - 1235:1234
+      # env:
+      #   MOS_GDB: wait  # 1: gdb server on; wait: also paused at boot
+      exec:
+        - sh -c 'until mosctl lc start; do sleep 1; done'
 
     host1:
       kind: linux
@@ -60,5 +76,15 @@ topology:
 
     - type: veth
       endpoints:
-        - { node: mos1, interface: eth3, mac: "02:00:00:00:03:01"}
-        - { node: host3, interface: eth1, mac: "02:00:00:00:03:02"}
+        - { node: mos2, interface: eth2, mac: "02:00:00:00:04:02" }
+        - { node: mos1, interface: eth4, mac: "02:00:00:00:03:04" }
+
+    - type: veth
+      endpoints:
+        - { node: mos2, interface: eth1, mac: "02:00:00:00:04:01" }
+        - { node: host3, interface: eth2, mac: "02:00:00:00:03:03" }
+
+    - type: veth
+      endpoints:
+        - { node: mos1, interface: eth3, mac: "02:00:00:00:03:01" }
+        - { node: host3, interface: eth1, mac: "02:00:00:00:03:02" }

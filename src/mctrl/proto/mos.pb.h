@@ -64,7 +64,9 @@ typedef enum _mos_neigh_state {
     mos_neigh_state_NEIGH_STATE_UNSPEC = 0,
     mos_neigh_state_NEIGH_STATE_REACHABLE = 1,
     mos_neigh_state_NEIGH_STATE_STALE = 2,
-    mos_neigh_state_NEIGH_STATE_INCOMPLETE = 3
+    mos_neigh_state_NEIGH_STATE_INCOMPLETE = 3,
+    mos_neigh_state_NEIGH_STATE_PROBE = 4,
+    mos_neigh_state_NEIGH_STATE_DELAY = 5
 } mos_neigh_state;
 
 /* Struct definitions */
@@ -133,6 +135,23 @@ typedef struct _mos_dcore_runtime {
     /* Halted in idle mode, or not started yet */
     bool offline;
 } mos_dcore_runtime;
+
+/* One event, for lc el */
+typedef struct _mos_el_event {
+    char name[64];
+    /* In the run-now queue, else a timer */
+    bool queued;
+    /* Timers only; negative is overdue */
+    int64_t due_in_ms;
+} mos_el_event;
+
+typedef struct _mos_el_state {
+    uint32_t n_timers;
+    uint32_t n_queued;
+    uint64_t n_processed;
+    pb_size_t events_count;
+    mos_el_event events[32];
+} mos_el_state;
 
 typedef struct _mos_seg6_local {
     char name[32];
@@ -226,6 +245,8 @@ typedef struct _mos_request {
         mos_route route_show; /* Lookup the route to its LPM */
         mos_ping_session_request ping;
         mos_ping_poll_request ping_poll;
+        /* Value is ignored */
+        uint32_t el_get_state;
     } op;
 } mos_request;
 
@@ -306,6 +327,7 @@ typedef struct _mos_reply {
         mos_ping_session_request_reply ping_result;
         mos_ping_poll_reply ping_poll_reply;
         mos_neigh_list neighs;
+        mos_el_state el;
     } result;
 } mos_reply;
 
@@ -336,8 +358,8 @@ extern "C" {
 #define _mos_object_type_ARRAYSIZE ((mos_object_type)(mos_object_type_OBJECT_NEIGH+1))
 
 #define _mos_neigh_state_MIN mos_neigh_state_NEIGH_STATE_UNSPEC
-#define _mos_neigh_state_MAX mos_neigh_state_NEIGH_STATE_INCOMPLETE
-#define _mos_neigh_state_ARRAYSIZE ((mos_neigh_state)(mos_neigh_state_NEIGH_STATE_INCOMPLETE+1))
+#define _mos_neigh_state_MAX mos_neigh_state_NEIGH_STATE_DELAY
+#define _mos_neigh_state_ARRAYSIZE ((mos_neigh_state)(mos_neigh_state_NEIGH_STATE_DELAY+1))
 
 
 
@@ -345,6 +367,8 @@ extern "C" {
 
 
 #define mos_lko_type_ENUMTYPE mos_lko_type
+
+
 
 
 
@@ -383,6 +407,8 @@ extern "C" {
 #define mos_route_init_default                   {0, false, mos_ip6_prefix_init_default, "", 0}
 #define mos_route_batch_init_default             {0, {mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default, mos_route_init_default}}
 #define mos_dcore_runtime_init_default           {0, 0, 0}
+#define mos_el_event_init_default                {"", 0, 0}
+#define mos_el_state_init_default                {0, 0, 0, 0, {mos_el_event_init_default, mos_el_event_init_default, mos_el_event_init_default, mos_el_event_init_default, mos_el_event_init_default, mos_el_event_init_default, mos_el_event_init_default, mos_el_event_init_default, mos_el_event_init_default, mos_el_event_init_default, mos_el_event_init_default, mos_el_event_init_default, mos_el_event_init_default, mos_el_event_init_default, mos_el_event_init_default, mos_el_event_init_default, mos_el_event_init_default, mos_el_event_init_default, mos_el_event_init_default, mos_el_event_init_default, mos_el_event_init_default, mos_el_event_init_default, mos_el_event_init_default, mos_el_event_init_default, mos_el_event_init_default, mos_el_event_init_default, mos_el_event_init_default, mos_el_event_init_default, mos_el_event_init_default, mos_el_event_init_default, mos_el_event_init_default, mos_el_event_init_default}}
 #define mos_seg6_local_init_default              {"", 0, _mos_seg6_local_behavior_MIN, "", 0, 0}
 #define mos_seg6_encap_init_default              {"", 0, _mos_seg6_encap_behavior_MIN, {0}, 0, {{0}, {0}, {0}, {0}, {0}, {0}, {0}, {0}}}
 #define mos_neigh_init_default                   {0, "", 0, {0}, {0}, _mos_neigh_state_MIN, 0, "", 0}
@@ -411,6 +437,8 @@ extern "C" {
 #define mos_route_init_zero                      {0, false, mos_ip6_prefix_init_zero, "", 0}
 #define mos_route_batch_init_zero                {0, {mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero, mos_route_init_zero}}
 #define mos_dcore_runtime_init_zero              {0, 0, 0}
+#define mos_el_event_init_zero                   {"", 0, 0}
+#define mos_el_state_init_zero                   {0, 0, 0, 0, {mos_el_event_init_zero, mos_el_event_init_zero, mos_el_event_init_zero, mos_el_event_init_zero, mos_el_event_init_zero, mos_el_event_init_zero, mos_el_event_init_zero, mos_el_event_init_zero, mos_el_event_init_zero, mos_el_event_init_zero, mos_el_event_init_zero, mos_el_event_init_zero, mos_el_event_init_zero, mos_el_event_init_zero, mos_el_event_init_zero, mos_el_event_init_zero, mos_el_event_init_zero, mos_el_event_init_zero, mos_el_event_init_zero, mos_el_event_init_zero, mos_el_event_init_zero, mos_el_event_init_zero, mos_el_event_init_zero, mos_el_event_init_zero, mos_el_event_init_zero, mos_el_event_init_zero, mos_el_event_init_zero, mos_el_event_init_zero, mos_el_event_init_zero, mos_el_event_init_zero, mos_el_event_init_zero, mos_el_event_init_zero}}
 #define mos_seg6_local_init_zero                 {"", 0, _mos_seg6_local_behavior_MIN, "", 0, 0}
 #define mos_seg6_encap_init_zero                 {"", 0, _mos_seg6_encap_behavior_MIN, {0}, 0, {{0}, {0}, {0}, {0}, {0}, {0}, {0}, {0}}}
 #define mos_neigh_init_zero                      {0, "", 0, {0}, {0}, _mos_neigh_state_MIN, 0, "", 0}
@@ -465,6 +493,13 @@ extern "C" {
 #define mos_dcore_runtime_cpu_tag                1
 #define mos_dcore_runtime_loop_counter_tag       2
 #define mos_dcore_runtime_offline_tag            3
+#define mos_el_event_name_tag                    1
+#define mos_el_event_queued_tag                  2
+#define mos_el_event_due_in_ms_tag               3
+#define mos_el_state_n_timers_tag                1
+#define mos_el_state_n_queued_tag                2
+#define mos_el_state_n_processed_tag             3
+#define mos_el_state_events_tag                  4
 #define mos_seg6_local_name_tag                  1
 #define mos_seg6_local_index_tag                 2
 #define mos_seg6_local_behavior_tag              3
@@ -521,6 +556,7 @@ extern "C" {
 #define mos_request_route_show_tag               40
 #define mos_request_ping_tag                     41
 #define mos_request_ping_poll_tag                42
+#define mos_request_el_get_state_tag             43
 #define mos_set_result_index_tag                 1
 #define mos_batch_result_count_tag               1
 #define mos_iface_list_ifaces_tag                1
@@ -552,6 +588,7 @@ extern "C" {
 #define mos_reply_ping_result_tag                19
 #define mos_reply_ping_poll_reply_tag            20
 #define mos_reply_neighs_tag                     21
+#define mos_reply_el_tag                         22
 
 /* Struct field encoding specification for nanopb */
 #define mos_key_FIELDLIST(X, a) \
@@ -620,6 +657,22 @@ X(a, STATIC,   SINGULAR, UINT64,   loop_counter,      2) \
 X(a, STATIC,   SINGULAR, BOOL,     offline,           3)
 #define mos_dcore_runtime_CALLBACK NULL
 #define mos_dcore_runtime_DEFAULT NULL
+
+#define mos_el_event_FIELDLIST(X, a) \
+X(a, STATIC,   SINGULAR, STRING,   name,              1) \
+X(a, STATIC,   SINGULAR, BOOL,     queued,            2) \
+X(a, STATIC,   SINGULAR, INT64,    due_in_ms,         3)
+#define mos_el_event_CALLBACK NULL
+#define mos_el_event_DEFAULT NULL
+
+#define mos_el_state_FIELDLIST(X, a) \
+X(a, STATIC,   SINGULAR, UINT32,   n_timers,          1) \
+X(a, STATIC,   SINGULAR, UINT32,   n_queued,          2) \
+X(a, STATIC,   SINGULAR, UINT64,   n_processed,       3) \
+X(a, STATIC,   REPEATED, MESSAGE,  events,            4)
+#define mos_el_state_CALLBACK NULL
+#define mos_el_state_DEFAULT NULL
+#define mos_el_state_events_MSGTYPE mos_el_event
 
 #define mos_seg6_local_FIELDLIST(X, a) \
 X(a, STATIC,   SINGULAR, STRING,   name,              1) \
@@ -709,7 +762,8 @@ X(a, STATIC,   ONEOF,    MESSAGE,  (op,seg6_encap_replace,op.seg6_encap_replace)
 X(a, STATIC,   ONEOF,    MESSAGE,  (op,route_batch,op.route_batch),  30) \
 X(a, STATIC,   ONEOF,    MESSAGE,  (op,route_show,op.route_show),  40) \
 X(a, STATIC,   ONEOF,    MESSAGE,  (op,ping,op.ping),  41) \
-X(a, STATIC,   ONEOF,    MESSAGE,  (op,ping_poll,op.ping_poll),  42)
+X(a, STATIC,   ONEOF,    MESSAGE,  (op,ping_poll,op.ping_poll),  42) \
+X(a, STATIC,   ONEOF,    UINT32,   (op,el_get_state,op.el_get_state),  43)
 #define mos_request_CALLBACK NULL
 #define mos_request_DEFAULT NULL
 #define mos_request_op_iface_set_MSGTYPE mos_interface
@@ -812,7 +866,8 @@ X(a, STATIC,   ONEOF,    MESSAGE,  (result,seg6_encaps,result.seg6_encaps),  17)
 X(a, STATIC,   ONEOF,    MESSAGE,  (result,dcores,result.dcores),  18) \
 X(a, STATIC,   ONEOF,    MESSAGE,  (result,ping_result,result.ping_result),  19) \
 X(a, STATIC,   ONEOF,    MESSAGE,  (result,ping_poll_reply,result.ping_poll_reply),  20) \
-X(a, STATIC,   ONEOF,    MESSAGE,  (result,neighs,result.neighs),  21)
+X(a, STATIC,   ONEOF,    MESSAGE,  (result,neighs,result.neighs),  21) \
+X(a, STATIC,   ONEOF,    MESSAGE,  (result,el,result.el),  22)
 #define mos_reply_CALLBACK NULL
 #define mos_reply_DEFAULT NULL
 #define mos_reply_result_set_MSGTYPE mos_set_result
@@ -827,6 +882,7 @@ X(a, STATIC,   ONEOF,    MESSAGE,  (result,neighs,result.neighs),  21)
 #define mos_reply_result_ping_result_MSGTYPE mos_ping_session_request_reply
 #define mos_reply_result_ping_poll_reply_MSGTYPE mos_ping_poll_reply
 #define mos_reply_result_neighs_MSGTYPE mos_neigh_list
+#define mos_reply_result_el_MSGTYPE mos_el_state
 
 extern const pb_msgdesc_t mos_key_msg;
 extern const pb_msgdesc_t mos_ip6_prefix_msg;
@@ -836,6 +892,8 @@ extern const pb_msgdesc_t mos_lko_msg;
 extern const pb_msgdesc_t mos_route_msg;
 extern const pb_msgdesc_t mos_route_batch_msg;
 extern const pb_msgdesc_t mos_dcore_runtime_msg;
+extern const pb_msgdesc_t mos_el_event_msg;
+extern const pb_msgdesc_t mos_el_state_msg;
 extern const pb_msgdesc_t mos_seg6_local_msg;
 extern const pb_msgdesc_t mos_seg6_encap_msg;
 extern const pb_msgdesc_t mos_neigh_msg;
@@ -866,6 +924,8 @@ extern const pb_msgdesc_t mos_reply_msg;
 #define mos_route_fields &mos_route_msg
 #define mos_route_batch_fields &mos_route_batch_msg
 #define mos_dcore_runtime_fields &mos_dcore_runtime_msg
+#define mos_el_event_fields &mos_el_event_msg
+#define mos_el_state_fields &mos_el_state_msg
 #define mos_seg6_local_fields &mos_seg6_local_msg
 #define mos_seg6_encap_fields &mos_seg6_encap_msg
 #define mos_neigh_fields &mos_neigh_msg
@@ -894,6 +954,8 @@ extern const pb_msgdesc_t mos_reply_msg;
 #define mos_batch_result_size                    6
 #define mos_dcore_runtime_list_size              336
 #define mos_dcore_runtime_size                   19
+#define mos_el_event_size                        78
+#define mos_el_state_size                        2583
 #define mos_iface_list_size                      9942
 #define mos_interface_size                       618
 #define mos_ip6_prefix_size                      24

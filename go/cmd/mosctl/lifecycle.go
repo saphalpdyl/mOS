@@ -46,6 +46,33 @@ func lifecycleCmd() *cobra.Command {
 		},
 	}
 
-	cmd.AddCommand(startDcore, showCores)
+	showEl := &cobra.Command{
+		Use:   "el",
+		Short: "Control core event loop: pending timers and queued events",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			el, err := mos().ElGetState()
+			if err != nil {
+				return err
+			}
+
+			fmt.Printf("timers %d, queued %d, processed %d\n", el.NTimers, el.NQueued, el.NProcessed)
+			out := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
+			fmt.Fprintln(out, "NAME\tKIND\tDUE")
+			for _, e := range el.Events {
+				name, kind, due := e.Name, "timer", fmt.Sprintf("%dms", e.DueInMs)
+				if name == "" {
+					name = "-"
+				}
+				if e.Queued {
+					kind, due = "queued", "-"
+				}
+				fmt.Fprintf(out, "%s\t%s\t%s\n", name, kind, due)
+			}
+			return out.Flush()
+		},
+	}
+
+	cmd.AddCommand(startDcore, showCores, showEl)
 	return cmd
 }

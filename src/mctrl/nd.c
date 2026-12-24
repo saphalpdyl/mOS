@@ -5,6 +5,9 @@
 
 #include "mos/mctrl/nd.h"
 
+#include <arpa/inet.h>
+#include <stdio.h>
+
 #include "mos/common.h"
 #include "mos/mctrl/event_loop.h"
 #include "mos/mctrl/lifecycle.h"
@@ -158,6 +161,7 @@ static int mctrl_el_module_init(struct mctrl_instance *inst, struct mctrl_event_
 			.fptr = handle_unsol_ra,
 			.args = &unsol_ra_ctx[i],
 		};
+		snprintf(evt.name, sizeof(evt.name), "UnSol. RA %s", iface->name);
 		unsol_ra_evts[i] = evt;
 
 		// Unsolicited Router advertisement
@@ -215,10 +219,9 @@ resche:
 }
 
 int mctrl_neigh_start_probe_timer(struct mctrl_instance *instance,
-				  struct mnet_neigh_cache_entry *nh_entry, uint32_t entry_idx)
+				  struct mnet_neigh_cache_entry *nh_entry, uint32_t entry_idx,
+				  uint32_t after_ms)
 {
-	MLIB_LOG_INFO("alright we starting probe timer");
-
 	struct mlib_worker *worker = instance->workers[instance->master_dcore_id];
 	struct mnet_interface_table *iface_table =
 		instance->glts_store.modules[MNET_WM_IFACE_TABLE];
@@ -258,14 +261,19 @@ int mctrl_neigh_start_probe_timer(struct mctrl_instance *instance,
 	};
 
 	probe_ns_ctx[entry_idx] = ctx;
-	probe_ns_evts[entry_idx] = (struct mctrl_event){
-		.args = &probe_ns_ctx[entry_idx],
-		.fptr = handle_probe_ns,
-	};
+	probe_ns_evts[entry_idx].args = &probe_ns_ctx[entry_idx];
+	probe_ns_evts[entry_idx].fptr = handle_probe_ns;
+
+	char addr_str[INET6_ADDRSTRLEN];
+	inet_ntop(AF_INET6, nh_entry->neigh_addr, addr_str, sizeof(addr_str));
+	snprintf(probe_ns_evts[entry_idx].name, sizeof(probe_ns_evts[entry_idx].name), "NUD %s",
+		 addr_str);
+
+	nh_entry->state = MNET_NEIGH_CACHE_STATE_PROBE;
 
 	int err;
 	if ((err = mctrl_el_schedule_event_timed(&instance->master_loop, &probe_ns_evts[entry_idx],
-						 MOS_TIME_NOW_NS(), 1)) != 0) {
+						 MOS_TIME_NOW_AFTER_MS(after_ms), 1)) != 0) {
 		MLIB_LOG_ERR("nd: failed to schedule probe NS: err=%d", err);
 		return err;
 	}
