@@ -40,7 +40,7 @@ static mnet_ip6_t encap_sids[] = {
 
 static void mock_interfaces(void)
 {
-	struct mlib_interface_config iface0 = {
+	struct mnet_interface_config iface0 = {
 		.type = MNET_INTERFACE_TYPE_PORT,
 		.mtu = 0,
 		.mac = {0x02, 0x0, 0x0, 0x0, 0x0, 0x02},
@@ -50,7 +50,7 @@ static void mock_interfaces(void)
 		.ifindex = 0,
 	};
 
-	struct mlib_interface_config iface1 = {
+	struct mnet_interface_config iface1 = {
 		.type = MNET_INTERFACE_TYPE_PORT,
 		.mtu = 0,
 		.mac = {0x02, 0x0, 0x0, 0x0, 0x0, 0x03},

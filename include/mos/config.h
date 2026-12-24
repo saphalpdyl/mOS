@@ -70,7 +70,7 @@ struct mos_config {
 	/* System config */
 
 	/* Static config */
-	struct mlib_interface_config interfaces[MNET_MAX_INTERFACES];
+	struct mnet_interface_config interfaces[MNET_MAX_INTERFACES];
 	uint32_t n_interfaces;
 
 	struct mnet_fib_lko_config_static *static_lkos;

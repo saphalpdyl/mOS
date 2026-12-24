@@ -54,7 +54,7 @@ _Static_assert((MNET_IFACEADDR_RANGE_GLOBAL_N + MNET_IFACEADDR_RANGE_LL_N) ==
 
 struct mnet_interface;
 
-struct mlib_interface_config {
+struct mnet_interface_config {
 	const char *name;
 	uint8_t type; /* MNET_INTERFACE_TYPE_* */
 	uint32_t ifindex;
@@ -184,7 +184,7 @@ static __mos_always_inline int mnet_interface_addrs_setup_from_config(struct mne
 }
 
 struct __attribute__((aligned(MLIB_CACHE_LINE_SIZE))) mnet_interface_static_node {
-	struct mlib_interface_config config;
+	struct mnet_interface_config config;
 	uint8_t allow_delete;
 };
 
@@ -241,7 +241,7 @@ int mnet_interface_table_clear(struct mnet_interface_table *table, uint32_t ifin
 
 void mnet_interface_table_reclaim(struct mnet_interface_table *table);
 
-int mnet_interface_global_open_all(void **modules, const struct mlib_interface_config *configs,
+int mnet_interface_global_open_all(void **modules, const struct mnet_interface_config *configs,
 				   uint32_t n_configs);
 
 #endif // MOS_INTERFACE_H

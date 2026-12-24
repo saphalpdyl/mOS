@@ -92,7 +92,7 @@ static const struct mnet_interface_backend *find_backend(const char *name)
 	return NULL;
 }
 
-static __mos_always_inline int mnet_interface_global_open_c(const struct mlib_interface_config *c,
+static __mos_always_inline int mnet_interface_global_open_c(const struct mnet_interface_config *c,
 							    struct mnet_interface_table *table,
 							    uint8_t builtin)
 {
@@ -146,7 +146,7 @@ static __mos_always_inline int mnet_interface_global_open_c(const struct mlib_in
 	return 0;
 }
 
-int mnet_interface_global_open_all(void **modules, const struct mlib_interface_config *configs,
+int mnet_interface_global_open_all(void **modules, const struct mnet_interface_config *configs,
 				   uint32_t n_configs)
 {
 	struct mnet_interface_table *table = modules[MNET_WM_IFACE_TABLE];

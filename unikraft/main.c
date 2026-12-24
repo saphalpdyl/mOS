@@ -71,6 +71,7 @@ int main(void)
 		MLIB_LOG_INFO("mctrl: found D-core %lu", mctrl_dcore_ids[i]);
 		instance.n_workers++;
 	}
+	instance.master_dcore_id = mctrl_dcore_ids[0];
 
 	/* Interface configuration requires pools to exist. Worker init requires interfaces to
 	 * exist. We create the pool first, then interfaces and initialize workers.
@@ -95,7 +96,7 @@ int main(void)
 		}
 	}
 
-	struct mlib_interface_config *iface_configs = NULL;
+	struct mnet_interface_config *iface_configs = NULL;
 	uint32_t n_iface_configs = 0;
 
 #ifdef MOXY_DRIVER
@@ -117,7 +118,7 @@ int main(void)
 		{0xfc, 0x00, 0xff, 0xff, 0xbe, 0xef, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff},
 	};
 
-	struct mlib_interface_config mock_ifaces[] = {
+	struct mnet_interface_config mock_ifaces[] = {
 		{
 			.type = MNET_INTERFACE_TYPE_PORT,
 			.mtu = 0,
@@ -144,7 +145,7 @@ int main(void)
 		},
 	};
 
-	iface_configs = (struct mlib_interface_config *)&mock_ifaces;
+	iface_configs = (struct mnet_interface_config *)&mock_ifaces;
 	n_iface_configs = 2;
 
 	MLIB_LOG_INFO(

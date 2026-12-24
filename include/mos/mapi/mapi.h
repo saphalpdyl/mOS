@@ -12,7 +12,7 @@
 /* modules: the table pointers, indexed by MNET_WM_*. 0 or a negative errno */
 /* Slots from *_RES_FIRST up belong to mOS itself: the set/replace/clear calls below refuse
  * them with -EPERM. mOS writes them only through the _reserved and _append calls. */
-int mapi_iface_set(void **modules, struct mlib_pool *pool, const struct mlib_interface_config *c);
+int mapi_iface_set(void **modules, struct mlib_pool *pool, const struct mnet_interface_config *c);
 int mapi_lko_set(void **modules, uint32_t slot, const struct mnet_fib_lko_config_static *c);
 int mapi_adj_set(void **modules, uint32_t slot, const struct mnet_fib_adj_config_static *c);
 int mapi_route_add(void **modules, const struct mnet_fib_route_config_static *c);

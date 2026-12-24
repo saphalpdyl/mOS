@@ -197,7 +197,7 @@ int main(int argc, char **argv)
 	/* 2001:db8::/32 -> lko 1 -> adj 1 -> null0, plus the SRv6 SIDs below */
 	static struct mos_config config;
 	mos_config_init(&config);
-	config.interfaces[0] = (struct mlib_interface_config){
+	config.interfaces[0] = (struct mnet_interface_config){
 		.name = "null0",
 		.type = MNET_INTERFACE_TYPE_PORT,
 		.ifindex = 0,

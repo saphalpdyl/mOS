@@ -12,7 +12,7 @@
 int mctrl_net_setup_listener(struct mctrl_instance *instance);
 int mctrl_net_init(unsigned int dev_id);
 
-struct mlib_interface_config *mnet_net_get_detected_interfaces();
+struct mnet_interface_config *mnet_net_get_detected_interfaces();
 uint32_t mnet_net_get_detected_interfaces_count();
 
 void mctrl_net_poll(void);

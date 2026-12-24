@@ -20,7 +20,7 @@
 
 int test_open_punt_standin(void **modules)
 {
-	static const struct mlib_interface_config punt = {
+	static const struct mnet_interface_config punt = {
 		.name = "punt",
 		.type = MNET_INTERFACE_TYPE_PORT,
 		.ifindex = MNET_MAX_INTERFACES - 1,

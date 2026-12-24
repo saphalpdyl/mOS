@@ -14,8 +14,6 @@
 #include "mos/mnet/ip6/ip6_neigh.h"
 #include "mos/mnet/mnet.h"
 
-extern uint64_t mctrl_dcore_ids[];
-
 /* Used by the buffer calls */
 struct mctrl_buffer_ctx {
 	struct mlib_pool *pool;
@@ -127,7 +125,7 @@ static int mctrl_el_module_init(struct mctrl_instance *inst, struct mctrl_event_
 		///* We assume that all D-cores have access to all the interfaces */
 		///* Choose the first worker for now */
 
-		struct mlib_worker *worker = inst->workers[mctrl_dcore_ids[0]];
+		struct mlib_worker *worker = inst->workers[inst->master_dcore_id];
 		struct mctrl_buffer_ctx buffer_ctx = {
 			.worker = worker,
 			.pool = worker->pool,
@@ -207,7 +205,7 @@ int mctrl_neigh_start_probe_timer(struct mctrl_instance *instance,
 {
 	MLIB_LOG_INFO("alright we starting probe timer");
 
-	struct mlib_worker *worker = instance->workers[mctrl_dcore_ids[0]];
+	struct mlib_worker *worker = instance->workers[instance->master_dcore_id];
 	struct mnet_interface_table *iface_table =
 		instance->glts_store.modules[MNET_WM_IFACE_TABLE];
 	MOS_ASSERT(iface_table != NULL);

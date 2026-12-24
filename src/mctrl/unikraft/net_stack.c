@@ -162,7 +162,7 @@ static err_t on_accept(void *arg, struct tcp_pcb *newpcb, err_t err)
 	return err;
 }
 
-static struct mlib_interface_config detected_interfaces[MNET_MAX_INTERFACES] = {0};
+static struct mnet_interface_config detected_interfaces[MNET_MAX_INTERFACES] = {0};
 static char backend_args[MNET_MAX_INTERFACES][16];
 static char interface_names[MNET_MAX_INTERFACES][16];
 static uint32_t n_detected_interfaces = 0;
@@ -204,7 +204,7 @@ int mctrl_net_init(unsigned int dev_id)
 
 		MLIB_LOG_INFO("found port interface=%s at dev_id=%d", interface_names[i], i + 1);
 
-		detected_interfaces[i] = (struct mlib_interface_config){
+		detected_interfaces[i] = (struct mnet_interface_config){
 			.type = MNET_INTERFACE_TYPE_PORT,
 			.backend = "uknetdev",
 			.ifindex = i + 1,
@@ -221,7 +221,7 @@ int mctrl_net_init(unsigned int dev_id)
 	return 0;
 }
 
-struct mlib_interface_config *mnet_net_get_detected_interfaces()
+struct mnet_interface_config *mnet_net_get_detected_interfaces()
 {
 	return detected_interfaces;
 }

@@ -42,6 +42,7 @@ struct mctrl_instance {
 	struct mlib_frame_pool frame_pool[MCTRL_DCORE_MAX];
 	struct mlib_worker *workers[MCTRL_DCORE_MAX];
 	uint8_t n_workers;
+	uint32_t master_dcore_id; /* workers[] index of the master dcore; set by main.c */
 
 	struct mctrl_object_map obj_map;
 
