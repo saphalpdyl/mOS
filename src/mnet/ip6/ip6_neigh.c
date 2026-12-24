@@ -16,8 +16,7 @@
 MLIB_GLT_DEFINE(mnet_neigh_cache_table, mnet_neigh_cache_entry, MNET_NEIGH_CACHE_MAX_N,
 		MLIB_GLT_TYPE_NO_SEMANTICS)
 
-void mnet_neigh_create_ra_pkt(struct mlib_buffer *ra_buf,
-			      mnet_ip6_t *source_addr, /* link-local */
+void mnet_neigh_create_ra_pkt(struct mlib_buffer *ra_buf, mnet_ip6_t *source_addr, /* link-local */
 			      uint32_t tx_if)
 {
 	struct mnet_neigh_ra_hdr response_ra = {
@@ -132,4 +131,47 @@ void mnet_neigh_create_na_pkt(
 
 	na_buf->data_len = sizeof(struct mnet_ip6_header) + sizeof(struct mnet_neigh_ns_hdr) +
 			   sizeof(struct mnet_neigh_options_ll_addr) + sizeof(mnet_ether_mac_t);
+}
+
+void mnet_neigh_create_ns_probe_pkt(struct mlib_buffer *ns_buf, mnet_ip6_t *source_addr,
+				    mnet_ether_mac_t *tx_mac,
+				    struct mnet_neigh_cache_entry *nh_entry)
+{
+	/* Probe assumes there's a nh_entry */
+	struct mnet_scratch *scratch = mlib_buffer_get_scratch(ns_buf);
+	if (nh_entry != NULL) {
+		scratch->adj_idx = nh_entry->adj_idx;
+	}
+
+	scratch->general_flag = MNET_GENERAL_FLAG_PKT_GENERATED_LOCAL;
+	scratch->local_metadata.proto = MNET_IP_PROTO_ICMP6;
+	scratch->local_metadata.tx_if = nh_entry->ifindex;
+	scratch->icmp.type = MNET_ICMP6_TYPE_NS;
+	scratch->l3_flag = MNET_L3_TYPE_UNICAST;
+	scratch->l2_flag = MNET_L2_TYPE_UNICAST;
+
+	struct mnet_ip6_header *ip6_header = mlib_buffer_get_data(ns_buf);
+	ns_buf->data_len = sizeof(struct mnet_ip6_header);
+
+	memcpy(ip6_header->da, nh_entry->neigh_addr, sizeof(mnet_ip6_t));
+	memcpy(ip6_header->sa, source_addr, sizeof(mnet_ip6_t));
+
+	struct mnet_neigh_ns_hdr *ns_header =
+		mlib_buffer_get_data_with_offset(ns_buf, ns_buf->data_len);
+	ns_buf->data_len += sizeof(struct mnet_neigh_ns_hdr);
+
+	ns_header->icmp_hdr_common.type = MNET_ICMP6_TYPE_NS;
+	ns_header->icmp_hdr_common.code = 0;
+
+	MOS_ASSERT(!mnet_ip6_is_multicast(nh_entry->neigh_addr));
+	memcpy(ns_header->target_addr, nh_entry->neigh_addr, sizeof(mnet_ip6_t));
+
+	/* SLLA option header */
+	struct mnet_neigh_options_ll_addr *source_ll_addr =
+		mlib_buffer_get_data_with_offset(ns_buf, ns_buf->data_len);
+	ns_buf->data_len += sizeof(struct mnet_neigh_options_ll_addr) + sizeof(mnet_ether_mac_t);
+
+	source_ll_addr->common.type = MNET_NEIGH_OPTIONS_TYPE_SOURCE_LL_ADDR;
+	memcpy(&source_ll_addr->addr, tx_mac, sizeof(mnet_ether_mac_t));
+	source_ll_addr->common.len = 1;
 }

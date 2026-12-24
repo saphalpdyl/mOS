@@ -117,7 +117,7 @@ int mctrl_el_cancel_event(struct mctrl_event_loop *l, struct mctrl_event *evt)
 		break;
 	default:
 		MLIB_LOG_ERR("event_loop: cancel hit an unexpected state: state=%d", evt->state);
-		break;
+		return -1;
 	}
 
 	evt->state = MCTRL_EL_EVENT_STATE_NONE;

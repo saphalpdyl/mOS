@@ -3,6 +3,8 @@
  * Copyright (c) 2026 saphalpdyl.
  */
 
+#include "mos/mctrl/nd.h"
+
 #include "mos/common.h"
 #include "mos/mctrl/event_loop.h"
 #include "mos/mctrl/lifecycle.h"
@@ -35,6 +37,25 @@ struct mctrl_unsol_ra_context {
 static struct mctrl_unsol_ra_context unsol_ra_ctx[MNET_MAX_INTERFACES];
 static struct mctrl_event unsol_ra_evts[MNET_MAX_INTERFACES];
 
+struct mctrl_probe_ns_context {
+	struct mnet_interface *iface;
+	mctrl_evt_handler_send_buffer_t send_buffer;
+	mctrl_evt_handler_get_free_buffer_t get_free_buffer;
+
+	uint32_t n_tried;
+	uint32_t n_max_tries;
+	uint32_t interval_ms;
+
+	struct mnet_neigh_cache_entry *nh_entry;
+	struct mnet_neigh_cache_table *nh_table;
+	uint32_t nh_entry_slot;
+
+	struct mctrl_buffer_ctx buffer_ctx;
+};
+
+static struct mctrl_probe_ns_context probe_ns_ctx[MNET_NEIGH_CACHE_MAX_N];
+static struct mctrl_event probe_ns_evts[MNET_NEIGH_CACHE_MAX_N];
+
 /* ############################# */
 
 struct mlib_buffer *mctrl_get_buffer(struct mctrl_buffer_ctx *ctx)
@@ -59,6 +80,7 @@ void mctrl_send_buffer(struct mctrl_buffer_ctx *ctx)
 static void handle_unsol_ra(struct mctrl_event_loop *el, struct mctrl_event *evt)
 {
 	MOS_ASSERT(evt->args != NULL);
+	int res;
 
 	struct mctrl_unsol_ra_context *ctx = evt->args;
 
@@ -74,7 +96,6 @@ static void handle_unsol_ra(struct mctrl_event_loop *el, struct mctrl_event *evt
 	}
 
 resche:
-	int res;
 	if ((res = mctrl_el_schedule_event_timed(el, evt, MOS_TIME_NOW_AFTER_MS(5000), 1)) != 0) {
 		MLIB_LOG_ERR("nd: failed to enqueue timer-based unsol_ra event: err=%d", res);
 	}
@@ -137,3 +158,122 @@ MCTRL_EVENT_LOOP_MODULE_REGISTER(ip6_unsol_RA) = {
 	.module_name = "IPv6 Unsolicited ND timers",
 	.init_fptr = mctrl_el_module_init,
 };
+
+static void handle_probe_ns(struct mctrl_event_loop *el, struct mctrl_event *evt)
+{
+	MOS_ASSERT(evt->args != NULL);
+	int res;
+
+	struct mctrl_probe_ns_context *ctx = evt->args;
+
+	struct mlib_buffer *buffer = ctx->get_free_buffer(&ctx->buffer_ctx);
+	if (buffer) {
+		MLIB_LOG_INFO("nd: we're probing NS ");
+		if (ctx->n_tried >= ctx->n_max_tries) {
+			if ((res = mnet_neigh_cache_table_clear(ctx->nh_table,
+								ctx->nh_entry_slot)) != 0) {
+				MLIB_LOG_ERR("nd: failed to remove cache entry: err=%d", res);
+				return;
+			}
+
+			MLIB_LOG_INFO(
+				"nd: removed cached entry slot=%d after failing %d NS attempts",
+				ctx->nh_entry_slot, ctx->n_tried);
+			return;
+		}
+
+		mnet_ip6_t *ll_src_addr = mnet_interface_link_local_addr_get(ctx->iface, 0);
+		if (!ll_src_addr)
+			/* Try until we have a link-local addr */
+			goto resche;
+
+		mnet_neigh_create_ns_probe_pkt(buffer, ll_src_addr, &ctx->iface->mac,
+					       ctx->nh_entry);
+
+		ctx->send_buffer(&ctx->buffer_ctx);
+		ctx->n_tried++;
+	}
+
+resche:
+	if ((res = mctrl_el_schedule_event_timed(el, evt, MOS_TIME_NOW_AFTER_MS(ctx->interval_ms),
+						 1)) != 0) {
+		MLIB_LOG_ERR("nd: failed to enqueue probe NS: err=%d", res);
+	}
+}
+
+int mctrl_neigh_start_probe_timer(struct mctrl_instance *instance,
+				  struct mnet_neigh_cache_entry *nh_entry, uint32_t entry_idx,
+				  uint32_t interval_ms, uint32_t n_max_tries)
+{
+	MLIB_LOG_INFO("alright we starting probe timer");
+
+	struct mlib_worker *worker = instance->workers[mctrl_dcore_ids[0]];
+	struct mnet_interface_table *iface_table =
+		instance->glts_store.modules[MNET_WM_IFACE_TABLE];
+	MOS_ASSERT(iface_table != NULL);
+
+	struct mnet_neigh_cache_table *nh_table =
+		instance->glts_store.modules[MNET_WM_NEIGH_CACHE_TABLE];
+	MOS_ASSERT(nh_table != NULL);
+
+	struct mnet_interface *punt_iface =
+		mnet_interface_table_get(iface_table, MNET_INTERFACE_RES_PUNT);
+	MOS_ASSERT(punt_iface != NULL);
+
+	struct mnet_punt_data *data = punt_iface->port;
+	MOS_ASSERT(data != NULL);
+
+	struct mnet_interface *iface = mnet_interface_table_get(iface_table, nh_entry->ifindex);
+	if (!iface) {
+		return -ENONET;
+	}
+
+	struct mctrl_buffer_ctx buffer_ctx = {
+		.worker = worker,
+		.pool = worker->pool,
+		.ring = &data->rx_rings[worker->worker_id],
+	};
+
+	struct mctrl_probe_ns_context ctx = {
+		.buffer_ctx = buffer_ctx,
+		.get_free_buffer = (mctrl_evt_handler_get_free_buffer_t)mctrl_get_buffer,
+		.send_buffer = (mctrl_evt_handler_send_buffer_t)mctrl_send_buffer,
+		.iface = iface,
+		.interval_ms = interval_ms,
+		.n_max_tries = n_max_tries,
+		.nh_entry = nh_entry,
+		.n_tried = 0,
+		.nh_table = nh_table,
+		.nh_entry_slot = entry_idx,
+	};
+
+	probe_ns_ctx[entry_idx] = ctx;
+	probe_ns_evts[entry_idx] = (struct mctrl_event){
+		.args = &probe_ns_ctx[entry_idx],
+		.fptr = handle_probe_ns,
+	};
+
+	int err;
+	if ((err = mctrl_el_schedule_event_timed(&instance->master_loop, &probe_ns_evts[entry_idx],
+						 MOS_TIME_NOW_NS(), 1)) != 0) {
+		MLIB_LOG_ERR("nd: failed to schedule probe NS: err=%d", err);
+		return err;
+	}
+
+	return 0;
+}
+int mctrl_neigh_stop_probe_timer(struct mctrl_instance *instance, uint32_t entry_idx)
+{
+	int err;
+	struct mnet_neigh_cache_table *nh_table =
+		instance->glts_store.modules[MNET_WM_NEIGH_CACHE_TABLE];
+	MOS_ASSERT(nh_table != NULL);
+
+	if ((err = mctrl_el_cancel_event(&instance->master_loop, &probe_ns_evts[entry_idx])) != 0) {
+		MLIB_LOG_ERR("nd: failed to cancel probe NS timers: err=%d", err);
+		return -1;
+	}
+
+	memset(&probe_ns_evts[entry_idx], 0, sizeof(struct mctrl_event));
+	return 0;
+}

@@ -188,5 +188,8 @@ void mnet_neigh_create_na_pkt(struct mlib_buffer *na_buf, struct mnet_neigh_cach
 			      mnet_ip6_t *source_addr, uint8_t send_na_unsoliticed,
 			      mnet_ip6_t *solicited_na_ip6_sa, uint32_t tx_if,
 			      mnet_ether_mac_t *tx_mac);
+void mnet_neigh_create_ns_probe_pkt(struct mlib_buffer *ns_buf, mnet_ip6_t *source_addr,
+				    mnet_ether_mac_t *tx_mac,
+				    struct mnet_neigh_cache_entry *nh_entry);
 
 #endif // MOS_NEIGH_H

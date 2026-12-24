@@ -7,6 +7,7 @@
 
 #include "mos/mapi/mapi.h"
 #include "mos/mctrl/ccore.h"
+#include "mos/mctrl/nd.h"
 #include "mos/mlib/core/buffer_pool.h"
 #include "mos/mlib/core/log.h"
 #include "mos/mnet/control/ping.h"
@@ -58,7 +59,7 @@ static void punt_echo_reply(struct mctrl_instance *instance, struct mlib_buffer 
 }
 
 static struct mnet_neigh_cache_entry *neigh_cache_find(struct mnet_neigh_cache_table *nh_table,
-						       mnet_ip6_t sa)
+						       mnet_ip6_t sa, uint32_t *out_nh_idx)
 {
 	for (uint32_t nh_i = mnet_neigh_cache_table_IDX_FIRST; nh_i < MNET_NEIGH_CACHE_MAX_N;
 	     nh_i++) {
@@ -69,6 +70,7 @@ static struct mnet_neigh_cache_entry *neigh_cache_find(struct mnet_neigh_cache_t
 
 		/* If L3 addr matched */
 		if (memcmp(&entry->neigh_addr, sa, sizeof(mnet_ip6_t)) == 0) {
+			*out_nh_idx = nh_i;
 			return entry;
 		}
 	}
@@ -103,7 +105,9 @@ neigh_create_or_update_cache_entry(struct mctrl_instance *instance,
 				   mnet_ether_mac_t *ll_addr, mnet_ip6_t *neigh_ip)
 {
 	/* Search for the cache entry */
-	struct mnet_neigh_cache_entry *this_nh_entry = neigh_cache_find(nh_table, *neigh_ip);
+	uint32_t nh_idx;
+	struct mnet_neigh_cache_entry *this_nh_entry =
+		neigh_cache_find(nh_table, *neigh_ip, &nh_idx);
 
 	/* Addr not found in cache: Create the adj and addr */
 	if (!this_nh_entry) {
@@ -138,7 +142,6 @@ neigh_create_or_update_cache_entry(struct mctrl_instance *instance,
 		memcpy(&e.neigh_addr, neigh_ip, sizeof(mnet_ip6_t));
 		memcpy(&e.neigh_mac, ll_addr, sizeof(mnet_ether_mac_t));
 
-		uint32_t nh_idx;
 		if (mnet_neigh_cache_table_append(nh_table, e, &nh_idx) < 0) {
 			MLIB_LOG_ERR("punt_poll: couldn't add neigh entry, skipping....");
 			return NULL;
@@ -322,8 +325,8 @@ static void punt_neigh_ns(struct mctrl_instance *instance, struct mnet_punt_data
 	if (ll_addr_opt != NULL) {
 		/* Store the cache in the neighbor cache entry */
 		this_nh_entry = neigh_create_or_update_cache_entry(
-			instance, nh_table, rx_iface->ifindex, (mnet_ether_mac_t *)&ll_addr_opt->addr,
-			&ip6_header->sa);
+			instance, nh_table, rx_iface->ifindex,
+			(mnet_ether_mac_t *)&ll_addr_opt->addr, &ip6_header->sa);
 
 		if (!this_nh_entry) {
 			MLIB_LOG_ERR("punt_poll: NS failed to get or create nh entry");
@@ -486,8 +489,9 @@ static void punt_neigh_na(struct mctrl_instance *instance, struct mnet_punt_data
 	neigh_walk_options_and_find(common_opt_header, MNET_NEIGH_OPTIONS_TYPE_TARGET_LL_ADDR,
 				    (void **)&ll_target_addr_opt);
 
+	uint32_t nh_idx;
 	struct mnet_neigh_cache_entry *cache_entry =
-		neigh_cache_find(nh_table, na_hdr->target_addr);
+		neigh_cache_find(nh_table, na_hdr->target_addr, &nh_idx);
 	/* VERIFY: If no cache entry exists, the advertisement should be silently discarded */
 	if (!cache_entry)
 		return;

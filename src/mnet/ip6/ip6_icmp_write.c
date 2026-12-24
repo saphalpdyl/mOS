@@ -81,6 +81,7 @@ static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this
 			break;
 		case MNET_ICMP6_TYPE_RA:
 		case MNET_ICMP6_TYPE_NA:
+		case MNET_ICMP6_TYPE_NS:
 			/* We assume the cursor is in the ip6_header*/
 			ip6_hdr = mlib_buffer_get_data(buf);
 			ip6_hdr->hop_limit = 255;
