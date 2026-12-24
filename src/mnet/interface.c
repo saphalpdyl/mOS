@@ -10,6 +10,7 @@
 #include <string.h>
 
 #include "mos/mlib/core/log.h"
+#include "mos/mnet/ip6/ip6_neigh.h"
 #include "mos/mnet/mnet.h"
 
 extern const struct mnet_interface_backend
@@ -104,19 +105,29 @@ static __mos_always_inline int mnet_interface_global_open_c(const struct mnet_in
 		.builtin = builtin,
 	};
 
-	{
-		MOS_RCU_MARK_UNSAFE_OKAY();
-
-		MOS_RCU_UNSAFE_STORE(new_iface.flags,
-				     c->is_adv == 1 ? MNET_INTERFACE_FLAG_ADV : 0x0);
-	}
-
 	new_iface.n_ip6_addrs =
 		mnet_interface_addrs_setup_from_config(&new_iface, c->ip6_addrs, c->n_ip6_addrs);
 
 	memcpy(new_iface.mac, c->mac, sizeof(new_iface.mac));
 	if (c->name)
 		snprintf(new_iface.name, sizeof(new_iface.name), "%s", c->name);
+
+	/* Setup ND variables */
+	if (c->is_override_nd_config_default) {
+		memcpy(&new_iface.nd_config, &c->nd_config,
+		       sizeof(struct mnet_interface_nd_config));
+	} else {
+		mnet_neigh_config_default_init(&new_iface, &new_iface.nd_config, 1);
+	}
+
+	{
+		MOS_RCU_MARK_UNSAFE_OKAY();
+
+		MOS_RCU_UNSAFE_STORE(new_iface.flags,
+				     new_iface.nd_config.adv_send_advertisements == 1
+					     ? MNET_INTERFACE_FLAG_ADV
+					     : 0x0);
+	}
 
 	int res = mnet_interface_table_set(table, c->ifindex, &new_iface);
 	if (res != 0) {

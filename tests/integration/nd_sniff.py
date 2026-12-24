@@ -5,12 +5,21 @@ from scapy.layers.inet6 import IPv6, ICMPv6ND_RA, ICMPv6ND_RS
 
 MOS_LL = "fe80::ff:fe00:2"
 
-# Usage: nd_sniff.py <seconds>. Prints "ra=<n> rs=<n>".
+# Usage: nd_sniff.py <seconds> [stop_after_n_ra]. Prints "ra=<n> rs=<n>".
 secs = float(sys.argv[1])
-pkts = sniff(iface="eth1", timeout=secs)
+stop_ra = int(sys.argv[2]) if len(sys.argv) > 2 else 0
 
-ra = sum(1 for p in pkts if p.haslayer(ICMPv6ND_RA)
-         and p[IPv6].src == MOS_LL and p[IPv6].dst == "ff02::1")
-rs = sum(1 for p in pkts if p.haslayer(ICMPv6ND_RS))
+n = {"ra": 0, "rs": 0}
 
-print(f"ra={ra} rs={rs}")
+
+def count(p):
+    if p.haslayer(ICMPv6ND_RA) and p[IPv6].src == MOS_LL and p[IPv6].dst == "ff02::1":
+        n["ra"] += 1
+    elif p.haslayer(ICMPv6ND_RS):
+        n["rs"] += 1
+
+
+sniff(iface="eth1", timeout=secs, prn=count, store=False,
+      stop_filter=lambda _: stop_ra and n["ra"] >= stop_ra)
+
+print(f"ra={n['ra']} rs={n['rs']}")

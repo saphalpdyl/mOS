@@ -16,6 +16,64 @@
 MLIB_GLT_DEFINE(mnet_neigh_cache_table, mnet_neigh_cache_entry, MNET_NEIGH_CACHE_MAX_N,
 		MLIB_GLT_TYPE_NO_SEMANTICS)
 
+void mnet_neigh_config_default_init(struct mnet_interface *iface,
+				    struct mnet_interface_nd_config *c,
+				    uint8_t advertise_all_addresses)
+{
+	memset(c, 0, sizeof(struct mnet_interface_nd_config));
+
+	c->max_rtr_adv_interval_s = 600;
+	c->min_rtr_adv_interval_s = 200;
+	c->adv_cur_hop_limit = 0;
+	c->adv_default_lifetime_s = 3 * c->max_rtr_adv_interval_s;
+	c->adv_send_advertisements = 1; /* Deviating from RFC default for quality of life */
+
+	if (!advertise_all_addresses)
+		return;
+
+	mnet_ip6_t *prefix_addr = NULL;
+	uint8_t i = 0;
+	while ((prefix_addr = mnet_interface_link_local_addr_get(iface, i)) != NULL) {
+		c->adv_prefix_list[i] = (struct mnet_interface_nd_prefix){
+			.adv_valid_lifetime_s = 2592000,
+			.adv_on_link_flag = 1,
+			.adv_preferred_lifetime_s = 604800,
+			.adv_autonomous_flag = 1,
+		};
+
+		memcpy(&c->adv_prefix_list[i], prefix_addr, sizeof(mnet_ip6_t));
+
+		if (iface->prefixes == NULL) {
+			c->adv_prefix_list[i].prefix_length = 128;
+		} else {
+			c->adv_prefix_list[i].prefix_length = iface->prefixes[i];
+		}
+
+		i++;
+	}
+
+	uint8_t k = 0;
+	while ((prefix_addr = mnet_interface_link_local_addr_get(iface, k)) != NULL) {
+		c->adv_prefix_list[k] = (struct mnet_interface_nd_prefix){
+			.adv_valid_lifetime_s = 2592000,
+			.adv_on_link_flag = 1,
+			.adv_preferred_lifetime_s = 604800,
+			.adv_autonomous_flag = 1,
+		};
+
+		memcpy(&c->adv_prefix_list[k], prefix_addr, sizeof(mnet_ip6_t));
+
+		if (iface->prefixes == NULL) {
+			c->adv_prefix_list[k].prefix_length = 128;
+		} else {
+			c->adv_prefix_list[k].prefix_length =
+				iface->prefixes[MNET_IFACEADDR_RANGE_GLOBAL_START + k];
+		}
+
+		k++;
+	}
+}
+
 void mnet_neigh_create_ra_pkt(struct mlib_buffer *ra_buf, mnet_ip6_t *source_addr, /* link-local */
 			      uint32_t tx_if)
 {

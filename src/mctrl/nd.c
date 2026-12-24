@@ -29,6 +29,8 @@ struct mctrl_unsol_ra_context {
 	mctrl_evt_handler_send_buffer_t send_buffer;
 	mctrl_evt_handler_get_free_buffer_t get_free_buffer;
 
+	uint32_t n_sent;
+
 	struct mctrl_buffer_ctx buffer_ctx;
 };
 
@@ -41,8 +43,6 @@ struct mctrl_probe_ns_context {
 	mctrl_evt_handler_get_free_buffer_t get_free_buffer;
 
 	uint32_t n_tried;
-	uint32_t n_max_tries;
-	uint32_t interval_ms;
 
 	struct mnet_neigh_cache_entry *nh_entry;
 	struct mnet_neigh_cache_table *nh_table;
@@ -81,6 +81,7 @@ static void handle_unsol_ra(struct mctrl_event_loop *el, struct mctrl_event *evt
 	int res;
 
 	struct mctrl_unsol_ra_context *ctx = evt->args;
+	uint64_t after_ms = 0;
 
 	struct mlib_buffer *buffer = ctx->get_free_buffer(&ctx->buffer_ctx);
 	if (buffer) {
@@ -91,10 +92,23 @@ static void handle_unsol_ra(struct mctrl_event_loop *el, struct mctrl_event *evt
 		mnet_neigh_create_ra_pkt(buffer, ll_addr, ctx->iface->ifindex);
 
 		ctx->send_buffer(&ctx->buffer_ctx);
+		ctx->n_sent++;
+	}
+
+	uint64_t min_ms = (uint64_t)ctx->iface->nd_config.min_rtr_adv_interval_s * 1000;
+	uint64_t max_ms = (uint64_t)ctx->iface->nd_config.max_rtr_adv_interval_s * 1000;
+
+	after_ms = min_ms + (uint64_t)rand() % (max_ms - min_ms + 1);
+
+	/* First few RAs use a shorter interval, @RFC 4861 Sec. 6.2.4 */
+	if (ctx->n_sent <= MNET_NEIGH_CONST_MAX_INITIAL_RTR_ADVERTISEMENTS &&
+	    after_ms > MNET_NEIGH_CONST_MAX_INITIAL_RTR_ADVERT_INTERVAL_MS) {
+		after_ms = MNET_NEIGH_CONST_MAX_INITIAL_RTR_ADVERT_INTERVAL_MS;
 	}
 
 resche:
-	if ((res = mctrl_el_schedule_event_timed(el, evt, MOS_TIME_NOW_AFTER_MS(5000), 1)) != 0) {
+	if ((res = mctrl_el_schedule_event_timed(el, evt, MOS_TIME_NOW_AFTER_MS(after_ms), 1)) !=
+	    0) {
 		MLIB_LOG_ERR("nd: failed to enqueue timer-based unsol_ra event: err=%d", res);
 	}
 }
@@ -137,6 +151,7 @@ static int mctrl_el_module_init(struct mctrl_instance *inst, struct mctrl_event_
 			.buffer_ctx = buffer_ctx,
 			.get_free_buffer = (mctrl_evt_handler_get_free_buffer_t)mctrl_get_buffer,
 			.send_buffer = (mctrl_evt_handler_send_buffer_t)mctrl_send_buffer,
+			.n_sent = 0,
 		};
 
 		struct mctrl_event evt = {
@@ -167,7 +182,7 @@ static void handle_probe_ns(struct mctrl_event_loop *el, struct mctrl_event *evt
 	struct mlib_buffer *buffer = ctx->get_free_buffer(&ctx->buffer_ctx);
 	if (buffer) {
 		MLIB_LOG_INFO("nd: we're probing NS ");
-		if (ctx->n_tried >= ctx->n_max_tries) {
+		if (ctx->n_tried >= MNET_NEIGH_CONST_MAX_UNICAST_SOLICIT) {
 			if ((res = mnet_neigh_cache_table_clear(ctx->nh_table,
 								ctx->nh_entry_slot)) != 0) {
 				MLIB_LOG_ERR("nd: failed to remove cache entry: err=%d", res);
@@ -193,15 +208,14 @@ static void handle_probe_ns(struct mctrl_event_loop *el, struct mctrl_event *evt
 	}
 
 resche:
-	if ((res = mctrl_el_schedule_event_timed(el, evt, MOS_TIME_NOW_AFTER_MS(ctx->interval_ms),
-						 1)) != 0) {
+	if ((res = mctrl_el_schedule_event_timed(
+		     el, evt, MOS_TIME_NOW_AFTER_MS(MNET_NEIGH_CONST_RETRANS_TIMER_MS), 1)) != 0) {
 		MLIB_LOG_ERR("nd: failed to enqueue probe NS: err=%d", res);
 	}
 }
 
 int mctrl_neigh_start_probe_timer(struct mctrl_instance *instance,
-				  struct mnet_neigh_cache_entry *nh_entry, uint32_t entry_idx,
-				  uint32_t interval_ms, uint32_t n_max_tries)
+				  struct mnet_neigh_cache_entry *nh_entry, uint32_t entry_idx)
 {
 	MLIB_LOG_INFO("alright we starting probe timer");
 
@@ -237,8 +251,6 @@ int mctrl_neigh_start_probe_timer(struct mctrl_instance *instance,
 		.get_free_buffer = (mctrl_evt_handler_get_free_buffer_t)mctrl_get_buffer,
 		.send_buffer = (mctrl_evt_handler_send_buffer_t)mctrl_send_buffer,
 		.iface = iface,
-		.interval_ms = interval_ms,
-		.n_max_tries = n_max_tries,
 		.nh_entry = nh_entry,
 		.n_tried = 0,
 		.nh_table = nh_table,

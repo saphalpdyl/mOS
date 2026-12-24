@@ -8,8 +8,26 @@
 
 #include "mos/mlib/core/table.h"
 #include "mos/mnet/ethernet/mac.h"
+#include "mos/mnet/interface.h"
 #include "mos/mnet/ip6/icmp6.h"
 #include "mos/mnet/ip6/ip6.h"
+
+/* Protocol constants as defined in @RFC Sec. 10 */
+#define MNET_NEIGH_CONST_MAX_INITIAL_RTR_ADVERT_INTERVAL_MS 8000 /* Deviation: 8s is better */
+#define MNET_NEIGH_CONST_MAX_INITIAL_RTR_ADVERTISEMENTS	    3
+#define MNET_NEIGH_CONST_MAX_FINAL_RTR_ADVERTISEMENTS	    3
+#define MNET_NEIGH_CONST_MIN_DELAY_BETWEEN_RAS_S	    3
+#define MNET_NEIGH_CONST_MAX_RA_DELAY_TIME_MS		    500
+
+#define MNET_NEIGH_CONST_MAX_MULTICAST_SOLICIT	    3
+#define MNET_NEIGH_CONST_MAX_UNICAST_SOLICIT	    3
+#define MNET_NEIGH_CONST_MAX_ANYCAST_DELAY_TIME_S   1
+#define MNET_NEIGH_CONST_MAX_NEIGHBOR_ADVERTISEMENT 3
+#define MNET_NEIGH_CONST_REACHABLE_TIME_MS	    30000
+#define MNET_NEIGH_CONST_RETRANS_TIMER_MS	    1000
+#define MNET_NEIGH_CONST_DELAY_FIRST_PROBE_TIME_S   5
+#define MNET_NEIGH_CONST_MIN_RANDOM_FACTOR	    0.5
+#define MNET_NEIGH_CONST_MAX_RANDOM_FACTOR	    1.5
 
 #define MNET_ICMP6_TYPE_RS 133
 #define MNET_ICMP6_TYPE_RA 134
@@ -181,6 +199,10 @@ MLIB_GLT_DECLARE(mnet_neigh_cache_table, mnet_neigh_cache_entry, MNET_NEIGH_CACH
 		 MLIB_GLT_TYPE_NO_SEMANTICS)
 
 struct mlib_buffer;
+
+void mnet_neigh_config_default_init(struct mnet_interface *iface,
+				    struct mnet_interface_nd_config *c,
+				    uint8_t advertise_all_addresses);
 
 /* Packet builders; the caller owns the buffer and sends it */
 void mnet_neigh_create_ra_pkt(struct mlib_buffer *ra_buf, mnet_ip6_t *source_addr, uint32_t tx_if);

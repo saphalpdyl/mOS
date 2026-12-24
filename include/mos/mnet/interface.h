@@ -54,7 +54,39 @@ _Static_assert((MNET_IFACEADDR_RANGE_GLOBAL_N + MNET_IFACEADDR_RANGE_LL_N) ==
 
 struct mnet_interface;
 
-struct mnet_interface_config {
+/*
+ * Copied word-for-word from @RFC 4861 Sec. 6.2.1 Router Configuration Variables
+ *
+ * Some variables might go unused because of lack of support or alternate implementation choices.
+ *
+ * IMPORTANT: Protocol constants are defined in ip6_neigh.h
+ * IMPORTANT: default values generator in ip6_neigh.c
+ */
+struct mnet_interface_nd_prefix {
+	mnet_ip6_t prefix_addr;
+	uint32_t prefix_length;
+	uint64_t adv_valid_lifetime_s;
+	uint64_t adv_preferred_lifetime_s;
+	uint8_t adv_on_link_flag;
+	uint8_t adv_autonomous_flag;
+};
+
+struct mnet_interface_nd_config {
+	uint8_t is_router;
+	uint8_t adv_send_advertisements;
+	uint32_t max_rtr_adv_interval_s;
+	uint32_t min_rtr_adv_interval_s;
+	uint8_t adv_managed_flag;
+	uint8_t adv_other_config_flag;
+	uint32_t adv_link_mtu;
+	uint32_t adv_reachable_time;
+	uint32_t adv_retrans_timer;
+	uint32_t adv_cur_hop_limit;
+	uint32_t adv_default_lifetime_s;
+	struct mnet_interface_nd_prefix adv_prefix_list[MNET_IFACEADDR_RANGE_GLOBAL_N];
+};
+
+struct __attribute__((aligned(MLIB_CACHE_LINE_SIZE))) mnet_interface_config {
 	const char *name;
 	uint8_t type; /* MNET_INTERFACE_TYPE_* */
 	uint32_t ifindex;
@@ -71,6 +103,9 @@ struct mnet_interface_config {
 	/* TYPE_PORT only */
 	const char *backend;
 	const char *backend_args;
+
+	uint8_t is_override_nd_config_default;
+	struct mnet_interface_nd_config nd_config;
 };
 
 struct __attribute__((aligned(64))) mnet_interface_backend {
@@ -116,6 +151,10 @@ struct __attribute__((aligned(MLIB_CACHE_LINE_SIZE))) mnet_interface {
 	void *port;    /* backend-private, from global_opens */
 	uint32_t caps; /* MNET_IF_CAP_* from global_open */
 	uint8_t builtin;
+
+	__mos_cacheline_boundary(0);
+	/* Cold line */
+	struct mnet_interface_nd_config nd_config;
 };
 
 static __mos_always_inline mnet_ip6_t *

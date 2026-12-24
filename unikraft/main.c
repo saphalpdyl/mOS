@@ -40,6 +40,8 @@ extern uint64_t mos_bench_drop_pkts;
 
 int main(void)
 {
+	srand(MOS_TIME_NOW_NS());
+
 	int res = 0;
 	if ((res = mctrl_lifecycle_init(&instance)) < 0) {
 		MLIB_LOG_ERR("mctrl failed to initialize global tables: err = %d", res);
