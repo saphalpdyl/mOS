@@ -49,6 +49,7 @@ static inline uint64_t mos_time_now_ns(void)
 	clock_gettime(CLOCK_MONOTONIC, &ts);
 	return (uint64_t)ts.tv_sec * 1000000000ull + (uint64_t)ts.tv_nsec;
 }
+
 #define MOS_TIME_NOW_NS() mos_time_now_ns()
 #endif
 

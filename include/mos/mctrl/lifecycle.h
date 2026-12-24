@@ -8,6 +8,7 @@
 
 #include <errno.h>
 
+#include "mos/mctrl/event_loop.h"
 #include "mos/mctrl/hashmap.h"
 #include "mos/mlib/core/buffer_pool.h"
 #include "mos/mlib/core/log.h"
@@ -45,6 +46,8 @@ struct mctrl_instance {
 	struct mctrl_object_map obj_map;
 
 	struct mctrl_glts_store glts_store;
+
+	struct mctrl_event_loop master_loop;
 
 	/*
 	 *

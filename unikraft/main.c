@@ -278,6 +278,9 @@ int main(void)
 		/* Poll punt rx */
 		mctrl_punt_ring_poll(&instance);
 
+		/* Poll event loop */
+		mctrl_el_poll(&instance.master_loop, 32);
+
 		/* Wait until quiescent state and synchronize */
 		mctrl_synchronize(&instance);
 

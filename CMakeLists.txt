@@ -114,6 +114,7 @@ add_library(mctrl OBJECT
         src/mctrl/mctrl.c
         src/mctrl/mctrl_handle_request.c
         src/mctrl/mctrl_ping.c
+        src/mctrl/event_loop.c
 )
 target_link_libraries(mctrl PRIVATE mlib mnet mapi mproto)
 
@@ -167,6 +168,7 @@ add_executable(net_tests
         tests/net/test_ip6_rewrite.c
         tests/net/test_mctrl.c
         tests/net/test_icmp6.c
+        tests/net/test_event_loop.c
         tests/nodes/null_tx.c
 )
 target_link_libraries(net_tests PRIVATE mtest_common mtest_pcap_common mlib mnet mapi mio_host mctrl mproto)

@@ -213,6 +213,9 @@ int mctrl_lifecycle_init(struct mctrl_instance *instance)
 {
 	mctrl_dcore_counters_init(instance->dcore_counters);
 
+	/* Initialize event loop modules */
+	mctrl_el_modules_init(&instance->master_loop);
+
 	uint16_t i = 0;
 	for (i = 0; i < MNET_WM_MAX_N; i++) {
 		for (const struct mctrl_lifecycle_glt_registration *reg =

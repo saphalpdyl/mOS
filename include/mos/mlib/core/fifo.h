@@ -60,6 +60,11 @@
 		*out = f->q[f->head & ((size) - 1)];                                              \
 		f->head++;                                                                        \
 		return 0;                                                                         \
+	}                                                                                         \
+	static inline __attribute__((used)) entry_type *name##_get_item_at(                       \
+		MLIB_FIFO_TYPE(name) * f, uint32_t pos)                                           \
+	{                                                                                         \
+		return &f->q[pos & (size - 1)];                                                   \
 	}
 
 #endif // MOS_FIFO_H
