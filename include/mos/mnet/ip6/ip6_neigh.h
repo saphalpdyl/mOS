@@ -180,4 +180,13 @@ struct mnet_neigh_cache_entry {
 MLIB_GLT_DECLARE(mnet_neigh_cache_table, mnet_neigh_cache_entry, MNET_NEIGH_CACHE_MAX_N,
 		 MLIB_GLT_TYPE_NO_SEMANTICS)
 
+struct mlib_buffer;
+
+/* Packet builders; the caller owns the buffer and sends it */
+void mnet_neigh_create_ra_pkt(struct mlib_buffer *ra_buf, mnet_ip6_t *source_addr, uint32_t tx_if);
+void mnet_neigh_create_na_pkt(struct mlib_buffer *na_buf, struct mnet_neigh_cache_entry *nh_entry,
+			      mnet_ip6_t *source_addr, uint8_t send_na_unsoliticed,
+			      mnet_ip6_t *solicited_na_ip6_sa, uint32_t tx_if,
+			      mnet_ether_mac_t *tx_mac);
+
 #endif // MOS_NEIGH_H

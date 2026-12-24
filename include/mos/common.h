@@ -53,4 +53,7 @@ static inline uint64_t mos_time_now_ns(void)
 #define MOS_TIME_NOW_NS() mos_time_now_ns()
 #endif
 
+#define MOS_TIME_AFTER_MS(start_ns, after_ms) (start_ns + (after_ms * 1000000ULL))
+#define MOS_TIME_NOW_AFTER_MS(after_ms)	      MOS_TIME_AFTER_MS(MOS_TIME_NOW_NS(), after_ms)
+
 #endif // MOS_COMMON_H

@@ -13,12 +13,12 @@ extern const struct mctrl_event_module_register_init __start_mctrl_event_registe
 extern const struct mctrl_event_module_register_init __stop_mctrl_event_register_init[]
 	__attribute__((weak));
 
-void mctrl_el_modules_init(struct mctrl_event_loop *l)
+void mctrl_el_modules_init(struct mctrl_instance *instance, struct mctrl_event_loop *l)
 {
 	for (const struct mctrl_event_module_register_init *reg = __start_mctrl_event_register_init;
 	     reg < __stop_mctrl_event_register_init; reg++) {
 		MLIB_LOG_INFO("event_loop: initializing registered module %s", reg->module_name);
-		reg->init_fptr(l);
+		reg->init_fptr(instance, l);
 	}
 }
 
@@ -145,7 +145,7 @@ void mctrl_el_poll(struct mctrl_event_loop *l, uint32_t n_max)
 			MOS_ASSERT(evt->fptr != NULL);
 			evt->state = MCTRL_EL_EVENT_STATE_NONE;
 
-			evt->fptr(l, evt->args);
+			evt->fptr(l, evt);
 			l->last_event_at = now;
 
 			/* Callbacks might need to see what the previous deadline was, so we only
@@ -176,7 +176,7 @@ void mctrl_el_poll(struct mctrl_event_loop *l, uint32_t n_max)
 		evt->state = MCTRL_EL_EVENT_STATE_NONE;
 		evt->q_pos = UINT32_MAX;
 
-		evt->fptr(l, evt->args);
+		evt->fptr(l, evt);
 		l->last_event_at = now;
 
 		n_processed++;

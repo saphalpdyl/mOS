@@ -19,6 +19,7 @@
 MLIB_FIFO_DEFINE(mctrl_event_q, struct mctrl_event *, MCTRL_EVENT_LOOP_MAX_N);
 
 struct mctrl_event_loop;
+struct mctrl_instance;
 
 /*
  * Event-driven loop for Control cores (c-cores) of mOS. c-core operations are mutation-heavy
@@ -26,7 +27,7 @@ struct mctrl_event_loop;
  * headaches.
  */
 struct mctrl_event {
-	void (*fptr)(struct mctrl_event_loop *l, void *args);
+	void (*fptr)(struct mctrl_event_loop *l, struct mctrl_event *evt);
 	void *args;
 	uint64_t reg_at;
 	uint64_t deadline;
@@ -47,7 +48,8 @@ struct mctrl_event_loop {
 	uint32_t n__timer_q;
 };
 
-typedef int (*mctrl_el_module_init_t)(struct mctrl_event_loop *master_loop);
+typedef int (*mctrl_el_module_init_t)(struct mctrl_instance *instance,
+				      struct mctrl_event_loop *master_loop);
 
 struct __attribute__((aligned(16))) mctrl_event_module_register_init {
 	const char *module_name;
@@ -59,7 +61,7 @@ struct __attribute__((aligned(16))) mctrl_event_module_register_init {
 		       __used__)) static const struct mctrl_event_module_register_init \
 		__init_fn##module_name
 
-void mctrl_el_modules_init(struct mctrl_event_loop *l);
+void mctrl_el_modules_init(struct mctrl_instance *instance, struct mctrl_event_loop *l);
 void mctrl_el_poll(struct mctrl_event_loop *l, uint32_t n_max);
 int mctrl_el_schedule_event(struct mctrl_event_loop *l, struct mctrl_event *evt);
 int mctrl_el_schedule_event_timed(struct mctrl_event_loop *l, struct mctrl_event *evt,

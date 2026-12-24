@@ -115,6 +115,7 @@ add_library(mctrl OBJECT
         src/mctrl/mctrl_handle_request.c
         src/mctrl/mctrl_ping.c
         src/mctrl/event_loop.c
+        src/mctrl/nd.c
 )
 target_link_libraries(mctrl PRIVATE mlib mnet mapi mproto)
 

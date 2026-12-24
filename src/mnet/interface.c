@@ -42,7 +42,7 @@ int mnet_interface_table_set(struct mnet_interface_table *table, uint32_t ifinde
 	table->ifaces[ifindex] = *iface;
 	table->ifaces[ifindex].ifindex = ifindex;
 
-	uint8_t flags = 0;
+	uint8_t flags = MOS_RCU_LOAD(iface->flags);
 	flags |= MNET_INTERFACE_FLAG_USED;
 	MOS_RCU_STORE(table->ifaces[ifindex].flags, flags);
 
@@ -103,6 +103,13 @@ static __mos_always_inline int mnet_interface_global_open_c(const struct mlib_in
 		.type = c->type,
 		.builtin = builtin,
 	};
+
+	{
+		MOS_RCU_MARK_UNSAFE_OKAY();
+
+		MOS_RCU_UNSAFE_STORE(new_iface.flags,
+				     c->is_adv == 1 ? MNET_INTERFACE_FLAG_ADV : 0x0);
+	}
 
 	new_iface.n_ip6_addrs =
 		mnet_interface_addrs_setup_from_config(&new_iface, c->ip6_addrs, c->n_ip6_addrs);

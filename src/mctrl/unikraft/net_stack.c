@@ -5,6 +5,7 @@
 
 #include "mos/mctrl/net_stack.h"
 
+#include <endian.h>
 #include <errno.h>
 #include <lwip/netif.h>
 #include <lwip/tcp.h>
@@ -211,6 +212,7 @@ int mctrl_net_init(unsigned int dev_id)
 			.backend_args = backend_args[i],
 			.ip6_addrs = iface_addrs,
 			.n_ip6_addrs = 2,
+			.is_adv = 1,
 		};
 
 		n_detected_interfaces++;

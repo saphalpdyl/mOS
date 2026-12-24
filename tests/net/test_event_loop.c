@@ -27,30 +27,30 @@ static void reset_loop(void)
 	memset(&loop, 0, sizeof(loop));
 }
 
-static void count_cb(struct mctrl_event_loop *l, void *args)
+static void count_cb(struct mctrl_event_loop *l, struct mctrl_event *evt)
 {
 	(void)l;
-	(*(int *)args)++;
+	(*(int *)evt->args)++;
 }
 
-/* args: struct self, so the callback can reschedule its own event */
+/* args: struct self, counts runs of its own event */
 struct self {
 	int n;
 	struct mctrl_event evt;
 };
 
-static void requeue_cb(struct mctrl_event_loop *l, void *args)
+static void requeue_cb(struct mctrl_event_loop *l, struct mctrl_event *evt)
 {
-	struct self *s = args;
+	struct self *s = evt->args;
 	s->n++;
-	mctrl_el_schedule_event(l, &s->evt);
+	mctrl_el_schedule_event(l, evt);
 }
 
-static void rearm_cb(struct mctrl_event_loop *l, void *args)
+static void rearm_cb(struct mctrl_event_loop *l, struct mctrl_event *evt)
 {
-	struct self *s = args;
+	struct self *s = evt->args;
 	s->n++;
-	mctrl_el_schedule_event_timed(l, &s->evt, FUTURE - 1, 0);
+	mctrl_el_schedule_event_timed(l, evt, FUTURE - 1, 0);
 }
 
 static int in_timer_q(struct mctrl_event *evt)

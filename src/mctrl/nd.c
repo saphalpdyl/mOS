@@ -1,0 +1,139 @@
+/* SPDX-License-Identifier: BSD-3-Clause */
+/*
+ * Copyright (c) 2026 saphalpdyl.
+ */
+
+#include "mos/common.h"
+#include "mos/mctrl/event_loop.h"
+#include "mos/mctrl/lifecycle.h"
+#include "mos/mnet/control/punt.h"
+#include "mos/mnet/control/punt_device.h"
+#include "mos/mnet/interface.h"
+#include "mos/mnet/ip6/ip6_neigh.h"
+#include "mos/mnet/mnet.h"
+
+extern uint64_t mctrl_dcore_ids[];
+
+/* Used by the buffer calls */
+struct mctrl_buffer_ctx {
+	struct mlib_pool *pool;
+	struct mlib_worker *worker;
+	struct mlib_ring *ring;
+};
+
+typedef struct mlib_buffer *(*mctrl_evt_handler_get_free_buffer_t)(struct mctrl_buffer_ctx *ctx);
+typedef void (*mctrl_evt_handler_send_buffer_t)(struct mctrl_buffer_ctx *ctx);
+
+struct mctrl_unsol_ra_context {
+	struct mnet_interface *iface;
+	mctrl_evt_handler_send_buffer_t send_buffer;
+	mctrl_evt_handler_get_free_buffer_t get_free_buffer;
+
+	struct mctrl_buffer_ctx buffer_ctx;
+};
+
+static struct mctrl_unsol_ra_context unsol_ra_ctx[MNET_MAX_INTERFACES];
+static struct mctrl_event unsol_ra_evts[MNET_MAX_INTERFACES];
+
+/* ############################# */
+
+struct mlib_buffer *mctrl_get_buffer(struct mctrl_buffer_ctx *ctx)
+{
+	struct mlib_ring_desc desc;
+	if (mnet_punt_dev_rx_one(ctx->ring, &desc) != 1) {
+		MLIB_LOG_INFO("punt_poll: could not fetch one rx "
+			      "slot from rx_ring ");
+		return NULL;
+	}
+
+	return mlib_pool_get_buffer(ctx->pool, desc.buf_idx);
+}
+
+void mctrl_send_buffer(struct mctrl_buffer_ctx *ctx)
+{
+	if (mnet_punt_dev_tx(ctx->ring, 1) != 0) {
+		MLIB_LOG_ERR("nd: failed to ack buffer back");
+	}
+}
+
+static void handle_unsol_ra(struct mctrl_event_loop *el, struct mctrl_event *evt)
+{
+	MOS_ASSERT(evt->args != NULL);
+
+	struct mctrl_unsol_ra_context *ctx = evt->args;
+
+	struct mlib_buffer *buffer = ctx->get_free_buffer(&ctx->buffer_ctx);
+	if (buffer) {
+		mnet_ip6_t *ll_addr = mnet_interface_link_local_addr_get(ctx->iface, 0);
+		if (!ll_addr)
+			goto resche;
+
+		mnet_neigh_create_ra_pkt(buffer, ll_addr, ctx->iface->ifindex);
+
+		ctx->send_buffer(&ctx->buffer_ctx);
+	}
+
+resche:
+	int res;
+	if ((res = mctrl_el_schedule_event_timed(el, evt, MOS_TIME_NOW_AFTER_MS(5000), 1)) != 0) {
+		MLIB_LOG_ERR("nd: failed to enqueue timer-based unsol_ra event: err=%d", res);
+	}
+}
+
+static int mctrl_el_module_init(struct mctrl_instance *inst, struct mctrl_event_loop *master_loop)
+{
+	/* We're assuming that each interface is an advertising interface per @RFC 4861 Sec. 6.2.4
+	 */
+
+	/* This assumes that initialization happens before dcores are running */
+	MOS_RCU_MARK_UNSAFE_OKAY();
+
+	struct mnet_interface_table *iface_table = inst->glts_store.modules[MNET_WM_IFACE_TABLE];
+	MOS_ASSERT(iface_table != NULL);
+
+	struct mnet_interface *punt_iface =
+		mnet_interface_table_get(iface_table, MNET_INTERFACE_RES_PUNT);
+	MOS_ASSERT(punt_iface != NULL);
+
+	struct mnet_punt_data *data = punt_iface->port;
+	MOS_ASSERT(data != NULL);
+
+	for (uint32_t i = 0; i < MNET_MAX_INTERFACES; i++) {
+		struct mnet_interface *iface = mnet_interface_table_get(iface_table, i);
+		if (iface == NULL || !(MOS_RCU_UNSAFE_LOAD(iface->flags) & MNET_INTERFACE_FLAG_ADV))
+			continue; /* Skips null or non-advertising interfaces */
+
+		///* We assume that all D-cores have access to all the interfaces */
+		///* Choose the first worker for now */
+
+		struct mlib_worker *worker = inst->workers[mctrl_dcore_ids[0]];
+		struct mctrl_buffer_ctx buffer_ctx = {
+			.worker = worker,
+			.pool = worker->pool,
+			.ring = &data->rx_rings[worker->worker_id],
+		};
+
+		unsol_ra_ctx[i] = (struct mctrl_unsol_ra_context){
+			.iface = iface,
+			.buffer_ctx = buffer_ctx,
+			.get_free_buffer = (mctrl_evt_handler_get_free_buffer_t)mctrl_get_buffer,
+			.send_buffer = (mctrl_evt_handler_send_buffer_t)mctrl_send_buffer,
+		};
+
+		struct mctrl_event evt = {
+			.fptr = handle_unsol_ra,
+			.args = &unsol_ra_ctx[i],
+		};
+		unsol_ra_evts[i] = evt;
+
+		// Unsolicited Router advertisement
+		mctrl_el_schedule_event_timed(master_loop, &unsol_ra_evts[i], MOS_TIME_NOW_NS(), 1);
+	}
+
+	return 0;
+}
+
+MCTRL_EVENT_LOOP_MODULE_REGISTER(ip6_unsol_RA) = {
+	.module_name = "IPv6 Unsolicited ND timers",
+	.init_fptr = mctrl_el_module_init,
+};

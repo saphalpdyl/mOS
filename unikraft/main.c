@@ -1,4 +1,3 @@
-/* SPDX-License-Identifier: BSD-3-Clause */
 /*
  * Copyright (c) 2026 saphalpdyl.
  */
@@ -129,6 +128,7 @@ int main(void)
 			.ifindex = 0,
 			.ip6_addrs = mock_addrs,
 			.n_ip6_addrs = sizeof(mock_addrs) / sizeof(mnet_ip6_t),
+			.is_adv = 1,
 		},
 		{
 			.type = MNET_INTERFACE_TYPE_PORT,
@@ -140,6 +140,7 @@ int main(void)
 			.ifindex = 1,
 			.ip6_addrs = mock_addrs2,
 			.n_ip6_addrs = sizeof(mock_addrs2) / sizeof(mnet_ip6_t),
+			.is_adv = 1,
 		},
 	};
 
@@ -219,6 +220,9 @@ int main(void)
 		MLIB_LOG_ERR("mapi: could not apply static configuration: err=%d", res);
 		goto cleanup;
 	}
+
+	/* Initialize event loop modules */
+	mctrl_el_modules_init(&instance, &instance.master_loop);
 
 #ifdef MOXY_DRIVER
 	/* BENCH: card counters once a second, remove */

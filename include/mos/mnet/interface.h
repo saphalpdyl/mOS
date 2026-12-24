@@ -15,6 +15,7 @@
 
 #define MNET_INTERFACE_FLAG_USED    0x1
 #define MNET_INTERFACE_FLAG_RETIRED 0x2
+#define MNET_INTERFACE_FLAG_ADV	    0x4
 
 /* Port capabilties for. eg. null driver is purely tx*/
 #define MNET_IF_CAP_RX	  (1u << 0)
@@ -64,6 +65,8 @@ struct mlib_interface_config {
 	mnet_ip6_t *ip6_addrs;
 	uint8_t *prefixes;
 	uint32_t n_ip6_addrs;
+
+	uint8_t is_adv; /* Marks advertising interface for ND */
 
 	/* TYPE_PORT only */
 	const char *backend;
