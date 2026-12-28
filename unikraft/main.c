@@ -9,6 +9,7 @@
 #include <uk/lcpu/pm.h>
 #include <uk/libparam.h>
 
+#include "mos/config.h"
 #include "mos/mapi/mapi.h"
 #include "mos/mctrl/ccore.h"
 #include "mos/mctrl/irq.h"
@@ -19,6 +20,7 @@
 #include "mos/mlib/core/probe.h"
 #include "mos/mnet/control/punt.h"
 #include "mos/mnet/control/punt_device.h"
+#include "mos/mnet/fib/lko.h"
 #include "mos/mnet/fib/lpm.h"
 #include "mos/mnet/ip6/icmp6.h"
 #include "mos/mnet/mnet.h"
@@ -241,6 +243,18 @@ int main(void)
 		/* Flipping the U/L bit @ byte 8 i.e 7th bit of the mac address */
 		ll_ip6_addr[8] ^= 0x02;
 
+		/* Creating solicited node address */
+		struct mnet_fib_route_config_static solicited_mcast_addr = {
+			.lko_index=MNET_FIB_LKO_RES_LOCAL,
+			.fib_index=0,
+			.prefix_length=128,
+			.ip6 = {0xff, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01,
+			0xff, 0x00, 0x00, 0x00},
+		};	
+
+		/* Copying over least significant 24 bits */
+		memcpy(((uint8_t*)&solicited_mcast_addr.ip6) + 13 ,ll_ip6_addr + 13, 3);
+
 		struct mnet_fib_route_config_static link_local = {
 			.lko_index = MNET_FIB_LKO_RES_LOCAL,
 			.fib_index = 0,
@@ -249,6 +263,11 @@ int main(void)
 		memcpy(&link_local.ip6, ll_ip6_addr, sizeof(mnet_ip6_t));
 
 		if ((res = mapi_route_add_reserved(instance.glts_store.modules, &link_local)) !=
+		    0) {
+			return res;
+		}
+
+		if ((res = mapi_route_add_reserved(instance.glts_store.modules, &solicited_mcast_addr)) !=
 		    0) {
 			return res;
 		}
