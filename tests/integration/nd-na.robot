@@ -136,7 +136,7 @@ Send NS
 
 Send NA
     [Arguments]    ${addr}    ${mac}    ${S}=0    ${R}=0    ${O}=0    ${ll}=none
-    ...    ${hlim}=255    ${dst}=fe80::ff:fe00:2
+    ...    ${hlim}=255    ${dst}=${MOS_LL}
     Run On Node    node=host1
     ...    command=python3 /nd_send.py na src=${addr} mac=${mac} R=${R} S=${S} O=${O} ll=${ll} hlim=${hlim} dst=${dst}
 

@@ -4,7 +4,7 @@ Library    Process
 *** Variables ***
 ${LAB}    mos-nd
 ${TOPO}    ${CURDIR}/nd-robot.clab.yml
-${MOS_LL}    fe80::ff:fe00:2
+${MOS_LL}    fe80::ff:fe00:101    # EUI-64 of ${MOS_MAC}
 ${MOS_MAC}    02:00:00:00:01:01
 
 *** Keywords ***

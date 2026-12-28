@@ -3,7 +3,7 @@ import sys
 from scapy.all import sniff
 from scapy.layers.inet6 import IPv6, ICMPv6ND_RA, ICMPv6ND_RS
 
-MOS_LL = "fe80::ff:fe00:2"
+MOS_LL = "fe80::ff:fe00:101"  # EUI-64 of 02:00:00:00:01:01
 
 # Usage: nd_sniff.py <seconds> [stop_after_n_ra]. Prints "ra=<n> rs=<n>".
 secs = float(sys.argv[1])

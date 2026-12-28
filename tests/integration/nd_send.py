@@ -7,7 +7,7 @@ from scapy.all import sendp
 from scapy.utils6 import in6_getnsmac
 
 MOS_MAC="02:00:00:00:01:01"
-MOS_LL="fe80::ff:fe00:2"
+MOS_LL="fe80::ff:fe00:101" # EUI-64 of MOS_MAC
 DIFF_MAC="02:00:00:00:99:99" # To test for the ll_addr not same conditions
 
 kind = sys.argv[1]
