@@ -35,7 +35,18 @@ jobs:
           python3 -m venv .venv
           .venv/bin/pip install -r tests/integration/requirements.txt
 
+      - name: Cache kraft sources
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.local/share/kraftkit
+            unikraft/.unikraft/unikraft
+            unikraft/.unikraft/libs
+          key: kraft-${{ runner.os }}-${{ hashFiles('unikraft/Kraftfile') }}
+
       - name: Build
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           make -C unikraft configure
           make kernel-clab mosctl-clab
