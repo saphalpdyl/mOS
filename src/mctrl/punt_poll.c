@@ -18,6 +18,7 @@
 #include "mos/mnet/fib/adj.h"
 #include "mos/mnet/interface.h"
 #include "mos/mnet/ip6/icmp6.h"
+#include "mos/mnet/ip6/ip6_hdr.h"
 #include "mos/mnet/ip6/ip6_neigh.h"
 #include "mos/mnet/mnet.h"
 #include "mos/mnet/scratch/scratch.h"
@@ -223,7 +224,7 @@ static void punt_neigh_rs(struct mctrl_instance *instance, struct mnet_punt_data
 
 	struct mlib_buffer *ra_buf =
 		mlib_pool_get_buffer(instance->workers[mctrl_dcore_ids[i]]->pool, desc.buf_idx);
-	MOS_ASSERT(buf != NULL);
+	MOS_ASSERT(ra_buf != NULL);
 
 	/* As per RFC, we have to unicast RA if we have a neigbor cache entry. We won't do
 	 * that for now because it requires more machinery */
@@ -463,9 +464,6 @@ static void punt_neigh_na(struct mctrl_instance *instance, struct mnet_punt_data
 		instance->glts_store.modules[MNET_WM_NEIGH_CACHE_TABLE];
 	MOS_ASSERT(nh_table != NULL);
 
-	struct mnet_interface_table *iface_table =
-		instance->glts_store.modules[MNET_WM_IFACE_TABLE];
-
 	struct mlib_ring *rx_ring = &punt_port_data->rx_rings[i];
 	MOS_ASSERT(rx_ring != NULL);
 
@@ -554,6 +552,59 @@ static void punt_neigh_na(struct mctrl_instance *instance, struct mnet_punt_data
 	}
 }
 
+/* mOS recieves unsolicited RAs to create STALE entries. This behavior is not strictly specified in
+ * the RFC and was left open to implementations. Learning neighbors is mOS's own implementation
+ * before routing-protocols are used.
+ */
+static void punt_neigh_ra(struct mctrl_instance *instance, struct mnet_punt_data *punt_port_data,
+			  uint8_t i, struct mlib_buffer *buf)
+{
+
+	struct mnet_scratch *scratch = mlib_buffer_get_scratch(buf);
+	struct mnet_neigh_cache_table *nh_table =
+		instance->glts_store.modules[MNET_WM_NEIGH_CACHE_TABLE];
+	MOS_ASSERT(nh_table != NULL);
+
+	struct mlib_ring *rx_ring = &punt_port_data->rx_rings[i];
+	MOS_ASSERT(rx_ring != NULL);
+
+	/* Get target address */
+	struct mnet_ip6_header *ip6_header = mlib_buffer_get_data(buf);
+
+	/* VERIFY: IP6 SA is link-local and upper proto is ICMPv6	 */
+	if (scratch->ip6_ext_hdrs.upper_proto != MNET_IP_PROTO_ICMP6 &&
+	    mnet_ip6_is_link_local(ip6_header->sa))
+		return;
+
+	/* VERIFY: Reject hop limit < 255 */
+	if (ip6_header->hop_limit < 255 || !mnet_ip6_is_link_local(ip6_header->sa))
+		return;
+
+	if (buf->data_len <= sizeof(struct mnet_ip6_header) + sizeof(struct mnet_neigh_ra_hdr))
+		return;
+
+	struct mnet_neigh_options_ll_addr *ll_addr_opt = NULL;
+	struct mnet_neigh_options_common *common_opt_header = mlib_buffer_get_data_with_offset(
+		buf, scratch->ip6_ext_hdrs.ext_upper_proto + sizeof(struct mnet_neigh_ra_hdr));
+
+	neigh_walk_options_and_find(common_opt_header, MNET_NEIGH_OPTIONS_TYPE_SOURCE_LL_ADDR,
+				    (void **)&ll_addr_opt);
+
+	if (!ll_addr_opt || ll_addr_opt->common.len == 0 ||
+	    ll_addr_opt->common.type != MNET_NEIGH_OPTIONS_TYPE_SOURCE_LL_ADDR)
+		return;
+
+	mnet_ether_mac_t *ll_addr = &ll_addr_opt->addr;
+
+	struct mnet_neigh_cache_entry *result_nh = neigh_create_or_update_cache_entry(
+		instance, nh_table, buf->rx_if, ll_addr, &ip6_header->sa);
+
+	if (!result_nh)
+		MLIB_LOG_ERR("punt_poll: RA failed to create/update neigh cache entry");
+
+	result_nh->is_router = 1;
+}
+
 static void punt_learn_neigh(struct mctrl_instance *instance, struct mnet_punt_data *punt_port_data,
 			     uint8_t i, struct mlib_buffer *buf)
 {
@@ -564,6 +615,7 @@ static void punt_learn_neigh(struct mctrl_instance *instance, struct mnet_punt_d
 		punt_neigh_rs(instance, punt_port_data, i, buf);
 		break;
 	case MNET_ICMP6_TYPE_RA:
+		punt_neigh_ra(instance, punt_port_data, i, buf);
 		break;
 	case MNET_ICMP6_TYPE_NA:
 		punt_neigh_na(instance, punt_port_data, i, buf);

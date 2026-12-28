@@ -1,0 +1,32 @@
+name: mos-nd-mos-only
+topology:
+  nodes:
+    mos1:
+      kind: linux
+      image: mos-qemu:latest
+      binds:
+        - ../../clab/example.moscfg:/ap
+        - ../../clab/build/mos-kernel_qemu-x86_64:/mos/kernel
+        - ../../clab/build/mosctl:/usr/local/bin/mosctl
+      ports:
+        - 1234:1234
+      exec:
+        - sh -c 'until mosctl lc start; do sleep 1; done'
+
+    mos2:
+      kind: linux
+      image: mos-qemu:latest
+      binds:
+        - ../../clab/example.moscfg:/ap
+        - ../../clab/build/mos-kernel_qemu-x86_64:/mos/kernel
+        - ../../clab/build/mosctl:/usr/local/bin/mosctl
+      ports:
+        - 1235:1234
+      exec:
+        - sh -c 'until mosctl lc start; do sleep 1; done'
+
+  links:
+    - type: veth
+      endpoints:
+        - { node: mos1, interface: eth1, mac: "02:00:00:00:01:01" }
+        - { node: mos2, interface: eth1, mac: "02:00:00:00:01:02" }

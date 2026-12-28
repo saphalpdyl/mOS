@@ -60,6 +60,7 @@ clab-*
 
 # RobotFramework
 results/**
+robot-out/**
 
 # Env
 local.env

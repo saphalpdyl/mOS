@@ -12,6 +12,15 @@ A [VPP](https://fd.io/)-style vector packet processing unikernel for SRv6, or...
 > The repository on GitHub is a mirror maintained for visibility. Issue tracking and active development are done
 on [Forgejo](https://git.saphal.me/saphalpdyl/mos).
 
+## Architecture
+Ideally, mOS runs in a separate machine and punts complex control-plane packets (routing protocols like BGP, ISIS, OSPF etc.) through the CPU port. The punt architecture is identical to C-core punting. This allows for connecting multiple mOS instances to single Linux box to make them act like one cohesive system.
+
+Nonetheless, for resource-constrained or single-machine scenarios, mOS in QEMU with VFIO-passthrough should provide decent performance given that control plane packets are usually fine with TAP overhead. Hence, this architecture should allow for the best of both worlds.
+
+*Certain elements have been left out for brevity.*
+
+![Architecture](/docs/images/mos-architecture.svg)
+
 ## Status
 
 Done/In-progress:
@@ -20,13 +29,14 @@ Done/In-progress:
   per core. Blew past it lol*
 - Graph processing and foundational nodes (ethernet-input, ip6-lookup, ip6-rewrite, drop, interface-tx, interface-rx,
   icmp-create)
-- RCU with tiered concurrent update semantics: `ATOMIC`, `DOUBLE_BUFFER` & `BARRIER`.
+- RCU with tiered concurrent update semantics: `ATOMIC`, `DOUBLE_BUFFER`, `BARRIER` & `NO SEMANTICS`.
 - Unikraft build
 - `End.X`, `End`, `End.DT6`, `H.Encaps`, `H.Encaps.Red` and IPv6 forwarding supported.
 - Benchmarked on a custom 82599 poll-mode driver `moxy` on 10GbE Intel X520-DA2
 - Containerlab support and Go client to allow for Maeto port
 - ICMPv6 errors and Echo Request/Reply and `ping`
 - Neighbor Discovery (NS/NA)
+- Single-threaded event loop in control core for scheduled events (NUDs, Unsolicited RAs etc.)
 
 Not yet:
 

@@ -185,7 +185,14 @@ static void handle_probe_ns(struct mctrl_event_loop *el, struct mctrl_event *evt
 
 	struct mlib_buffer *buffer = ctx->get_free_buffer(&ctx->buffer_ctx);
 	if (buffer) {
-		MLIB_LOG_INFO("nd: we're probing NS ");
+		struct mnet_neigh_cache_entry *entry =
+			mnet_neigh_cache_table_get(ctx->nh_table, ctx->nh_entry_slot);
+
+		if (!entry) {
+			MLIB_LOG_ERR("nd: NS probe cache entry is missing..");
+			return;
+		}
+
 		if (ctx->n_tried >= MNET_NEIGH_CONST_MAX_UNICAST_SOLICIT) {
 			if ((res = mnet_neigh_cache_table_clear(ctx->nh_table,
 								ctx->nh_entry_slot)) != 0) {
@@ -198,6 +205,8 @@ static void handle_probe_ns(struct mctrl_event_loop *el, struct mctrl_event *evt
 				ctx->nh_entry_slot, ctx->n_tried);
 			return;
 		}
+
+		entry->state = MNET_NEIGH_CACHE_STATE_PROBE;
 
 		mnet_ip6_t *ll_src_addr = mnet_interface_link_local_addr_get(ctx->iface, 0);
 		if (!ll_src_addr)
@@ -268,8 +277,6 @@ int mctrl_neigh_start_probe_timer(struct mctrl_instance *instance,
 	inet_ntop(AF_INET6, nh_entry->neigh_addr, addr_str, sizeof(addr_str));
 	snprintf(probe_ns_evts[entry_idx].name, sizeof(probe_ns_evts[entry_idx].name), "NUD %s",
 		 addr_str);
-
-	nh_entry->state = MNET_NEIGH_CACHE_STATE_PROBE;
 
 	int err;
 	if ((err = mctrl_el_schedule_event_timed(&instance->master_loop, &probe_ns_evts[entry_idx],

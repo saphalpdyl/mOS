@@ -210,8 +210,8 @@ int main(void)
 		if (!iface)
 			continue;
 
-		/* 
-		 * We have to wait until global_start to acquire MAC for all backends 
+		/*
+		 * We have to wait until global_start to acquire MAC for all backends
 		 * This also sets an expectation for the backend to prepare the MAC by global_start
 		 */
 
@@ -244,7 +244,7 @@ int main(void)
 		struct mnet_fib_route_config_static link_local = {
 			.lko_index = MNET_FIB_LKO_RES_LOCAL,
 			.fib_index = 0,
-			.prefix_length = 64,
+			.prefix_length = 128,
 		};
 		memcpy(&link_local.ip6, ll_ip6_addr, sizeof(mnet_ip6_t));
 
