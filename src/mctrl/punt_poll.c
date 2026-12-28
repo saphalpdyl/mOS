@@ -237,7 +237,7 @@ static void punt_neigh_rs(struct mctrl_instance *instance, struct mnet_punt_data
 	mnet_ip6_t *ra_link_local_addr = mnet_interface_link_local_addr_get(rx_iface, 0);
 	MOS_ASSERT(ra_link_local_addr != NULL);
 
-	mnet_neigh_create_ra_pkt(ra_buf, ra_link_local_addr, buf->rx_if);
+	mnet_neigh_create_ra_pkt(ra_buf, ra_link_local_addr, buf->rx_if, NULL);
 
 	if (mnet_punt_dev_tx(rx_ring, 1) != 0) {
 		return;
@@ -564,6 +564,7 @@ static void punt_learn_neigh(struct mctrl_instance *instance, struct mnet_punt_d
 		punt_neigh_rs(instance, punt_port_data, i, buf);
 		break;
 	case MNET_ICMP6_TYPE_RA:
+		break;
 	case MNET_ICMP6_TYPE_NA:
 		punt_neigh_na(instance, punt_port_data, i, buf);
 		break;

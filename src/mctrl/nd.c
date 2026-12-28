@@ -92,7 +92,7 @@ static void handle_unsol_ra(struct mctrl_event_loop *el, struct mctrl_event *evt
 		if (!ll_addr)
 			goto resche;
 
-		mnet_neigh_create_ra_pkt(buffer, ll_addr, ctx->iface->ifindex);
+		mnet_neigh_create_ra_pkt(buffer, ll_addr, ctx->iface->ifindex, &ctx->iface->mac);
 
 		ctx->send_buffer(&ctx->buffer_ctx);
 		ctx->n_sent++;

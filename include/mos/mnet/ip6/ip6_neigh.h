@@ -205,7 +205,8 @@ void mnet_neigh_config_default_init(struct mnet_interface *iface,
 				    uint8_t advertise_all_addresses);
 
 /* Packet builders; the caller owns the buffer and sends it */
-void mnet_neigh_create_ra_pkt(struct mlib_buffer *ra_buf, mnet_ip6_t *source_addr, uint32_t tx_if);
+void mnet_neigh_create_ra_pkt(struct mlib_buffer *ra_buf, mnet_ip6_t *source_addr, uint32_t tx_if,
+			      mnet_ether_mac_t *slla);
 void mnet_neigh_create_na_pkt(struct mlib_buffer *na_buf, struct mnet_neigh_cache_entry *nh_entry,
 			      mnet_ip6_t *source_addr, uint8_t send_na_unsoliticed,
 			      mnet_ip6_t *solicited_na_ip6_sa, uint32_t tx_if,

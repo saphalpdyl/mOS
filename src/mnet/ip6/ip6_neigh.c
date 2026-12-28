@@ -75,7 +75,7 @@ void mnet_neigh_config_default_init(struct mnet_interface *iface,
 }
 
 void mnet_neigh_create_ra_pkt(struct mlib_buffer *ra_buf, mnet_ip6_t *source_addr, /* link-local */
-			      uint32_t tx_if)
+			      uint32_t tx_if, mnet_ether_mac_t *slla /* NULL if not to include */)
 {
 	struct mnet_neigh_ra_hdr response_ra = {
 		.icmp_hdr_common =
@@ -117,6 +117,17 @@ void mnet_neigh_create_ra_pkt(struct mlib_buffer *ra_buf, mnet_ip6_t *source_add
 	memcpy(&ra_ip6_hdr->da, MNET_IP6_MCAST_ALL_NODES, sizeof(mnet_ip6_t));
 
 	ra_buf->data_len = sizeof(struct mnet_neigh_ra_hdr) + sizeof(struct mnet_ip6_header);
+
+	if (slla) {
+		struct mnet_neigh_options_ll_addr *slla_hdr =
+			mlib_buffer_get_data_with_offset(ra_buf, ra_buf->data_len);
+		slla_hdr->common.type = MNET_NEIGH_OPTIONS_TYPE_SOURCE_LL_ADDR;
+		slla_hdr->common.len = 1;
+		memcpy(slla_hdr->addr, slla, sizeof(mnet_ether_mac_t));
+
+		ra_buf->data_len +=
+			sizeof(struct mnet_neigh_options_ll_addr) + sizeof(mnet_ether_mac_t);
+	}
 }
 
 void mnet_neigh_create_na_pkt(

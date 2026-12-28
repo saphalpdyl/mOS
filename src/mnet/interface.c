@@ -10,6 +10,7 @@
 #include <string.h>
 
 #include "mos/mlib/core/log.h"
+#include "mos/mnet/ethernet/mac.h"
 #include "mos/mnet/ip6/ip6_neigh.h"
 #include "mos/mnet/mnet.h"
 
@@ -32,10 +33,6 @@ int mnet_interface_table_set(struct mnet_interface_table *table, uint32_t ifinde
 		return -EINVAL;
 
 	uint8_t iface_flags = MOS_RCU_LOAD(table->ifaces[ifindex].flags);
-
-	// if ((!(iface_flags & MNET_INTERFACE_FLAG_USED)) ||
-	//     (iface_flags & MNET_INTERFACE_FLAG_RETIRED))
-	//	return -EEXIST;
 
 	if ((iface_flags & MNET_INTERFACE_FLAG_RETIRED) || (iface_flags & MNET_INTERFACE_FLAG_USED))
 		return -EBUSY;

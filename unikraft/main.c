@@ -206,14 +206,51 @@ int main(void)
 	struct mnet_interface_table *iface_table = instance.glts_store.modules[MNET_WM_IFACE_TABLE];
 	MOS_ASSERT(iface_table != NULL);
 	for (int i = 0; i < MNET_MAX_INTERFACES; i++) {
-		const struct mnet_interface *iface = mnet_interface_table_get(iface_table, i);
+		struct mnet_interface *iface = mnet_interface_table_get(iface_table, i);
 		if (!iface)
 			continue;
+
+		/* 
+		 * We have to wait until global_start to acquire MAC for all backends 
+		 * This also sets an expectation for the backend to prepare the MAC by global_start
+		 */
 
 		int res = iface->backend->global_start(iface, iface->port);
 		if (res != 0) {
 			MLIB_LOG_ERR("Could not global start ifindex=%d with err=%d", i, res);
 			continue;
+		}
+
+		/* Generate EUI-64 link-local address from mac */
+		uint8_t *ll_ip6_addr =
+			(uint8_t *)&iface->ip6_addrs[MNET_IFACEADDR_RANGE_LL_START + 0];
+		/* Creating fe80::/10 prefix */
+		ll_ip6_addr[0] = 0xfe;
+		ll_ip6_addr[1] = 0x80;
+		/* Adding the 0xff 0xfe in the middle of the two mac regions */
+#define EUI_64_IP6_ADDR_CONST_REGION (sizeof(mnet_ip6_t) - 5)
+		ll_ip6_addr[EUI_64_IP6_ADDR_CONST_REGION] = 0xff;
+		ll_ip6_addr[EUI_64_IP6_ADDR_CONST_REGION + 1] = 0xfe;
+
+#define EUI_64_IP6_ADDR_SECOND_REGION (sizeof(mnet_ip6_t) - 3)
+#define EUI_64_IP6_ADDR_FIRST_REGION  (sizeof(mnet_ip6_t) - 8)
+
+		memcpy(ll_ip6_addr + EUI_64_IP6_ADDR_FIRST_REGION, iface->mac, 3);
+		memcpy(ll_ip6_addr + EUI_64_IP6_ADDR_SECOND_REGION, iface->mac + 3, 3);
+
+		/* Flipping the U/L bit @ byte 8 i.e 7th bit of the mac address */
+		ll_ip6_addr[8] ^= 0x02;
+
+		struct mnet_fib_route_config_static link_local = {
+			.lko_index = MNET_FIB_LKO_RES_LOCAL,
+			.fib_index = 0,
+			.prefix_length = 64,
+		};
+		memcpy(&link_local.ip6, ll_ip6_addr, sizeof(mnet_ip6_t));
+
+		if ((res = mapi_route_add_reserved(instance.glts_store.modules, &link_local)) !=
+		    0) {
+			return res;
 		}
 	}
 
