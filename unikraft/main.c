@@ -242,6 +242,7 @@ int main(void)
 
 		/* Flipping the U/L bit @ byte 8 i.e 7th bit of the mac address */
 		ll_ip6_addr[8] ^= 0x02;
+		iface->prefixes[MNET_IFACEADDR_RANGE_LL_START + 0] = 64;
 
 		/* Creating solicited node address */
 		struct mnet_fib_route_config_static solicited_mcast_addr = {

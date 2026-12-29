@@ -434,7 +434,7 @@ void list_ifaces(struct mctrl_instance *mi, uint32_t cursor, mos_reply *rep)
 			}
 
 			memcpy(p->addr, addr, sizeof(p->addr));
-			p->len = iface->prefixes ? iface->prefixes[i] : 128;
+			p->len = iface->prefixes[MNET_IFACEADDR_RANGE_LL_START + i];
 		}
 
 		for (uint32_t i = 0; i < iface->n_ip6_global_addrs && o->addrs_count < 16; i++) {
@@ -447,7 +447,7 @@ void list_ifaces(struct mctrl_instance *mi, uint32_t cursor, mos_reply *rep)
 			}
 
 			memcpy(p->addr, addr, sizeof(p->addr));
-			p->len = iface->prefixes ? iface->prefixes[i] : 128;
+			p->len = iface->prefixes[MNET_IFACEADDR_RANGE_GLOBAL_START + i];
 		}
 
 		if (iface->backend)

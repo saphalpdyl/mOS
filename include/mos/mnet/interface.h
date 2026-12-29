@@ -139,8 +139,8 @@ struct __attribute__((aligned(MLIB_CACHE_LINE_SIZE))) mnet_interface {
 
 	mnet_ether_mac_t mac;
 
-	mnet_ip6_t ip6_addrs[MNET_IFACEADDR_RANGE_GLOBAL_N];
-	uint8_t *prefixes;
+	mnet_ip6_t ip6_addrs[MNET_IFACEADDR_RANGE_TOTAL_N];
+	uint8_t prefixes[MNET_IFACEADDR_RANGE_TOTAL_N];
 	uint32_t n_ip6_addrs;
 	uint32_t n_ip6_link_local_addrs;
 	uint32_t n_ip6_global_addrs;
@@ -179,12 +179,14 @@ static __mos_always_inline mnet_ip6_t *mnet_interface_global_addr_get(struct mne
 
 /*
  * Converts mlib_interface_configs contigious (assumed) array of addrs in classified
- * link-local/global indexes. Heavy computation; do not use in hot path
+ * link-local/global indexes, each with its prefix length (128 if prefixes is NULL). Heavy
+ * computation; do not use in hot path
  *
  * Returns: number of successfully categorized and added addresses
  */
 static __mos_always_inline int mnet_interface_addrs_setup_from_config(struct mnet_interface *iface,
 								      mnet_ip6_t *source,
+								      const uint8_t *prefixes,
 								      uint32_t n_addrs)
 {
 	uint32_t n_ip6_addrs = 0;
@@ -196,9 +198,9 @@ static __mos_always_inline int mnet_interface_addrs_setup_from_config(struct mne
 
 		if (mnet_ip6_is_link_local(source[i]) &&
 		    iface->n_ip6_link_local_addrs < MNET_IFACEADDR_RANGE_LL_N) {
-			memcpy(&iface->ip6_addrs[MNET_IFACEADDR_RANGE_LL_START +
-						 iface->n_ip6_link_local_addrs],
-			       source[i], sizeof(mnet_ip6_t));
+			uint32_t slot = MNET_IFACEADDR_RANGE_LL_START + iface->n_ip6_link_local_addrs;
+			memcpy(&iface->ip6_addrs[slot], source[i], sizeof(mnet_ip6_t));
+			iface->prefixes[slot] = prefixes ? prefixes[i] : 128;
 			iface->n_ip6_link_local_addrs++;
 
 			n_ip6_addrs++;
@@ -207,9 +209,9 @@ static __mos_always_inline int mnet_interface_addrs_setup_from_config(struct mne
 
 		/* unicast */
 		if (iface->n_ip6_global_addrs < MNET_IFACEADDR_RANGE_GLOBAL_N) {
-			memcpy(&iface->ip6_addrs[MNET_IFACEADDR_RANGE_GLOBAL_START +
-						 iface->n_ip6_global_addrs],
-			       source[i], sizeof(mnet_ip6_t));
+			uint32_t slot = MNET_IFACEADDR_RANGE_GLOBAL_START + iface->n_ip6_global_addrs;
+			memcpy(&iface->ip6_addrs[slot], source[i], sizeof(mnet_ip6_t));
+			iface->prefixes[slot] = prefixes ? prefixes[i] : 128;
 			iface->n_ip6_global_addrs++;
 
 			n_ip6_addrs++;
