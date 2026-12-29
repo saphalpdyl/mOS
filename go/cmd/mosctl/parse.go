@@ -33,7 +33,8 @@ func parseIP6(s string) ([]byte, error) {
 	return bytes[:], nil
 }
 
-func parsePrefix(s string) (*mospb.Ip6Prefix, error) {
+// Interface address: host bits are the address itself, e.g. 2001:db8::1/64
+func parseIfaceAddr(s string) (*mospb.Ip6Prefix, error) {
 	prefix, err := netip.ParsePrefix(s)
 	if err != nil {
 		return nil, err
@@ -42,12 +43,22 @@ func parsePrefix(s string) (*mospb.Ip6Prefix, error) {
 		return nil, fmt.Errorf("%q is not an IPv6 prefix", s)
 	}
 
+	bytes := prefix.Addr().As16()
+	return &mospb.Ip6Prefix{Addr: bytes[:], Len: uint32(prefix.Bits())}, nil
+}
+
+// Route prefix: host bits must be zero
+func parsePrefix(s string) (*mospb.Ip6Prefix, error) {
+	p, err := parseIfaceAddr(s)
+	if err != nil {
+		return nil, err
+	}
+
+	prefix, _ := netip.ParsePrefix(s)
 	if prefix.Masked() != prefix {
 		return nil, fmt.Errorf("%q has invalid prefix for a given prefix length", s)
 	}
-
-	bytes := prefix.Addr().As16()
-	return &mospb.Ip6Prefix{Addr: bytes[:], Len: uint32(prefix.Bits())}, nil
+	return p, nil
 }
 
 func formatMAC(b []byte) string {

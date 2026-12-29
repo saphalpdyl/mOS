@@ -51,7 +51,7 @@ func ifaceCmd() *cobra.Command {
 			}
 
 			for _, a := range addrs {
-				prefix, err := parsePrefix(a)
+				prefix, err := parseIfaceAddr(a)
 				if err != nil {
 					return err
 				}
