@@ -20,7 +20,7 @@ DCORE_CPU=${DCORE_CPU:-10}         # host CPU for the dcore vCPU
 X520_PCI=${X520_PCI:-0000:01:00.1}
 
 TREX_API=$HOME/tools/trex/v3.08/automation/trex_control_plane/interactive
-TREX_SERVER=127.0.0.1
+TREX_SERVER=${TREX_SERVER:127.0.0.1}
 MOS_ADDR=10.0.0.2:7600
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)

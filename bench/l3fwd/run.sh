@@ -17,5 +17,5 @@ exec "$DPDK/build/examples/dpdk-l3fwd" \
 	-p 0x1 -P --config="(0,0,10)" --lookup="$MODE" \
 	--rule_ipv4="$DPDK/examples/l3fwd/lpm_default_v4.cfg" \
 	--rule_ipv6="$FIB/l3fwd_v6.cfg" \
-	--eth-dest=0,90:e2:ba:eb:01:88 \
+	--eth-dest=0,f8:f2:1e:95:ae:9d \
 	--rx-queue-size 1024 --tx-queue-size 4096 >"$LOG" 2>&1

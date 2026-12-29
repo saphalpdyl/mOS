@@ -38,7 +38,7 @@ PREFIX_MIX = [(32, 0.02), (40, 0.03), (44, 0.05), (48, 0.40), (56, 0.20), (64, 0
 
 # Hardware benchmark: every adj goes back out moxy0 to the TRex port
 MOS_IFACE = "moxy0"
-TREX_MAC = "90:e2:ba:eb:01:88"
+TREX_MAC = "f8:f2:1e:95:ae:9d"
 
 UNROUTED_PCT = 5  # destinations outside 2000::/3: only the default route matches
 

@@ -11,7 +11,7 @@ from pathlib import Path
 FIB = Path(__file__).resolve().parents[2] / "tests" / "data" / "bench" / "fib"
 IF = "eth1"
 MAC = "02:00:00:00:00:02"
-TREX_MAC = "90:e2:ba:eb:01:88"
+TREX_MAC = "f8:f2:1e:95:ae:9d"
 
 out = []
 n_adjs = 0
