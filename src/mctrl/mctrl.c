@@ -228,6 +228,171 @@ int iface_add_addr(struct mctrl_instance *mi, const mos_interface_add_addr *a)
 	return 0;
 }
 
+struct iface_slot_op_arg {
+	uint32_t ifindex;
+};
+
+_Static_assert(sizeof(struct iface_slot_op_arg) <= MCTRL_BARRIER_OP_ARGS_MAX_SIZE, "");
+
+/* Live or still queued */
+static int iface_name_taken(struct mnet_interface_table *table, const char *name)
+{
+	for (uint32_t i = 0; i < MNET_MAX_INTERFACES; i++) {
+		uint8_t flags = MOS_RCU_LOAD(table->ifaces[i].flags);
+		if ((flags & (MNET_INTERFACE_FLAG_USED | MNET_INTERFACE_FLAG_PENDING)) &&
+		    strcmp(table->ifaces[i].name, name) == 0)
+			return 1;
+	}
+
+	return 0;
+}
+
+static int barrier_op_queue(struct mctrl_instance *mi, void (*run)(struct mctrl_instance *, void *),
+			    uint32_t ifindex)
+{
+	struct mctrl_barrier_op_entry op = {
+		.run = run,
+	};
+	struct iface_slot_op_arg *arg = (void *)op.args;
+	arg->ifindex = ifindex;
+
+	if (mctrl_barrier_op_push(&mi->barrier_ops, op) != 0)
+		return -EBUSY;
+
+	MOS_RCU_STORE_FENCED(mi->mctrl__atomic_global_dcores_barrier, 1);
+	return 0;
+}
+
+static void iface_set_op(struct mctrl_instance *mi, void *a)
+{
+	struct iface_slot_op_arg *arg = a;
+	struct mnet_interface_table *table = mi->glts_store.modules[MNET_WM_IFACE_TABLE];
+	struct mnet_interface *iface = &table->ifaces[arg->ifindex];
+
+	uint8_t flags = MOS_RCU_LOAD(iface->flags);
+	if (!(flags & MNET_INTERFACE_FLAG_PENDING))
+		return;
+
+	flags = (flags & ~MNET_INTERFACE_FLAG_PENDING) | MNET_INTERFACE_FLAG_USED;
+	MOS_RCU_STORE(iface->flags, flags);
+	table->n_interfaces++;
+}
+
+/* Non-port types only: a port also needs its backend opened and RX/TX nodes on every worker */
+int iface_set(struct mctrl_instance *mi, const mos_interface *i, uint32_t *out_slot)
+{
+	struct mnet_interface_table *table = mi->glts_store.modules[MNET_WM_IFACE_TABLE];
+	MOS_ASSERT(table != NULL);
+
+	if (i->type == mos_interface_type_INTERFACE_TYPE_PORT)
+		return -EOPNOTSUPP;
+	if (i->type == mos_interface_type_INTERFACE_TYPE_UNSPEC || i->backend[0] ||
+	    i->backend_args[0])
+		return -EINVAL;
+
+	size_t name_len = strnlen(i->name, sizeof(i->name));
+	if (name_len == 0 || name_len >= sizeof(table->ifaces[0].name))
+		return -EINVAL;
+	if (iface_name_taken(table, i->name))
+		return -EEXIST;
+
+	mnet_ip6_t addrs[MNET_IFACEADDR_RANGE_TOTAL_N];
+	uint8_t prefixes[MNET_IFACEADDR_RANGE_TOTAL_N];
+	uint32_t n_ll = 0, n_global = 0;
+
+	if (i->addrs_count > MNET_IFACEADDR_RANGE_TOTAL_N)
+		return -ENOBUFS;
+
+	for (pb_size_t k = 0; k < i->addrs_count; k++) {
+		memcpy(addrs[k], i->addrs[k].addr, sizeof(mnet_ip6_t));
+		if (i->addrs[k].len > 128 || mnet_ip6_is_unspecified(addrs[k]))
+			return -EINVAL;
+
+		prefixes[k] = (uint8_t)i->addrs[k].len;
+		if (mnet_ip6_is_link_local(addrs[k]))
+			n_ll++;
+		else
+			n_global++;
+	}
+
+	if (n_ll > MNET_IFACEADDR_RANGE_LL_N || n_global > MNET_IFACEADDR_RANGE_GLOBAL_N)
+		return -ENOBUFS;
+
+	/* Reserved ifindexes start at MNET_INTERFACE_RES_DEFAULT_LO */
+	uint32_t slot;
+	for (slot = 0; slot < MNET_INTERFACE_RES_DEFAULT_LO; slot++) {
+		if (MOS_RCU_LOAD(table->ifaces[slot].flags) == 0)
+			break;
+	}
+	if (slot == MNET_INTERFACE_RES_DEFAULT_LO)
+		return -ENOSPC;
+
+	/* The push below must not fail once the slot is filled */
+	if (mctrl_barrier_op_count(&mi->barrier_ops) == MCTRL_BARRIER_OP_MAX_N)
+		return -EBUSY;
+
+	/* Not USED yet, so no dcore reads it */
+	struct mnet_interface *iface = &table->ifaces[slot];
+	memset(iface, 0, sizeof(*iface));
+	memcpy(iface->name, i->name, name_len); /* checked < sizeof(name); zeroed above */
+	iface->ifindex = slot;
+	iface->type = (uint8_t)i->type;
+	iface->mtu = i->mtu ? i->mtu : 1500;
+	memcpy(iface->mac, i->mac, sizeof(iface->mac));
+	iface->n_ip6_addrs =
+		mnet_interface_addrs_setup_from_config(iface, addrs, prefixes, i->addrs_count);
+	MOS_RCU_STORE(iface->flags, MNET_INTERFACE_FLAG_PENDING);
+
+	int res = barrier_op_queue(mi, iface_set_op, slot);
+	if (res != 0)
+		return res;
+
+	*out_slot = slot;
+	return 0;
+}
+
+static void iface_del_op(struct mctrl_instance *mi, void *a)
+{
+	struct iface_slot_op_arg *arg = a;
+	struct mnet_interface_table *table = mi->glts_store.modules[MNET_WM_IFACE_TABLE];
+	struct mnet_interface *iface = &table->ifaces[arg->ifindex];
+
+	/* A second del of the same name was queued before the first ran */
+	if (!(MOS_RCU_LOAD(iface->flags) & MNET_INTERFACE_FLAG_USED))
+		return;
+
+	/* Every dcore is parked, so nothing still points into the slot */
+	memset(iface, 0, sizeof(*iface));
+	table->n_interfaces--;
+}
+
+int iface_del(struct mctrl_instance *mi, const char *name)
+{
+	void **modules = mi->glts_store.modules;
+	struct mnet_interface_table *table = modules[MNET_WM_IFACE_TABLE];
+	struct mnet_fib_adj_table *adjs = modules[MNET_WM_ADJ_TABLE];
+	MOS_ASSERT(table != NULL);
+	MOS_ASSERT(adjs != NULL);
+
+	int ifindex = iface_by_name(modules, name);
+	if (ifindex < 0)
+		return ifindex;
+
+	struct mnet_interface *iface = mnet_interface_table_get(table, (uint32_t)ifindex);
+	if (iface->type == MNET_INTERFACE_TYPE_PORT)
+		return -EOPNOTSUPP;
+	if (iface->builtin || ifindex >= MNET_INTERFACE_RES_DEFAULT_LO)
+		return -EPERM;
+
+	for (uint32_t slot = 1; slot < MNET_FIB_ADJ_MAX_N; slot++) {
+		struct mnet_fib_adj *adj = mnet_fib_adj_table_get(adjs, slot);
+		if (adj && adj->tx_if == (uint32_t)ifindex)
+			return -EBUSY;
+	}
+
+	return barrier_op_queue(mi, iface_del_op, (uint32_t)ifindex);
+}
+
 int adj_set(struct mctrl_instance *mi, const mos_adj *a, int replace, uint32_t *out_slot)
 {
 	void **modules = mi->glts_store.modules;

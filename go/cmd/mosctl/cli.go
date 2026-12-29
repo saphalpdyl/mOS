@@ -100,6 +100,26 @@ func refStyle(showName bool) func(name string, index uint32) string {
 	return refIndex
 }
 
+// keywords parses "key value" pairs, e.g. "type tun backend uknetdev"; only allowed keys
+func keywords(args []string, allowed ...string) (map[string]string, error) {
+	if len(args)%2 != 0 {
+		return nil, fmt.Errorf("keyword %q has no value", args[len(args)-1])
+	}
+
+	kw := map[string]string{}
+	for i := 0; i < len(args); i += 2 {
+		k := args[i]
+		if !slices.Contains(allowed, k) {
+			return nil, fmt.Errorf("unknown keyword %q (%s)", k, strings.Join(allowed, ", "))
+		}
+		if _, dup := kw[k]; dup {
+			return nil, fmt.Errorf("keyword %q given twice", k)
+		}
+		kw[k] = args[i+1]
+	}
+	return kw, nil
+}
+
 // pick looks s up in a name -> value map; the error lists the valid names
 func pick[T any](what string, choices map[string]T, s string) (T, error) {
 	v, ok := choices[s]

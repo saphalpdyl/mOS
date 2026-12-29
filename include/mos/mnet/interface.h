@@ -16,6 +16,7 @@
 #define MNET_INTERFACE_FLAG_USED    0x1
 #define MNET_INTERFACE_FLAG_RETIRED 0x2
 #define MNET_INTERFACE_FLAG_ADV	    0x4
+#define MNET_INTERFACE_FLAG_PENDING 0x8 /* Filled by mctrl; the barrier makes it USED */
 
 /* Port capabilties for. eg. null driver is purely tx*/
 #define MNET_IF_CAP_RX	  (1u << 0)

@@ -38,6 +38,12 @@ int mctrl_handle_request(struct mctrl_instance *instance, uint8_t *buf, uint32_t
 
 	int res;
 	switch (req.which_op) {
+	case mos_request_iface_set_tag:
+		res = iface_set(instance, &req.op.iface_set, set_index(&rep));
+		break;
+	case mos_request_iface_del_tag:
+		res = iface_del(instance, req.op.iface_del);
+		break;
 	case mos_request_iface_add_addr_tag:
 		res = iface_add_addr(instance, &req.op.iface_add_addr);
 		break;
@@ -113,7 +119,6 @@ int mctrl_handle_request(struct mctrl_instance *instance, uint8_t *buf, uint32_t
 		res = ping_poll(instance, &req.op.ping_poll, &rep);
 		break;
 	default:
-		/* iface set/del: a port added at runtime would never be polled yet */
 		res = -EOPNOTSUPP;
 	}
 

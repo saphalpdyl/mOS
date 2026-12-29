@@ -20,16 +20,25 @@ var ifaceTypes = map[string]mospb.InterfaceType{
 func ifaceCmd() *cobra.Command {
 	cmd := &cobra.Command{Use: "iface", Short: "Interfaces"}
 
-	var typ, mac, backend, backendArgs string
+	var mac, backendArgs string
 	var mtu uint32
 	var addrs []string
 
 	set := &cobra.Command{
-		Use:   "set <name>",
-		Short: "Create or update an interface",
-		Args:  cobra.ExactArgs(1),
+		Use:   "set <name> [type port|sub|tun|lo] [backend <name>]",
+		Short: "Create an interface",
+		Args:  cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			ifaceType, err := pick("--type", ifaceTypes, typ)
+			kw, err := keywords(args[1:], "type", "backend")
+			if err != nil {
+				return err
+			}
+
+			typ := kw["type"]
+			if typ == "" {
+				typ = "port"
+			}
+			ifaceType, err := pick("type", ifaceTypes, typ)
 			if err != nil {
 				return err
 			}
@@ -38,7 +47,7 @@ func ifaceCmd() *cobra.Command {
 				Name:        args[0],
 				Type:        ifaceType,
 				Mtu:         mtu,
-				Backend:     backend,
+				Backend:     kw["backend"],
 				BackendArgs: backendArgs,
 			}
 
@@ -61,11 +70,9 @@ func ifaceCmd() *cobra.Command {
 			return printIndex(mos().IfaceSet(iface))
 		},
 	}
-	set.Flags().StringVar(&typ, "type", "port", "port, sub, tun or lo")
 	set.Flags().Uint32Var(&mtu, "mtu", 0, "MTU, 0 keeps the device's")
 	set.Flags().StringVar(&mac, "mac", "", "MAC, empty keeps the device's")
 	set.Flags().StringArrayVar(&addrs, "addr", nil, "IPv6 address/prefix, repeat for more")
-	set.Flags().StringVar(&backend, "backend", "", "port backend, e.g. uknetdev")
 	set.Flags().StringVar(&backendArgs, "backend-args", "", "backend arguments, e.g. dev=0")
 
 	cmd.AddCommand(ifaceListCmd(), ifaceGetCmd(), set, ifaceAddAddrCmd(),
