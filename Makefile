@@ -11,6 +11,12 @@ kernel-clab:
 
 ########################################################
 
+configure-ipsec-mb:
+	cmake -S third_party/ipsec-mb -B build/ipsec-mb -DBUILD_SHARED_LIBS=OFF -DBUILD_LIBRARY_ONLY=ON -DCMAKE_C_FLAGS=-mno-red-zone
+
+build-ipsec-mb: configure-ipsec-mb
+	cmake --build build/ipsec-mb --parallel
+
 # mosctl, the Go CLI for mctrl; binary in go/bin/
 .PHONY: mosctl-build mosctl
 mosctl-build:

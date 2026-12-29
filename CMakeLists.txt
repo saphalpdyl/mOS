@@ -24,6 +24,11 @@ file(GLOB MPROTO_SRCS CONFIGURE_DEPENDS src/mctrl/proto/*.pb.c)
 add_library(mproto OBJECT ${MPROTO_SRCS} ${NANOPB_SRCS})
 target_include_directories(mproto PUBLIC src/mctrl/proto ${NANOPB_INCLUDE_DIRS})
 
+#[[ipsec-mb]]
+add_library(ipsec_mb STATIC IMPORTED)
+SET_TARGET_PROPERTIES(ipsec_mb PROPERTIES IMPORTED_LOCATION ${CMAKE_SOURCE_DIR}/build/ipsec-mb/lib/libIPSec_MB.a)
+target_include_directories(ipsec_mb INTERFACE ${CMAKE_SOURCE_DIR}/third_party/ipsec-mb/lib)
+
 #[[Main library that defines the processing logic]]
 add_library(mlib OBJECT
         src/mlib/core/ring.c
@@ -83,7 +88,7 @@ add_library(mnet OBJECT
         src/mnet/ip6/ip6_neigh.c
         src/mnet/ip6/ip6_mcast_write.c
 )
-target_link_libraries(mnet PUBLIC mlib)
+target_link_libraries(mnet PUBLIC mlib ipsec_mb)
 
 add_library(mapi OBJECT
         src/mapi/mapi.c
@@ -171,6 +176,7 @@ add_executable(net_tests
         tests/net/test_icmp6.c
         tests/net/test_event_loop.c
         tests/nodes/null_tx.c
+        tests/net/test_ipsec.c
 )
 target_link_libraries(net_tests PRIVATE mtest_common mtest_pcap_common mlib mnet mapi mio_host mctrl mproto)
 target_compile_definitions(net_tests PRIVATE MOS_TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/tests/data")

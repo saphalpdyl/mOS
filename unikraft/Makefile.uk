@@ -34,6 +34,10 @@ APPMOS_SRCS-y += $(NANOPB_DIR)/pb_encode.c
 CINCLUDES-y += -I$(MOS_ROOT)/src/mctrl/proto
 APPMOS_SRCS-y += $(wildcard $(MOS_ROOT)/src/mctrl/proto/*.pb.c)
 
+# ipsec-mb
+CINCLUDES-y += -I$(MOS_ROOT)/third_party/ipsec-mb/lib
+APPMOS_ALIBS-y += $(MOS_ROOT)/build/ipsec-mb/lib/libIPSec_MB.a
+
 # mlib; graph_dot.c is a host debug aid (writes a file)
 APPMOS_SRCS-y += $(wildcard $(MOS_ROOT)/src/mlib/core/*.c)
 APPMOS_SRCS-y += $(filter-out %/graph_dot.c,$(wildcard $(MOS_ROOT)/src/mlib/graph/*.c))
