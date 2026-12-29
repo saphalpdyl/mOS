@@ -27,6 +27,12 @@ message interface {
 }
 
 // Returns interface as a reply
+message interface_add_addr {
+  repeated ip6_prefix addrs = 1;
+  string name = 2;
+  bool is_link_local = 3;
+}
+
 // List pages: next_cursor 0 means this was the last page
 message iface_list {
   repeated interface ifaces = 1;

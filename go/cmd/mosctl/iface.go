@@ -68,8 +68,39 @@ func ifaceCmd() *cobra.Command {
 	set.Flags().StringVar(&backend, "backend", "", "port backend, e.g. uknetdev")
 	set.Flags().StringVar(&backendArgs, "backend-args", "", "backend arguments, e.g. dev=0")
 
-	cmd.AddCommand(ifaceListCmd(), ifaceGetCmd(), set, delCmd("an interface", "<name>", (*mosclient.Client).IfaceDel))
+	cmd.AddCommand(ifaceListCmd(), ifaceGetCmd(), set, ifaceAddAddrCmd(),
+		delCmd("an interface", "<name>", (*mosclient.Client).IfaceDel))
 	return cmd
+}
+
+// Value is is_link_local
+var addrScopes = map[string]bool{
+	"global": false,
+	"ll":     true,
+}
+
+func ifaceAddAddrCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "add-addr <name> <global|ll> <addr/len>[,<addr/len>...]",
+		Short: "Add IPv6 addresses to an interface",
+		Args:  cobra.ExactArgs(3),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			linkLocal, err := pick("scope", addrScopes, args[1])
+			if err != nil {
+				return err
+			}
+
+			req := &mospb.InterfaceAddAddr{Name: args[0], IsLinkLocal: linkLocal}
+			for _, a := range strings.Split(args[2], ",") {
+				prefix, err := parseIfaceAddr(a)
+				if err != nil {
+					return err
+				}
+				req.Addrs = append(req.Addrs, prefix)
+			}
+			return mos().IfaceAddAddr(req)
+		},
+	}
 }
 
 func ifaceListCmd() *cobra.Command {

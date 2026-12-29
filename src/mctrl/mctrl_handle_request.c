@@ -38,6 +38,9 @@ int mctrl_handle_request(struct mctrl_instance *instance, uint8_t *buf, uint32_t
 
 	int res;
 	switch (req.which_op) {
+	case mos_request_iface_add_addr_tag:
+		res = iface_add_addr(instance, &req.op.iface_add_addr);
+		break;
 	case mos_request_adj_set_tag:
 		res = adj_set(instance, &req.op.adj_set, 0, set_index(&rep));
 		break;

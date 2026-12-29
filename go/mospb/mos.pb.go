@@ -58,6 +58,7 @@ type Request struct {
 	//	*Request_Ping
 	//	*Request_PingPoll
 	//	*Request_ElGetState
+	//	*Request_IfaceAddAddr
 	Op            isRequest_Op `protobuf_oneof:"op"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -323,6 +324,15 @@ func (x *Request) GetElGetState() uint32 {
 	return 0
 }
 
+func (x *Request) GetIfaceAddAddr() *InterfaceAddAddr {
+	if x != nil {
+		if x, ok := x.Op.(*Request_IfaceAddAddr); ok {
+			return x.IfaceAddAddr
+		}
+	}
+	return nil
+}
+
 type isRequest_Op interface {
 	isRequest_Op()
 }
@@ -427,6 +437,10 @@ type Request_ElGetState struct {
 	ElGetState uint32 `protobuf:"varint,43,opt,name=el_get_state,json=elGetState,proto3,oneof"`
 }
 
+type Request_IfaceAddAddr struct {
+	IfaceAddAddr *InterfaceAddAddr `protobuf:"bytes,44,opt,name=iface_add_addr,json=ifaceAddAddr,proto3,oneof"`
+}
+
 func (*Request_IfaceSet) isRequest_Op() {}
 
 func (*Request_IfaceDel) isRequest_Op() {}
@@ -474,6 +488,8 @@ func (*Request_Ping) isRequest_Op() {}
 func (*Request_PingPoll) isRequest_Op() {}
 
 func (*Request_ElGetState) isRequest_Op() {}
+
+func (*Request_IfaceAddAddr) isRequest_Op() {}
 
 type Reply struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -756,7 +772,7 @@ var File_mos_proto protoreflect.FileDescriptor
 
 const file_mos_proto_rawDesc = "" +
 	"\n" +
-	"\tmos.proto\x12\x03mos\x1a\x10mos_common.proto\x1a\rmos_fib.proto\x1a\x13mos_interface.proto\x1a\x13mos_lifecycle.proto\x1a\x0fmos_neigh.proto\x1a\x0emos_ping.proto\"\xed\b\n" +
+	"\tmos.proto\x12\x03mos\x1a\x10mos_common.proto\x1a\rmos_fib.proto\x1a\x13mos_interface.proto\x1a\x13mos_lifecycle.proto\x1a\x0fmos_neigh.proto\x1a\x0emos_ping.proto\"\xae\t\n" +
 	"\arequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\rR\x02id\x12-\n" +
 	"\tiface_set\x18\n" +
@@ -791,7 +807,8 @@ const file_mos_proto_rawDesc = "" +
 	"\x04ping\x18) \x01(\v2\x19.mos.ping_session_requestH\x00R\x04ping\x125\n" +
 	"\tping_poll\x18* \x01(\v2\x16.mos.ping_poll_requestH\x00R\bpingPoll\x12\"\n" +
 	"\fel_get_state\x18+ \x01(\rH\x00R\n" +
-	"elGetStateB\x04\n" +
+	"elGetState\x12?\n" +
+	"\x0eiface_add_addr\x18, \x01(\v2\x17.mos.interface_add_addrH\x00R\fifaceAddAddrB\x04\n" +
 	"\x02op\"\x98\x05\n" +
 	"\x05reply\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\rR\x02id\x12\x10\n" +
@@ -842,19 +859,20 @@ var file_mos_proto_goTypes = []any{
 	(*RouteBatch)(nil),              // 10: mos.route_batch
 	(*PingSessionRequest)(nil),      // 11: mos.ping_session_request
 	(*PingPollRequest)(nil),         // 12: mos.ping_poll_request
-	(*SetResult)(nil),               // 13: mos.set_result
-	(*BatchResult)(nil),             // 14: mos.batch_result
-	(*IfaceList)(nil),               // 15: mos.iface_list
-	(*AdjList)(nil),                 // 16: mos.adj_list
-	(*LkoList)(nil),                 // 17: mos.lko_list
-	(*RouteList)(nil),               // 18: mos.route_list
-	(*Seg6LocalList)(nil),           // 19: mos.seg6_local_list
-	(*Seg6EncapList)(nil),           // 20: mos.seg6_encap_list
-	(*DcoreRuntimeList)(nil),        // 21: mos.dcore_runtime_list
-	(*PingSessionRequestReply)(nil), // 22: mos.ping_session_request_reply
-	(*PingPollReply)(nil),           // 23: mos.ping_poll_reply
-	(*NeighList)(nil),               // 24: mos.neigh_list
-	(*ElState)(nil),                 // 25: mos.el_state
+	(*InterfaceAddAddr)(nil),        // 13: mos.interface_add_addr
+	(*SetResult)(nil),               // 14: mos.set_result
+	(*BatchResult)(nil),             // 15: mos.batch_result
+	(*IfaceList)(nil),               // 16: mos.iface_list
+	(*AdjList)(nil),                 // 17: mos.adj_list
+	(*LkoList)(nil),                 // 18: mos.lko_list
+	(*RouteList)(nil),               // 19: mos.route_list
+	(*Seg6LocalList)(nil),           // 20: mos.seg6_local_list
+	(*Seg6EncapList)(nil),           // 21: mos.seg6_encap_list
+	(*DcoreRuntimeList)(nil),        // 22: mos.dcore_runtime_list
+	(*PingSessionRequestReply)(nil), // 23: mos.ping_session_request_reply
+	(*PingPollReply)(nil),           // 24: mos.ping_poll_reply
+	(*NeighList)(nil),               // 25: mos.neigh_list
+	(*ElState)(nil),                 // 26: mos.el_state
 }
 var file_mos_proto_depIdxs = []int32{
 	2,  // 0: mos.request.iface_set:type_name -> mos.interface
@@ -877,24 +895,25 @@ var file_mos_proto_depIdxs = []int32{
 	6,  // 17: mos.request.route_show:type_name -> mos.route
 	11, // 18: mos.request.ping:type_name -> mos.ping_session_request
 	12, // 19: mos.request.ping_poll:type_name -> mos.ping_poll_request
-	13, // 20: mos.reply.set:type_name -> mos.set_result
-	14, // 21: mos.reply.batch:type_name -> mos.batch_result
-	15, // 22: mos.reply.ifaces:type_name -> mos.iface_list
-	16, // 23: mos.reply.adjs:type_name -> mos.adj_list
-	17, // 24: mos.reply.lkos:type_name -> mos.lko_list
-	18, // 25: mos.reply.routes:type_name -> mos.route_list
-	19, // 26: mos.reply.seg6_locals:type_name -> mos.seg6_local_list
-	20, // 27: mos.reply.seg6_encaps:type_name -> mos.seg6_encap_list
-	21, // 28: mos.reply.dcores:type_name -> mos.dcore_runtime_list
-	22, // 29: mos.reply.ping_result:type_name -> mos.ping_session_request_reply
-	23, // 30: mos.reply.ping_poll_reply:type_name -> mos.ping_poll_reply
-	24, // 31: mos.reply.neighs:type_name -> mos.neigh_list
-	25, // 32: mos.reply.el:type_name -> mos.el_state
-	33, // [33:33] is the sub-list for method output_type
-	33, // [33:33] is the sub-list for method input_type
-	33, // [33:33] is the sub-list for extension type_name
-	33, // [33:33] is the sub-list for extension extendee
-	0,  // [0:33] is the sub-list for field type_name
+	13, // 20: mos.request.iface_add_addr:type_name -> mos.interface_add_addr
+	14, // 21: mos.reply.set:type_name -> mos.set_result
+	15, // 22: mos.reply.batch:type_name -> mos.batch_result
+	16, // 23: mos.reply.ifaces:type_name -> mos.iface_list
+	17, // 24: mos.reply.adjs:type_name -> mos.adj_list
+	18, // 25: mos.reply.lkos:type_name -> mos.lko_list
+	19, // 26: mos.reply.routes:type_name -> mos.route_list
+	20, // 27: mos.reply.seg6_locals:type_name -> mos.seg6_local_list
+	21, // 28: mos.reply.seg6_encaps:type_name -> mos.seg6_encap_list
+	22, // 29: mos.reply.dcores:type_name -> mos.dcore_runtime_list
+	23, // 30: mos.reply.ping_result:type_name -> mos.ping_session_request_reply
+	24, // 31: mos.reply.ping_poll_reply:type_name -> mos.ping_poll_reply
+	25, // 32: mos.reply.neighs:type_name -> mos.neigh_list
+	26, // 33: mos.reply.el:type_name -> mos.el_state
+	34, // [34:34] is the sub-list for method output_type
+	34, // [34:34] is the sub-list for method input_type
+	34, // [34:34] is the sub-list for extension type_name
+	34, // [34:34] is the sub-list for extension extendee
+	0,  // [0:34] is the sub-list for field type_name
 }
 
 func init() { file_mos_proto_init() }
@@ -933,6 +952,7 @@ func file_mos_proto_init() {
 		(*Request_Ping)(nil),
 		(*Request_PingPoll)(nil),
 		(*Request_ElGetState)(nil),
+		(*Request_IfaceAddAddr)(nil),
 	}
 	file_mos_proto_msgTypes[1].OneofWrappers = []any{
 		(*Reply_Set)(nil),

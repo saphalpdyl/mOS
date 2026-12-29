@@ -9,6 +9,9 @@
 PB_BIND(mos_interface, mos_interface, 2)
 
 
+PB_BIND(mos_interface_add_addr, mos_interface_add_addr, 2)
+
+
 PB_BIND(mos_iface_list, mos_iface_list, 4)
 
 

@@ -16,6 +16,7 @@
 int iface_by_name(void **modules, const char *name);
 uint32_t free_slot(const uint8_t *used, uint32_t n_max);
 int lko_target_module(uint32_t lko_type);
+int iface_add_addr(struct mctrl_instance *mi, const mos_interface_add_addr *a);
 /* replace 0: -EEXIST for an existing name; 1: replace it */
 int adj_set(struct mctrl_instance *mi, const mos_adj *a, int replace, uint32_t *out_slot);
 int lko_set(struct mctrl_instance *mi, const mos_lko *l, int replace, uint32_t *out_slot);

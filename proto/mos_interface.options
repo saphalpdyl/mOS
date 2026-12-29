@@ -6,3 +6,6 @@ mos.interface.backend_args max_size:128
 
 # Objects per list page
 mos.iface_list.ifaces max_count:16
+
+mos.interface_add_addr.name max_size:32
+mos.interface_add_addr.addrs max_count:16

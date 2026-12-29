@@ -56,6 +56,7 @@ message request {
     ping_poll_request ping_poll = 42;
     // Value is ignored
     uint32 el_get_state = 43;
+    interface_add_addr iface_add_addr = 44;
   }
 }
 

@@ -13,6 +13,7 @@
 
 #include "mos/common.h"
 #include "mos/mapi/mapi.h"
+#include "mos/mctrl/net_stack.h"
 #include "mos/mlib/core/log.h"
 #include "mos/mlib/graph/worker.h"
 #include "mos/mnet/control/ping.h"
@@ -125,6 +126,107 @@ static int object_key(struct mctrl_instance *mi, uint8_t module, const char *nam
 
 /* set: -EEXIST for an existing name. replace: an existing name or index keeps its slot.
  * A new name is recorded only once mapi accepted it */
+#define MCTRL_IFACE_ADDR_ADD_OP_LIMIT 6 /* Can only add 6 addrs at a time */
+
+struct iface_add_addr_op_arg {
+	struct mnet_interface *iface;
+	mnet_ip6_t addrs[MCTRL_IFACE_ADDR_ADD_OP_LIMIT];
+	uint32_t prefixes[MCTRL_IFACE_ADDR_ADD_OP_LIMIT];
+	uint8_t n_addrs;
+	uint8_t is_link_local;
+};
+
+_Static_assert(sizeof(struct iface_add_addr_op_arg) <= MCTRL_BARRIER_OP_ARGS_MAX_SIZE, "");
+
+static void iface_add_addr_op(struct mctrl_instance *mi, void *a)
+{
+	(void)mi;
+
+	struct iface_add_addr_op_arg *arg = a;
+	struct mnet_interface *iface = arg->iface;
+
+	uint32_t start_addr;
+	if (arg->is_link_local) {
+		/* VERIFY: Don't trust on the fact that the request handler verified since barrier
+		 * ops is asynchronous */
+		if (arg->n_addrs + iface->n_ip6_link_local_addrs > MNET_IFACEADDR_RANGE_LL_N)
+			return;
+
+		start_addr = MNET_IFACEADDR_RANGE_LL_START + iface->n_ip6_link_local_addrs;
+		iface->n_ip6_link_local_addrs += arg->n_addrs;
+
+	} else {
+		if (arg->n_addrs + iface->n_ip6_global_addrs > MNET_IFACEADDR_RANGE_GLOBAL_N)
+			return;
+
+		start_addr = MNET_IFACEADDR_RANGE_GLOBAL_START + iface->n_ip6_global_addrs;
+		iface->n_ip6_global_addrs += arg->n_addrs;
+	}
+
+	iface->n_ip6_addrs += arg->n_addrs;
+
+	for (size_t i = 0; i < arg->n_addrs; i++) {
+		memcpy(iface->ip6_addrs[start_addr + i], arg->addrs[i], sizeof(mnet_ip6_t));
+		iface->prefixes[start_addr + i] = arg->prefixes[i];
+	}
+}
+
+int iface_add_addr(struct mctrl_instance *mi, const mos_interface_add_addr *a)
+{
+	if (a->addrs_count == 0)
+		return -EINVAL;
+
+	for (pb_size_t i = 0; i < a->addrs_count; i++) {
+		if (a->addrs[i].len > 128)
+			return -EINVAL;
+	}
+
+	if (a->addrs_count > MCTRL_IFACE_ADDR_ADD_OP_LIMIT)
+		return -E2BIG;
+
+	int ifindex = iface_by_name(mi->glts_store.modules, a->name);
+	if (ifindex < 0)
+		return ifindex;
+
+	struct mnet_interface_table *iface_table = mi->glts_store.modules[MNET_WM_IFACE_TABLE];
+	MOS_ASSERT(iface_table != NULL);
+
+	struct mnet_interface *iface = mnet_interface_table_get(iface_table, ifindex);
+	if (!iface) {
+		return -EINVAL;
+	}
+
+	/* Check if we have space */
+	if (a->is_link_local) {
+		if (a->addrs_count > (MNET_IFACEADDR_RANGE_LL_N - iface->n_ip6_link_local_addrs))
+			return -ENOBUFS;
+	} else {
+		if (a->addrs_count > (MNET_IFACEADDR_RANGE_GLOBAL_N - iface->n_ip6_global_addrs))
+			return -ENOBUFS;
+	}
+
+	struct mctrl_barrier_op_entry op = {
+		.run = iface_add_addr_op,
+	};
+	struct iface_add_addr_op_arg *arg = (void *)op.args;
+
+	arg->iface = iface;
+	arg->n_addrs = a->addrs_count;
+	arg->is_link_local = a->is_link_local ? 1 : 0;
+
+	for (size_t i = 0; i < a->addrs_count; i++) {
+		memcpy(arg->addrs[i], a->addrs[i].addr, sizeof(mnet_ip6_t));
+		arg->prefixes[i] = a->addrs[i].len;
+	}
+
+	if (mctrl_barrier_op_push(&mi->barrier_ops, op) != 0) {
+		return -1;
+	}
+
+	MOS_RCU_STORE_FENCED(mi->mctrl__atomic_global_dcores_barrier, 1);
+
+	return 0;
+}
 
 int adj_set(struct mctrl_instance *mi, const mos_adj *a, int replace, uint32_t *out_slot)
 {

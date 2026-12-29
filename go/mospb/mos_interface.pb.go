@@ -178,6 +178,66 @@ func (x *Interface) GetBackendArgs() string {
 }
 
 // Returns interface as a reply
+type InterfaceAddAddr struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Addrs         []*Ip6Prefix           `protobuf:"bytes,1,rep,name=addrs,proto3" json:"addrs,omitempty"`
+	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	IsLinkLocal   bool                   `protobuf:"varint,3,opt,name=is_link_local,json=isLinkLocal,proto3" json:"is_link_local,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *InterfaceAddAddr) Reset() {
+	*x = InterfaceAddAddr{}
+	mi := &file_mos_interface_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *InterfaceAddAddr) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*InterfaceAddAddr) ProtoMessage() {}
+
+func (x *InterfaceAddAddr) ProtoReflect() protoreflect.Message {
+	mi := &file_mos_interface_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use InterfaceAddAddr.ProtoReflect.Descriptor instead.
+func (*InterfaceAddAddr) Descriptor() ([]byte, []int) {
+	return file_mos_interface_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *InterfaceAddAddr) GetAddrs() []*Ip6Prefix {
+	if x != nil {
+		return x.Addrs
+	}
+	return nil
+}
+
+func (x *InterfaceAddAddr) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *InterfaceAddAddr) GetIsLinkLocal() bool {
+	if x != nil {
+		return x.IsLinkLocal
+	}
+	return false
+}
+
 // List pages: next_cursor 0 means this was the last page
 type IfaceList struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -189,7 +249,7 @@ type IfaceList struct {
 
 func (x *IfaceList) Reset() {
 	*x = IfaceList{}
-	mi := &file_mos_interface_proto_msgTypes[1]
+	mi := &file_mos_interface_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -201,7 +261,7 @@ func (x *IfaceList) String() string {
 func (*IfaceList) ProtoMessage() {}
 
 func (x *IfaceList) ProtoReflect() protoreflect.Message {
-	mi := &file_mos_interface_proto_msgTypes[1]
+	mi := &file_mos_interface_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -214,7 +274,7 @@ func (x *IfaceList) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IfaceList.ProtoReflect.Descriptor instead.
 func (*IfaceList) Descriptor() ([]byte, []int) {
-	return file_mos_interface_proto_rawDescGZIP(), []int{1}
+	return file_mos_interface_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *IfaceList) GetIfaces() []*Interface {
@@ -244,7 +304,11 @@ const file_mos_interface_proto_rawDesc = "" +
 	"\x03mac\x18\x05 \x01(\fR\x03mac\x12%\n" +
 	"\x05addrs\x18\x06 \x03(\v2\x0f.mos.ip6_prefixR\x05addrs\x12\x18\n" +
 	"\abackend\x18\a \x01(\tR\abackend\x12!\n" +
-	"\fbackend_args\x18\b \x01(\tR\vbackendArgs\"U\n" +
+	"\fbackend_args\x18\b \x01(\tR\vbackendArgs\"s\n" +
+	"\x12interface_add_addr\x12%\n" +
+	"\x05addrs\x18\x01 \x03(\v2\x0f.mos.ip6_prefixR\x05addrs\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12\"\n" +
+	"\ris_link_local\x18\x03 \x01(\bR\visLinkLocal\"U\n" +
 	"\n" +
 	"iface_list\x12&\n" +
 	"\x06ifaces\x18\x01 \x03(\v2\x0e.mos.interfaceR\x06ifaces\x12\x1f\n" +
@@ -270,22 +334,24 @@ func file_mos_interface_proto_rawDescGZIP() []byte {
 }
 
 var file_mos_interface_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_mos_interface_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
+var file_mos_interface_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
 var file_mos_interface_proto_goTypes = []any{
-	(InterfaceType)(0), // 0: mos.interface_type
-	(*Interface)(nil),  // 1: mos.interface
-	(*IfaceList)(nil),  // 2: mos.iface_list
-	(*Ip6Prefix)(nil),  // 3: mos.ip6_prefix
+	(InterfaceType)(0),       // 0: mos.interface_type
+	(*Interface)(nil),        // 1: mos.interface
+	(*InterfaceAddAddr)(nil), // 2: mos.interface_add_addr
+	(*IfaceList)(nil),        // 3: mos.iface_list
+	(*Ip6Prefix)(nil),        // 4: mos.ip6_prefix
 }
 var file_mos_interface_proto_depIdxs = []int32{
 	0, // 0: mos.interface.type:type_name -> mos.interface_type
-	3, // 1: mos.interface.addrs:type_name -> mos.ip6_prefix
-	1, // 2: mos.iface_list.ifaces:type_name -> mos.interface
-	3, // [3:3] is the sub-list for method output_type
-	3, // [3:3] is the sub-list for method input_type
-	3, // [3:3] is the sub-list for extension type_name
-	3, // [3:3] is the sub-list for extension extendee
-	0, // [0:3] is the sub-list for field type_name
+	4, // 1: mos.interface.addrs:type_name -> mos.ip6_prefix
+	4, // 2: mos.interface_add_addr.addrs:type_name -> mos.ip6_prefix
+	1, // 3: mos.iface_list.ifaces:type_name -> mos.interface
+	4, // [4:4] is the sub-list for method output_type
+	4, // [4:4] is the sub-list for method input_type
+	4, // [4:4] is the sub-list for extension type_name
+	4, // [4:4] is the sub-list for extension extendee
+	0, // [0:4] is the sub-list for field type_name
 }
 
 func init() { file_mos_interface_proto_init() }
@@ -300,7 +366,7 @@ func file_mos_interface_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_mos_interface_proto_rawDesc), len(file_mos_interface_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   2,
+			NumMessages:   3,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

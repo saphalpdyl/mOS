@@ -51,6 +51,10 @@ func (c *Client) IfaceSet(i *mospb.Interface) (uint32, error) {
 	return c.set(&mospb.Request{Op: &mospb.Request_IfaceSet{IfaceSet: i}})
 }
 
+func (c *Client) IfaceAddAddr(a *mospb.InterfaceAddAddr) error {
+	return c.ok(&mospb.Request{Op: &mospb.Request_IfaceAddAddr{IfaceAddAddr: a}})
+}
+
 func (c *Client) IfaceDel(name string) error {
 	return c.ok(&mospb.Request{Op: &mospb.Request_IfaceDel{IfaceDel: name}})
 }

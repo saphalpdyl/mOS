@@ -48,6 +48,7 @@ typedef struct _mos_request {
         mos_ping_poll_request ping_poll;
         /* Value is ignored */
         uint32_t el_get_state;
+        mos_interface_add_addr iface_add_addr;
     } op;
 } mos_request;
 
@@ -110,6 +111,7 @@ extern "C" {
 #define mos_request_ping_tag                     41
 #define mos_request_ping_poll_tag                42
 #define mos_request_el_get_state_tag             43
+#define mos_request_iface_add_addr_tag           44
 #define mos_reply_id_tag                         1
 #define mos_reply_err_tag                        2
 #define mos_reply_set_tag                        10
@@ -152,7 +154,8 @@ X(a, STATIC,   ONEOF,    MESSAGE,  (op,route_batch,op.route_batch),  30) \
 X(a, STATIC,   ONEOF,    MESSAGE,  (op,route_show,op.route_show),  40) \
 X(a, STATIC,   ONEOF,    MESSAGE,  (op,ping,op.ping),  41) \
 X(a, STATIC,   ONEOF,    MESSAGE,  (op,ping_poll,op.ping_poll),  42) \
-X(a, STATIC,   ONEOF,    UINT32,   (op,el_get_state,op.el_get_state),  43)
+X(a, STATIC,   ONEOF,    UINT32,   (op,el_get_state,op.el_get_state),  43) \
+X(a, STATIC,   ONEOF,    MESSAGE,  (op,iface_add_addr,op.iface_add_addr),  44)
 #define mos_request_CALLBACK NULL
 #define mos_request_DEFAULT NULL
 #define mos_request_op_iface_set_MSGTYPE mos_interface
@@ -175,6 +178,7 @@ X(a, STATIC,   ONEOF,    UINT32,   (op,el_get_state,op.el_get_state),  43)
 #define mos_request_op_route_show_MSGTYPE mos_route
 #define mos_request_op_ping_MSGTYPE mos_ping_session_request
 #define mos_request_op_ping_poll_MSGTYPE mos_ping_poll_request
+#define mos_request_op_iface_add_addr_MSGTYPE mos_interface_add_addr
 
 #define mos_reply_FIELDLIST(X, a) \
 X(a, STATIC,   SINGULAR, UINT32,   id,                1) \
