@@ -6,106 +6,10 @@
 #error Regenerate this file with the current version of nanopb generator.
 #endif
 
-PB_BIND(mos_key, mos_key, AUTO)
-
-
-PB_BIND(mos_ip6_prefix, mos_ip6_prefix, AUTO)
-
-
-PB_BIND(mos_interface, mos_interface, 2)
-
-
-PB_BIND(mos_adj, mos_adj, AUTO)
-
-
-PB_BIND(mos_lko, mos_lko, AUTO)
-
-
-PB_BIND(mos_route, mos_route, AUTO)
-
-
-PB_BIND(mos_route_batch, mos_route_batch, 4)
-
-
-PB_BIND(mos_dcore_runtime, mos_dcore_runtime, AUTO)
-
-
-PB_BIND(mos_el_event, mos_el_event, AUTO)
-
-
-PB_BIND(mos_el_state, mos_el_state, 2)
-
-
-PB_BIND(mos_seg6_local, mos_seg6_local, AUTO)
-
-
-PB_BIND(mos_seg6_encap, mos_seg6_encap, AUTO)
-
-
-PB_BIND(mos_neigh, mos_neigh, AUTO)
-
-
-PB_BIND(mos_list, mos_list, AUTO)
-
-
-PB_BIND(mos_ping_session_request, mos_ping_session_request, AUTO)
-
-
-PB_BIND(mos_ping_session_request_reply, mos_ping_session_request_reply, AUTO)
-
-
-PB_BIND(mos_ping_poll_request, mos_ping_poll_request, AUTO)
-
-
-PB_BIND(mos_ping_poll_reply, mos_ping_poll_reply, AUTO)
-
-
 PB_BIND(mos_request, mos_request, 4)
 
 
-PB_BIND(mos_set_result, mos_set_result, AUTO)
-
-
-PB_BIND(mos_batch_result, mos_batch_result, AUTO)
-
-
-PB_BIND(mos_iface_list, mos_iface_list, 4)
-
-
-PB_BIND(mos_adj_list, mos_adj_list, 2)
-
-
-PB_BIND(mos_lko_list, mos_lko_list, 2)
-
-
-PB_BIND(mos_route_list, mos_route_list, 2)
-
-
-PB_BIND(mos_seg6_local_list, mos_seg6_local_list, 2)
-
-
-PB_BIND(mos_seg6_encap_list, mos_seg6_encap_list, 2)
-
-
-PB_BIND(mos_neigh_list, mos_neigh_list, 2)
-
-
-PB_BIND(mos_dcore_runtime_list, mos_dcore_runtime_list, 2)
-
-
 PB_BIND(mos_reply, mos_reply, 4)
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 

@@ -1,0 +1,2 @@
+mos.key.name max_size:32
+mos.ip6_prefix.addr max_size:16 fixed_length:true

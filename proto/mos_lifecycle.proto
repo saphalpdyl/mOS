@@ -1,0 +1,34 @@
+syntax = "proto3";
+
+option go_package = "github.com/saphalpdyl/mos/go/mospb";
+
+package mos;
+
+// One dcore, for lc show-cores
+message dcore_runtime {
+  uint32 cpu = 1;
+  // Loop passes so far; goes up while the dcore runs
+  uint64 loop_counter = 2;
+  // Halted in idle mode, or not started yet
+  bool offline = 3;
+}
+
+message dcore_runtime_list {
+  repeated dcore_runtime dcores = 1;
+}
+
+// One event, for lc el
+message el_event {
+  string name = 1;
+  // In the run-now queue, else a timer
+  bool queued = 2;
+  // Timers only; negative is overdue
+  int64 due_in_ms = 3;
+}
+
+message el_state {
+  uint32 n_timers = 1;
+  uint32 n_queued = 2;
+  uint64 n_processed = 3;
+  repeated el_event events = 4;
+}

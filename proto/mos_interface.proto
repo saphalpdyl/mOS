@@ -1,0 +1,34 @@
+syntax = "proto3";
+
+option go_package = "github.com/saphalpdyl/mos/go/mospb";
+
+package mos;
+
+import "mos_common.proto";
+
+enum interface_type {
+  INTERFACE_TYPE_UNSPEC = 0;
+  INTERFACE_TYPE_PORT = 1;
+  INTERFACE_TYPE_SUB = 2;
+  INTERFACE_TYPE_TUN = 3;
+  INTERFACE_TYPE_LO = 4;
+}
+
+message interface {
+  string name = 1;
+  uint32 index = 2;
+  interface_type type = 3;
+  uint32 mtu = 4;
+  bytes mac = 5;
+  repeated ip6_prefix addrs = 6;
+  // PORT only
+  string backend = 7;
+  string backend_args = 8;
+}
+
+// Returns interface as a reply
+// List pages: next_cursor 0 means this was the last page
+message iface_list {
+  repeated interface ifaces = 1;
+  uint32 next_cursor = 2;
+}

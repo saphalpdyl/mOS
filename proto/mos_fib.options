@@ -1,0 +1,24 @@
+# Names; 31 chars + NUL
+mos.adj.name max_size:32
+mos.adj.iface_name max_size:32
+mos.lko.name max_size:32
+mos.lko.target_name max_size:32
+mos.route.lko_name max_size:32
+mos.seg6_local.name max_size:32
+mos.seg6_local.adj_name max_size:32
+mos.seg6_encap.name max_size:32
+
+mos.adj.far_da max_size:6 fixed_length:true
+mos.seg6_encap.encap_sa max_size:16 fixed_length:true
+# The SRH rewrite fits 8 SIDs (MNET_SEG6_ENCAP_REWRITE_MAX_SIZE)
+mos.seg6_encap.sids max_count:8 max_size:16 fixed_length:true
+
+# Objects per list page
+mos.adj_list.adjs max_count:16
+mos.lko_list.lkos max_count:16
+mos.route_list.routes max_count:16
+mos.seg6_local_list.seg6_locals max_count:16
+mos.seg6_encap_list.seg6_encaps max_count:16
+
+# repeated max
+mos.route_batch.routes max_count:256

@@ -1,0 +1,43 @@
+syntax = "proto3";
+
+option go_package = "github.com/saphalpdyl/mos/go/mospb";
+
+package mos;
+
+enum object_type {
+  OBJECT_UNSPEC = 0;
+  OBJECT_INTERFACE = 1;
+  OBJECT_ADJ = 2;
+  OBJECT_LKO = 3;
+  OBJECT_ROUTE = 4;
+  OBJECT_SEG6_LOCAL = 5;
+  OBJECT_SEG6_ENCAP = 6;
+  OBJECT_NEIGH = 7;
+}
+
+// An object's own key: its name or its index (slot), never both
+message key {
+  string name = 1;
+  uint32 index = 2;
+}
+
+message ip6_prefix {
+  bytes addr = 1;
+  uint32 len = 2;
+}
+
+// list returns up to a page of objects starting at cursor; reply.next_cursor 0 means done
+message list {
+  object_type type = 1;
+  uint32 cursor = 2;
+}
+
+// _set and _replace: the object's index
+message set_result {
+  uint32 index = 1;
+}
+
+// route_batch: routes added before the first failure
+message batch_result {
+  uint32 count = 1;
+}

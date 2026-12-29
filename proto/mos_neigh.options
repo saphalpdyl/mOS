@@ -1,0 +1,7 @@
+mos.neigh.iface_name max_size:32
+mos.neigh.adj_name max_size:32
+mos.neigh.addr max_size:16 fixed_length:true
+mos.neigh.mac max_size:6 fixed_length:true
+
+# Objects per list page
+mos.neigh_list.neighs max_count:16

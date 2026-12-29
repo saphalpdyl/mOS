@@ -1,0 +1,28 @@
+syntax = "proto3";
+
+option go_package = "github.com/saphalpdyl/mos/go/mospb";
+
+package mos;
+
+message ping_session_request {
+  bytes da = 1;
+  bytes sa = 2;
+  uint32 seq_num = 4;
+  uint32 fib_idx = 5;
+  int32 previous_session = 6;
+}
+
+message ping_session_request_reply {
+  // The session identifier
+  uint32 id = 1;
+}
+
+message ping_poll_request {
+  uint32 identifier = 1;
+}
+
+message ping_poll_reply {
+  uint32 identifier = 1;
+  uint32 rtt_ns = 2;
+  uint32 done = 3;
+}

@@ -1,0 +1,2 @@
+mos.ping_session_request.da max_size:16 fixed_length:true
+mos.ping_session_request.sa max_size:16 fixed_length:true

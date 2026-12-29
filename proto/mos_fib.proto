@@ -1,0 +1,113 @@
+syntax = "proto3";
+
+option go_package = "github.com/saphalpdyl/mos/go/mospb";
+
+package mos;
+
+import "mos_common.proto";
+
+// Same values as mnet_fib_lko_type
+enum lko_type {
+  LKO_DROP = 0;
+  LKO_ADJ = 1;
+  LKO_LOCALSID = 2;
+  LKO_LB = 3;
+  LKO_GLEAN = 4;
+  LKO_LOCAL = 5;
+  LKO_SR_POLICY = 6;
+  LKO_LOCALSID_DECAP = 7;
+}
+
+// Same values as MNET_SEG6_LOCAL_*
+enum seg6_local_behavior {
+  SEG6_LOCAL_UNSPEC = 0;
+  SEG6_LOCAL_END = 1;
+  SEG6_LOCAL_END_X = 5;
+  SEG6_LOCAL_END_DT6 = 18;
+  SEG6_LOCAL_END_DT4 = 19;
+}
+
+// Same values as MNET_SEG6_ENCAPS_*
+enum seg6_encap_behavior {
+  SEG6_ENCAP_UNSPEC = 0;
+  SEG6_ENCAP_H = 1;
+  SEG6_ENCAP_H_RED = 2;
+  SEG6_ENCAP_H_L2 = 3;
+  SEG6_ENCAP_H_L2_RED = 4;
+}
+
+message adj {
+  string name = 1;
+  uint32 index = 2;
+  string iface_name = 3;
+  uint32 iface_index = 4;
+  uint32 ether_type = 5;
+  bool is_static_da = 6;
+  bytes far_da = 7;
+}
+
+message lko {
+  string name = 1;
+  uint32 index = 2;
+  lko_type type = 3;
+  // The adj, seg6 local or seg6 encap entry, by type; empty for types that point nowhere
+  string target_name = 4;
+  uint32 target_index = 5;
+}
+
+// Keyed by fib_index + prefix, no name
+message route {
+  uint32 fib_index = 1;
+  ip6_prefix prefix = 2;
+  string lko_name = 3;
+  uint32 lko_index = 4;
+}
+
+message route_batch {
+  repeated route routes = 1;
+}
+
+message seg6_local {
+  string name = 1;
+  uint32 index = 2;
+  seg6_local_behavior behavior = 3;
+  // End.X only
+  string adj_name = 4;
+  uint32 adj_index = 5;
+  // Decap behaviors only
+  uint32 vrf_index = 6;
+}
+
+message seg6_encap {
+  string name = 1;
+  uint32 index = 2;
+  seg6_encap_behavior behavior = 3;
+  bytes encap_sa = 4;
+  repeated bytes sids = 5;
+}
+
+message adj_list {
+  repeated adj adjs = 1;
+  uint32 next_cursor = 2;
+}
+
+message lko_list {
+  repeated lko lkos = 1;
+  uint32 next_cursor = 2;
+}
+
+// Also route_show's answer, with next_cursor 0
+message route_list {
+  repeated route routes = 1;
+  uint32 next_cursor = 2;
+}
+
+message seg6_local_list {
+  repeated seg6_local seg6_locals = 1;
+  uint32 next_cursor = 2;
+}
+
+message seg6_encap_list {
+  repeated seg6_encap seg6_encaps = 1;
+  uint32 next_cursor = 2;
+}
