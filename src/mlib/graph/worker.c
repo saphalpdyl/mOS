@@ -437,10 +437,13 @@ int mlib_worker_run_once(struct mlib_worker *worker)
 }
 
 __attribute__((__noreturn__)) void mlib_worker_run_loop(struct mlib_worker *worker,
-							struct mlib_worker_counters *counters)
+							struct mlib_worker_counters *counters,
+							mos_atomic_int_t *do_park)
 {
+
 	MOS_RCU_STORE_RELAXED(counters->offline, 0);
 	MOS_RCU_STORE_RELAXED(counters->in_use, 1);
+	MOS_RCU_STORE_RELAXED(counters->is_parked, 0);
 	__atomic_thread_fence(__ATOMIC_SEQ_CST);
 
 	// Get an array of rx nodes
@@ -461,6 +464,25 @@ __attribute__((__noreturn__)) void mlib_worker_run_loop(struct mlib_worker *work
 	}
 
 	for (;;) {
+		MOS_ASSERT(do_park != NULL);
+
+		/* Check for barrier park */
+		while (__mos_unlikely(MOS_RCU_LOAD(*do_park) == 1)) {
+			MOS_RCU_STORE(counters->is_parked, 1);
+
+			/* Spin */
+			while (MOS_RCU_LOAD(*do_park) != 0) {
+			}
+
+			/* A subtle race condition when QEMU vCPUs are descheduled by the host. If
+			 * the immediate request puts up the barrier, ccore reads this core as
+			 * parked ( because the park below hasn't run) and starts writing. Imagine
+			 * this core resumes, stores is_parked=0, and runs the loop and we have a
+			 * race. */
+			MOS_RCU_STORE(counters->is_parked, 0);
+			__atomic_thread_fence(__ATOMIC_SEQ_CST);
+		}
+
 		/* Update counters */
 		{
 			MOS_RCU_MARK_UNSAFE_OKAY();

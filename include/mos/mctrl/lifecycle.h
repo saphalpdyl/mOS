@@ -20,6 +20,19 @@
 
 #define MCTRL_NAME_SIZE 32 /* max_size in proto/mos.options */
 
+#define MCTRL_BARRIER_OP_MAX_N	       32
+#define MCTRL_BARRIER_OP_ARGS_MAX_SIZE 320
+
+/*
+ * Functions that run when barrier is invoked
+ */
+struct mctrl_barrier_op_entry {
+	void (*run)(struct mctrl_instance *instance, void *args);
+	_Alignas(max_align_t) uint8_t args[MCTRL_BARRIER_OP_ARGS_MAX_SIZE];
+};
+
+MLIB_FIFO_DEFINE(mctrl_barrier_op, struct mctrl_barrier_op_entry, MCTRL_BARRIER_OP_MAX_N);
+
 struct mctrl_object_map_entry {
 	char key[MCTRL_NAME_SIZE];
 	void *data;
@@ -50,6 +63,8 @@ struct mctrl_instance {
 
 	struct mctrl_event_loop master_loop;
 
+	struct mctrl_barrier_op_fifo barrier_ops;
+
 	/*
 	 *
 	 * Globals are single writer-multiple reader mechanism of sharing information throughout
@@ -58,9 +73,13 @@ struct mctrl_instance {
 	 * mutations are easy to forget.
 	 */
 
-	/* writer: mctrl.c for dcores start request */
+	/* writer: dcore.c for dcores start request */
 	/* reader: all d-cores */
-	int mctrl__atomic_global_dcores_start;
+	int mctrl__atomic_global_dcores_start; /* TODO: Old atomic API */
+
+	/* writer: mctrl_handle_request.c to declare a barrier */
+	/* reader: all d-dcores */
+	mos_atomic_int_t mctrl__atomic_global_dcores_barrier;
 
 	__mos_cacheline_boundary(0);
 

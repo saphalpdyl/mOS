@@ -7,6 +7,7 @@
 #define MOS_NET_STACK_H
 
 #include "mos/mctrl/lifecycle.h"
+#include "mos/mlib/core/fifo.h"
 
 /* Requests on this listener are handled against instance */
 int mctrl_net_setup_listener(struct mctrl_instance *instance);

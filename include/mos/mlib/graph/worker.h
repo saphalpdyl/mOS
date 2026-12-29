@@ -52,9 +52,10 @@ struct mlib_worker {
 struct __attribute__((aligned(MLIB_CACHE_LINE_SIZE))) mlib_worker_counters {
 	MOS_RCU(uint64_t)
 	worker_loop_counter; /* Used for synchronization; increment at every loop start */
-	MOS_RCU(uint8_t)
-	offline; /* 1 when the core is halted; only applicable for LOW_RES_IRQ_MODE */
-	MOS_RCU(uint8_t) in_use; /* Used to differentiate offline cores and not-in-use cores */
+	mos_atomic_u8_t
+		offline; /* 1 when the core is halted; only applicable for LOW_RES_IRQ_MODE */
+	mos_atomic_u8_t in_use;	   /* Used to differentiate offline cores and not-in-use cores */
+	mos_atomic_u8_t is_parked; /* Used for barrier acknowledgment */
 };
 
 _Static_assert(sizeof(struct mlib_worker_counters) == MLIB_CACHE_LINE_SIZE,
@@ -108,7 +109,8 @@ int mlib_worker_node_send_to_nexts(struct mlib_worker *worker, mlib_rte_handle_t
 int mlib_worker_flush_rte_frames(struct mlib_worker *worker, mlib_rte_handle_t rte_handle);
 int mlib_worker_run_once(struct mlib_worker *worker);
 __attribute__((__noreturn__)) void mlib_worker_run_loop(struct mlib_worker *worker,
-							struct mlib_worker_counters *counters);
+							struct mlib_worker_counters *counters,
+							mos_atomic_int_t *do_park);
 
 struct mlib_rte *mlib_get_rte(mlib_rte_handle_t handle);
 const struct mlib_node *mlib_get_node(mlib_node_handle_t handle);
