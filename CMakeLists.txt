@@ -41,7 +41,7 @@ add_library(mlib OBJECT
 )
 target_include_directories(mlib PUBLIC include)
 # -g stays on in Release so perf can resolve symbols
-target_compile_options(mlib PUBLIC -Wall -Wextra -Wshadow -Werror -msse4.2 -g)
+target_compile_options(mlib PUBLIC -Wall -Wextra -Wshadow -Werror -fno-strict-aliasing -msse4.2 -g)
 if (MOS_SANITIZE)
     target_compile_options(mlib PUBLIC -fsanitize=address,undefined)
     target_link_options(mlib PUBLIC -fsanitize=address,undefined)
