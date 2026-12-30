@@ -58,6 +58,11 @@ static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this
 
 		struct mnet_ethernet_header *hdr_ptr =
 			mlib_buffer_prepend_bytes(buf, sizeof(struct mnet_ethernet_header));
+		if (__mos_unlikely(!hdr_ptr)) {
+			/* No headroom */
+			nexts[i] = NODE_NEXT_DROP;
+			continue;
+		}
 
 		// Prepare dst mac
 		memcpy(&hdr_ptr->sa, iface->mac, sizeof(mnet_ether_mac_t));

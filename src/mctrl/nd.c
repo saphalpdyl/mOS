@@ -290,10 +290,6 @@ int mctrl_neigh_start_probe_timer(struct mctrl_instance *instance,
 int mctrl_neigh_stop_probe_timer(struct mctrl_instance *instance, uint32_t entry_idx)
 {
 	int err;
-	struct mnet_neigh_cache_table *nh_table =
-		instance->glts_store.modules[MNET_WM_NEIGH_CACHE_TABLE];
-	MOS_ASSERT(nh_table != NULL);
-
 	if ((err = mctrl_el_cancel_event(&instance->master_loop, &probe_ns_evts[entry_idx])) != 0) {
 		MLIB_LOG_ERR("nd: failed to cancel probe NS timers: err=%d", err);
 		return -1;
