@@ -21,6 +21,10 @@
 #define MOS_RCU_STORE_RELAXED(f, v) __atomic_store_n(&(f).rcu_v, (v), __ATOMIC_RELAXED)
 #define MOS_RCU_STORE_SEQ_CST(f, v) __atomic_store_n(&(f).rcu_v, (v), __ATOMIC_SEQ_CST)
 
+#define MOS_RCU_ADD_FETCH_RELAXED(f, add) \
+	__atomic_add_fetch(&(f).rcu_v, add, __ATOMIC_RELAXED) /* lock xadd */
+#define MOS_RCU_FETCH_ADD_RELAXED(f, add) __atomic_fetch_add(&(f).rcu_v, add, __ATOMIC_RELAXED)
+
 /*
  * Use this in control plane (repeatdely used scenarios)
  * Since it does hide things, write it explicitly in the dataplane code

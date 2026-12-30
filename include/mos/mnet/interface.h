@@ -44,7 +44,7 @@ _Static_assert((MNET_IFACEADDR_RANGE_GLOBAL_N + MNET_IFACEADDR_RANGE_LL_N) ==
 /* Reserved ifindexes */
 #define MNET_INTERFACE_RES_PUNT	      63
 #define MNET_INTERFACE_RES_CPU_PORT   62
-#define MNET_INTERFACE_RES_DEFAULT_LO 61
+#define MNET_INTERFACE_RES_DEFAULT_LO 61 /* Lower bound, keep it the last reserved interface */
 
 #include "mos/common.h"
 #include "mos/mlib/core/buffer.h"

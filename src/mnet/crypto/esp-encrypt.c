@@ -108,15 +108,10 @@ static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this
 
 		esp_header->spi = k_entry->spi;
 
-		uint64_t seq_num;
-		{
-			MOS_RCU_MARK_UNSAFE_OKAY();
-			seq_num = MOS_RCU_UNSAFE_LOAD(c_entry->seq_number) + 1;
-		}
+		/* TODO: This code causes cache line thrashing between cores */
+		uint64_t seq_num = MOS_RCU_ADD_FETCH_RELAXED(c_entry->seq_number, 1);
 
 		esp_header->seq_number = mos_htonl(seq_num);
-		MOS_RCU_STORE_RELAXED(c_entry->seq_number, seq_num);
-
 		uint64_t seq_num_nll = mos_htonll(seq_num);
 
 		/* IV = SEQ_N since that's always unique */
