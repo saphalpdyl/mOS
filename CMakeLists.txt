@@ -88,6 +88,7 @@ add_library(mnet OBJECT
         src/mnet/ip6/ip6_neigh.c
         src/mnet/ip6/ip6_mcast_write.c
         src/mnet/crypto/esp-decrypt.c
+        src/mnet/crypto/ipsec.c
 )
 target_link_libraries(mnet PUBLIC mlib ipsec_mb)
 

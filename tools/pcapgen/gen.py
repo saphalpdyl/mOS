@@ -419,8 +419,9 @@ def gen_icmp6():
     write("icmp6_error_unrouted.pcap", [err])
 
 
-# Hardcoded SA in src/mnet/crypto/esp-decrypt.c (draft-mcgrew-gcm-test-01, 2nd AES-128 case)
-ESP_SPI = 0x0000A5F8
+# Static SA in tests/net/test_esp_decrypt.c: key/salt from draft-mcgrew-gcm-test-01 (2nd
+# AES-128 case); SPI = MNET_IPSEC_SA_SPI_BASE (256) + slot 1
+ESP_SPI = 257
 ESP_KEY = bytes.fromhex("feffe9928665731c6d6a8f9467308308")
 ESP_SALT = bytes.fromhex("cafebabe")
 ESP_INNER_DATA = b"mos-esp-inner"  # 61-byte inner packet -> 1 byte of padding
