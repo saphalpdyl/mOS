@@ -71,8 +71,11 @@ struct __attribute__((aligned(MLIB_CACHE_LINE_SIZE))) mnet_ipsec_sad_k_entry {
 	uint32_t spi;
 
 	uint8_t salt[4];
-	struct gcm_key_data key_data;
+
+	__attribute__((aligned(64))) struct gcm_key_data key_data;
 };
+
+_Static_assert(offsetof(struct mnet_ipsec_sad_k_entry, key_data) % 64 == 0, "");
 
 MLIB_GLT_DECLARE(mnet_ipsec_sad_k_table, mnet_ipsec_sad_k_entry, MNET_IPSEC_SA_MAX_N,
 		 MLIB_GLT_TYPE_DBL_BUFFER);
