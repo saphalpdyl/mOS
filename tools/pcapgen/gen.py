@@ -486,6 +486,18 @@ def gen_esp_encrypt():
     pkt.time = FIXED_TIME
     write("esp_encrypt.pcap", [pkt])
 
+    # tun0 MTU 1426 (1500 port - 72 fixed ESP overhead, rounded for the 4-byte trailer
+    # alignment): 1427 gets Packet Too Big, 1426 is encrypted into exactly 1500
+    def inner_of(size):
+        p = Ether(src=SRC_MAC, dst=DST_MAC) / IPv6(src=SRC_IP, dst=ESP_ENCRYPT_DST) / UDP(
+            sport=1234, dport=5678
+        ) / Raw(bytes(size - 48))
+        p.time = FIXED_TIME
+        assert len(p[IPv6]) == size
+        return p
+
+    write("esp_encrypt_mtu.pcap", [inner_of(1427), inner_of(1426)])
+
 
 def pad_to(pkt, size, fill):
     """Grow the Raw payload of a freshly built packet so the frame is exactly size bytes."""

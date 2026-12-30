@@ -107,7 +107,11 @@ struct __attribute__((packed)) mnet_scratch {
 			/* Parameter Problem pointer */
 			/* writer: seg6-local */
 			/* reader: ip6-icmp-rewrite */
-			uint16_t ptr;
+			uint32_t ptr;
+
+			/* writer: ip6-tun-rewrite */
+			/* reader: ip6-icmp-rewrite */
+			uint32_t mtu;
 		};
 	} icmp;
 };

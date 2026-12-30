@@ -3,6 +3,8 @@
  * Copyright (c) 2026 saphalpdyl.
  */
 
+#include "mos/common.h"
+#include "mos/mlib/core/buffer.h"
 #include "mos/mlib/core/buffer_pool.h"
 #include "mos/mlib/core/log.h"
 #include "mos/mlib/graph/frame.h"
@@ -153,6 +155,18 @@ static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this
 
 			break;
 		case MNET_ICMP6_TYPE_PKT_TOO_BIG:
+			MOS_ASSERT(scratch->icmp.mtu != 0);
+			
+			mlib_buffer_prepend_bytes(buf, 8);
+
+			rewrite_hdr = mlib_buffer_get_data(buf);
+			rewrite_hdr->type = MNET_ICMP6_TYPE_PKT_TOO_BIG;
+			rewrite_hdr->code = 0;
+			((struct mnet_icmp6_pkt_too_big_header*)rewrite_hdr)->mtu = mos_htonl(scratch->icmp.mtu);
+
+			prepend_pseduo_ip6_hdr(buf, iface, &icmp_len);
+			break;
+
 		case MNET_ICMP6_TYPE_ECHO_REP:
 		default:
 			nexts[i] = NODE_NEXT_DROP;

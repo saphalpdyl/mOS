@@ -4,10 +4,10 @@
  */
 
 /*
- * esp-encrypt: tools/pcapgen/gen.py (gen_esp_encrypt) sends one plain IPv6 packet to
- * 2001:db8:c::5, routed into tun0 (lko TUN). What leaves pcap0 must be RFC 4303/4106 ESP
- * tunnel mode from 2001:db8::ff to the peer. The test decrypts it itself, so it does not
- * depend on how esp-encrypt picks its IV.
+ * esp-encrypt: tools/pcapgen/gen.py (gen_esp_encrypt) sends plain IPv6 to 2001:db8:c::5,
+ * routed into tun0 (lko TUN). What leaves pcap0 must be RFC 4303/4106 ESP tunnel mode from
+ * 2001:db8::ff to the peer. The test decrypts it itself, so it does not depend on how
+ * esp-encrypt picks its IV. Inner packets over tun0's MTU get ICMPv6 Packet Too Big instead.
  */
 
 #include <intel-ipsec-mb.h>
@@ -27,6 +27,10 @@
 #define IN		"/esp_encrypt.pcap"
 #define IN_PATH		MOS_TEST_DATA_DIR IN
 #define OUT_PATH	MOS_TEST_DATA_DIR "/out" IN
+#define IN_MTU		"/esp_encrypt_mtu.pcap"
+#define OUT_MTU_PATH	MOS_TEST_DATA_DIR "/out" IN_MTU
+/* 1500 (pcap0) - 72 (outer 40, ESP 8, IV 8, ICV 16): inner + 2 must stay <= 1428 */
+#define TUN_MTU		1426
 #define TUN_IFINDEX	1
 #define SA_SLOT		1
 #define SA_SPI		(MNET_IPSEC_SA_SPI_BASE + SA_SLOT)
@@ -45,11 +49,11 @@ static const mnet_ip6_t peer = {0x20, 0x01, 0x0d, 0xb8, 0, 0x0b, 0, 0, 0, 0, 0, 
  * slot 1. Static config has no tunnel fields yet, so after START_WORKER the tun's outer header
  * and SA binding are written straight into the tables (bind = 0 leaves tun0 without an SA)
  */
-#define SETUP_ESP_ENCRYPT(bind)                                                               \
-	SETUP_CONFIG(IN);                                                                     \
+#define SETUP_ESP_ENCRYPT(pcap, bind)                                                         \
+	SETUP_CONFIG(pcap);                                                                   \
 	config.interfaces[1] = (struct mnet_interface_config){                                \
 		.name = "tun0", .type = MNET_INTERFACE_TYPE_TUN, .ifindex = TUN_IFINDEX,      \
-		.mtu = 1500};                                                                 \
+		.mtu = TUN_MTU};                                                              \
 	config.n_interfaces = 2;                                                              \
 	lkos[1] = (struct mnet_fib_lko_config_static){.index = TUN_IFINDEX,                   \
 						      .next_type = MNET_FIB_LKO_TUN};         \
@@ -99,7 +103,7 @@ static void bind_tun(void **modules, int bind)
 
 TEST(test_esp_encrypt_tunnel)
 {
-	SETUP_ESP_ENCRYPT(1);
+	SETUP_ESP_ENCRYPT(IN, 1);
 	mlib_worker_run_once(&worker);
 	CLEANUP_WORKER();
 
@@ -178,9 +182,66 @@ TEST(test_esp_encrypt_tunnel)
 /* tun0 without an outbound SA: nothing leaves */
 TEST(test_esp_encrypt_unbound_tun_drops)
 {
-	SETUP_ESP_ENCRYPT(0);
+	SETUP_ESP_ENCRYPT(IN, 0);
 	mlib_worker_run_once(&worker);
 	CLEANUP_WORKER();
 
 	CHECK(count_pcap_frames(OUT_PATH) == 0);
+}
+
+/*
+ * esp_encrypt_mtu.pcap: inner 1427 (one over tun0's MTU), then 1426 (exactly at it).
+ * The first comes back to the sender as Packet Too Big carrying the MTU, quoting the
+ * packet; the second leaves as ESP filling pcap0's 1500 exactly. Order out isn't fixed
+ */
+TEST(test_esp_encrypt_pkt_too_big)
+{
+	SETUP_ESP_ENCRYPT(IN_MTU, 1);
+	mlib_worker_run_once(&worker);
+	CLEANUP_WORKER();
+
+	CHECK(count_pcap_frames(OUT_MTU_PATH) == 2);
+
+	static const mnet_ip6_t inner_da = {0x20, 0x01, 0x0d, 0xb8, 0, 0x0c, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x05};
+	uint32_t n_ptb = 0, n_esp = 0;
+	struct mlib_buffer buf;
+	for (uint32_t i = 0; i < 2; i++) {
+		if (read_pcap_frame(OUT_MTU_PATH, i, &buf) != 0) {
+			CHECK(!"can't read the out pcap");
+			return;
+		}
+
+		struct mnet_ip6_header *ip = (void *)((uint8_t *)mlib_buffer_get_data(&buf) +
+						      sizeof(struct mnet_ethernet_header));
+		if (ip->next_hdr == MNET_IP_PROTO_ESP) {
+			/* 1426 + 2 = 1428 encrypted, + 72 = 1500 */
+			CHECK(mos_ntohs(ip->payload_len) + sizeof(*ip) == 1500);
+			n_esp++;
+			continue;
+		}
+
+		struct test_icmp6_out o;
+		if (test_parse_icmp6_out(&buf, &o) != 0) {
+			CHECK(!"frame is neither ESP nor ICMPv6");
+			continue;
+		}
+
+		/* RFC 4443 3.2: type 2, code 0, the MTU; the error fits in the minimum MTU */
+		struct mnet_icmp6_pkt_too_big_header *ptb = (void *)o.icmp;
+		CHECK(o.icmp->type == MNET_ICMP6_TYPE_PKT_TOO_BIG);
+		CHECK(o.icmp->code == 0);
+		CHECK(mos_ntohl(ptb->mtu) == TUN_MTU);
+		CHECK(sizeof(*o.ip) + o.icmp_len <= 1280);
+
+		/* It quotes the 1427-byte packet, header first */
+		CHECK(o.icmp_len >= sizeof(*ptb) + sizeof(struct mnet_ip6_header));
+		const struct mnet_ip6_header *quoted = (void *)((uint8_t *)o.icmp + sizeof(*ptb));
+		CHECK(memcmp(quoted->sa, test_sender_ip6, sizeof(mnet_ip6_t)) == 0);
+		CHECK(memcmp(quoted->da, inner_da, sizeof(mnet_ip6_t)) == 0);
+		CHECK(mos_ntohs(quoted->payload_len) + sizeof(*quoted) == 1427);
+		n_ptb++;
+	}
+
+	CHECK(n_ptb == 1);
+	CHECK(n_esp == 1);
 }

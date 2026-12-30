@@ -17,6 +17,7 @@
 #include "mos/mnet/fib/adj.h"
 #include "mos/mnet/interface.h"
 #include "mos/mnet/interface_tx.h"
+#include "mos/mnet/ip6/icmp6.h"
 #include "mos/mnet/ip6/ip6_hdr.h"
 #include "mos/mnet/mnet.h"
 #include "mos/mnet/scratch/scratch.h"
@@ -24,6 +25,7 @@
 enum {
 	NODE_NEXT_DROP,
 	NODE_NEXT_ESP_ENCRYPT,
+	NODE_NEXT_IP6_ICMP_REWRITE,
 };
 
 struct ip6_tun_rewrite_node_data {
@@ -64,6 +66,14 @@ static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this
 		/* Get the outbound SA slot */
 		if (iface->outbound_SA_slot == mnet_ipsec_sad_k_table_IDX_INVALID) {
 			nexts[i] = NODE_NEXT_DROP;
+			continue;
+		}
+
+		/* Check for MTU sizing */
+		if (buf->data_len > iface->mtu) {
+			scratch->icmp.type = MNET_ICMP6_TYPE_PKT_TOO_BIG;
+			scratch->icmp.mtu = iface->mtu;
+			nexts[i] = NODE_NEXT_IP6_ICMP_REWRITE;
 			continue;
 		}
 
@@ -111,6 +121,7 @@ MLIB_NODE_REGISTER(ip6_tun_rewrite) = {
 		{
 			[NODE_NEXT_DROP] = "drop",
 			[NODE_NEXT_ESP_ENCRYPT] = "esp-encrypt",
+			[NODE_NEXT_IP6_ICMP_REWRITE] = "ip6-icmp-rewrite",
 		},
 	.type = MLIB_NODE_TYPE_INTERNAL,
 };

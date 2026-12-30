@@ -46,6 +46,11 @@ struct __attribute__((packed)) mnet_icmp6_parameter_problem_header {
 	uint32_t ptr;
 };
 
+struct __mos_packed mnet_icmp6_pkt_too_big_header {
+	struct mnet_icmp6_header common_hdr;
+	uint32_t mtu;
+};
+
 struct __attribute__((packed)) mnet_icmp6_mos_body {
 	uint64_t tx_timestamp;
 };
