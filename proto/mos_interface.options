@@ -3,6 +3,8 @@ mos.interface.mac max_size:6 fixed_length:true
 mos.interface.addrs max_count:16
 mos.interface.backend max_size:16
 mos.interface.backend_args max_size:128
+mos.interface.tun_src max_size:16
+mos.interface.tun_dst max_size:16
 
 # Objects per list page
 mos.iface_list.ifaces max_count:16

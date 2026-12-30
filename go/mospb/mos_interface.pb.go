@@ -85,8 +85,11 @@ type Interface struct {
 	Mac   []byte                 `protobuf:"bytes,5,opt,name=mac,proto3" json:"mac,omitempty"`
 	Addrs []*Ip6Prefix           `protobuf:"bytes,6,rep,name=addrs,proto3" json:"addrs,omitempty"`
 	// PORT only
-	Backend       string `protobuf:"bytes,7,opt,name=backend,proto3" json:"backend,omitempty"`
-	BackendArgs   string `protobuf:"bytes,8,opt,name=backend_args,json=backendArgs,proto3" json:"backend_args,omitempty"`
+	Backend     string `protobuf:"bytes,7,opt,name=backend,proto3" json:"backend,omitempty"`
+	BackendArgs string `protobuf:"bytes,8,opt,name=backend_args,json=backendArgs,proto3" json:"backend_args,omitempty"`
+	// TUN only: outer IPv6 endpoints. src must be one of mOS's addresses
+	TunSrc        []byte `protobuf:"bytes,9,opt,name=tun_src,json=tunSrc,proto3" json:"tun_src,omitempty"`
+	TunDst        []byte `protobuf:"bytes,10,opt,name=tun_dst,json=tunDst,proto3" json:"tun_dst,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -175,6 +178,20 @@ func (x *Interface) GetBackendArgs() string {
 		return x.BackendArgs
 	}
 	return ""
+}
+
+func (x *Interface) GetTunSrc() []byte {
+	if x != nil {
+		return x.TunSrc
+	}
+	return nil
+}
+
+func (x *Interface) GetTunDst() []byte {
+	if x != nil {
+		return x.TunDst
+	}
+	return nil
 }
 
 // Returns interface as a reply
@@ -295,7 +312,7 @@ var File_mos_interface_proto protoreflect.FileDescriptor
 
 const file_mos_interface_proto_rawDesc = "" +
 	"\n" +
-	"\x13mos_interface.proto\x12\x03mos\x1a\x10mos_common.proto\"\xe6\x01\n" +
+	"\x13mos_interface.proto\x12\x03mos\x1a\x10mos_common.proto\"\x98\x02\n" +
 	"\tinterface\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
 	"\x05index\x18\x02 \x01(\rR\x05index\x12'\n" +
@@ -304,7 +321,10 @@ const file_mos_interface_proto_rawDesc = "" +
 	"\x03mac\x18\x05 \x01(\fR\x03mac\x12%\n" +
 	"\x05addrs\x18\x06 \x03(\v2\x0f.mos.ip6_prefixR\x05addrs\x12\x18\n" +
 	"\abackend\x18\a \x01(\tR\abackend\x12!\n" +
-	"\fbackend_args\x18\b \x01(\tR\vbackendArgs\"s\n" +
+	"\fbackend_args\x18\b \x01(\tR\vbackendArgs\x12\x17\n" +
+	"\atun_src\x18\t \x01(\fR\x06tunSrc\x12\x17\n" +
+	"\atun_dst\x18\n" +
+	" \x01(\fR\x06tunDst\"s\n" +
 	"\x12interface_add_addr\x12%\n" +
 	"\x05addrs\x18\x01 \x03(\v2\x0f.mos.ip6_prefixR\x05addrs\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\"\n" +

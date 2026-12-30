@@ -280,6 +280,42 @@ static void iface_set_op(struct mctrl_instance *mi, void *a)
 }
 
 /* Non-port types only: a port also needs its backend opened and RX/TX nodes on every worker */
+/* Any interface's global address; control plane only */
+static int ip6_addr_is_mine(struct mnet_interface_table *table, const mnet_ip6_t addr)
+{
+	for (uint32_t ifindex = 0; ifindex < MNET_MAX_INTERFACES; ifindex++) {
+		struct mnet_interface *iface = mnet_interface_table_get(table, ifindex);
+		if (!iface)
+			continue;
+
+		for (uint32_t k = 0; k < iface->n_ip6_global_addrs; k++) {
+			mnet_ip6_t *a = mnet_interface_global_addr_get(iface, k);
+			if (a && memcmp(*a, addr, sizeof(mnet_ip6_t)) == 0)
+				return 1;
+		}
+	}
+
+	return 0;
+}
+
+/* TUN outer header: esp-encrypt copies it and only fills payload_len */
+static int tun_hdr_build(struct mnet_interface_table *table, const mos_interface *i,
+			 struct mnet_ip6_header *hdr)
+{
+	if (i->tun_src.size != sizeof(mnet_ip6_t) || i->tun_dst.size != sizeof(mnet_ip6_t))
+		return -EINVAL;
+	if (!ip6_addr_is_mine(table, i->tun_src.bytes) || ip6_addr_is_mine(table, i->tun_dst.bytes))
+		return -EINVAL;
+
+	memset(hdr, 0, sizeof(*hdr));
+	hdr->labels = mos_htonl(6u << 28);
+	hdr->next_hdr = MNET_IP_PROTO_ESP;
+	hdr->hop_limit = 64;
+	memcpy(hdr->sa, i->tun_src.bytes, sizeof(mnet_ip6_t));
+	memcpy(hdr->da, i->tun_dst.bytes, sizeof(mnet_ip6_t));
+	return 0;
+}
+
 int iface_set(struct mctrl_instance *mi, const mos_interface *i, uint32_t *out_slot)
 {
 	struct mnet_interface_table *table = mi->glts_store.modules[MNET_WM_IFACE_TABLE];
@@ -290,6 +326,17 @@ int iface_set(struct mctrl_instance *mi, const mos_interface *i, uint32_t *out_s
 	if (i->type == mos_interface_type_INTERFACE_TYPE_UNSPEC || i->backend[0] ||
 	    i->backend_args[0])
 		return -EINVAL;
+
+	int is_tun = i->type == mos_interface_type_INTERFACE_TYPE_TUN;
+	if (!is_tun && (i->tun_src.size || i->tun_dst.size))
+		return -EINVAL;
+
+	struct mnet_ip6_header tun_hdr;
+	if (is_tun) {
+		int err = tun_hdr_build(table, i, &tun_hdr);
+		if (err < 0)
+			return err;
+	}
 
 	size_t name_len = strnlen(i->name, sizeof(i->name));
 	if (name_len == 0 || name_len >= sizeof(table->ifaces[0].name))
@@ -342,6 +389,8 @@ int iface_set(struct mctrl_instance *mi, const mos_interface *i, uint32_t *out_s
 	memcpy(iface->mac, i->mac, sizeof(iface->mac));
 	iface->n_ip6_addrs =
 		mnet_interface_addrs_setup_from_config(iface, addrs, prefixes, i->addrs_count);
+	if (is_tun)
+		iface->precomputed_ip6_tun_hdr = tun_hdr;
 	MOS_RCU_STORE(iface->flags, MNET_INTERFACE_FLAG_PENDING);
 
 	int res = barrier_op_queue(mi, iface_set_op, slot);
@@ -753,6 +802,12 @@ void list_ifaces(struct mctrl_instance *mi, uint32_t cursor, mos_reply *rep)
 
 		if (iface->backend)
 			snprintf(o->backend, sizeof(o->backend), "%s", iface->backend->name);
+
+		if (iface->type == MNET_INTERFACE_TYPE_TUN) {
+			o->tun_src.size = o->tun_dst.size = sizeof(mnet_ip6_t);
+			memcpy(o->tun_src.bytes, iface->precomputed_ip6_tun_hdr.sa, sizeof(mnet_ip6_t));
+			memcpy(o->tun_dst.bytes, iface->precomputed_ip6_tun_hdr.da, sizeof(mnet_ip6_t));
+		}
 	}
 
 	out->next_cursor = ifindex < MNET_MAX_INTERFACES ? ifindex : 0;

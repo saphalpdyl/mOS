@@ -20,6 +20,8 @@ typedef enum _mos_interface_type {
 } mos_interface_type;
 
 /* Struct definitions */
+typedef PB_BYTES_ARRAY_T(16) mos_interface_tun_src_t;
+typedef PB_BYTES_ARRAY_T(16) mos_interface_tun_dst_t;
 typedef struct _mos_interface {
     char name[32];
     uint32_t index;
@@ -31,6 +33,9 @@ typedef struct _mos_interface {
     /* PORT only */
     char backend[16];
     char backend_args[128];
+    /* TUN only: outer IPv6 endpoints. src must be one of mOS's addresses */
+    mos_interface_tun_src_t tun_src;
+    mos_interface_tun_dst_t tun_dst;
 } mos_interface;
 
 /* Returns interface as a reply */
@@ -64,10 +69,10 @@ extern "C" {
 
 
 /* Initializer values for message structs */
-#define mos_interface_init_default               {"", 0, _mos_interface_type_MIN, 0, {0}, 0, {mos_ip6_prefix_init_default, mos_ip6_prefix_init_default, mos_ip6_prefix_init_default, mos_ip6_prefix_init_default, mos_ip6_prefix_init_default, mos_ip6_prefix_init_default, mos_ip6_prefix_init_default, mos_ip6_prefix_init_default, mos_ip6_prefix_init_default, mos_ip6_prefix_init_default, mos_ip6_prefix_init_default, mos_ip6_prefix_init_default, mos_ip6_prefix_init_default, mos_ip6_prefix_init_default, mos_ip6_prefix_init_default, mos_ip6_prefix_init_default}, "", ""}
+#define mos_interface_init_default               {"", 0, _mos_interface_type_MIN, 0, {0}, 0, {mos_ip6_prefix_init_default, mos_ip6_prefix_init_default, mos_ip6_prefix_init_default, mos_ip6_prefix_init_default, mos_ip6_prefix_init_default, mos_ip6_prefix_init_default, mos_ip6_prefix_init_default, mos_ip6_prefix_init_default, mos_ip6_prefix_init_default, mos_ip6_prefix_init_default, mos_ip6_prefix_init_default, mos_ip6_prefix_init_default, mos_ip6_prefix_init_default, mos_ip6_prefix_init_default, mos_ip6_prefix_init_default, mos_ip6_prefix_init_default}, "", "", {0, {0}}, {0, {0}}}
 #define mos_interface_add_addr_init_default      {0, {mos_ip6_prefix_init_default, mos_ip6_prefix_init_default, mos_ip6_prefix_init_default, mos_ip6_prefix_init_default, mos_ip6_prefix_init_default, mos_ip6_prefix_init_default, mos_ip6_prefix_init_default, mos_ip6_prefix_init_default, mos_ip6_prefix_init_default, mos_ip6_prefix_init_default, mos_ip6_prefix_init_default, mos_ip6_prefix_init_default, mos_ip6_prefix_init_default, mos_ip6_prefix_init_default, mos_ip6_prefix_init_default, mos_ip6_prefix_init_default}, "", 0}
 #define mos_iface_list_init_default              {0, {mos_interface_init_default, mos_interface_init_default, mos_interface_init_default, mos_interface_init_default, mos_interface_init_default, mos_interface_init_default, mos_interface_init_default, mos_interface_init_default, mos_interface_init_default, mos_interface_init_default, mos_interface_init_default, mos_interface_init_default, mos_interface_init_default, mos_interface_init_default, mos_interface_init_default, mos_interface_init_default}, 0}
-#define mos_interface_init_zero                  {"", 0, _mos_interface_type_MIN, 0, {0}, 0, {mos_ip6_prefix_init_zero, mos_ip6_prefix_init_zero, mos_ip6_prefix_init_zero, mos_ip6_prefix_init_zero, mos_ip6_prefix_init_zero, mos_ip6_prefix_init_zero, mos_ip6_prefix_init_zero, mos_ip6_prefix_init_zero, mos_ip6_prefix_init_zero, mos_ip6_prefix_init_zero, mos_ip6_prefix_init_zero, mos_ip6_prefix_init_zero, mos_ip6_prefix_init_zero, mos_ip6_prefix_init_zero, mos_ip6_prefix_init_zero, mos_ip6_prefix_init_zero}, "", ""}
+#define mos_interface_init_zero                  {"", 0, _mos_interface_type_MIN, 0, {0}, 0, {mos_ip6_prefix_init_zero, mos_ip6_prefix_init_zero, mos_ip6_prefix_init_zero, mos_ip6_prefix_init_zero, mos_ip6_prefix_init_zero, mos_ip6_prefix_init_zero, mos_ip6_prefix_init_zero, mos_ip6_prefix_init_zero, mos_ip6_prefix_init_zero, mos_ip6_prefix_init_zero, mos_ip6_prefix_init_zero, mos_ip6_prefix_init_zero, mos_ip6_prefix_init_zero, mos_ip6_prefix_init_zero, mos_ip6_prefix_init_zero, mos_ip6_prefix_init_zero}, "", "", {0, {0}}, {0, {0}}}
 #define mos_interface_add_addr_init_zero         {0, {mos_ip6_prefix_init_zero, mos_ip6_prefix_init_zero, mos_ip6_prefix_init_zero, mos_ip6_prefix_init_zero, mos_ip6_prefix_init_zero, mos_ip6_prefix_init_zero, mos_ip6_prefix_init_zero, mos_ip6_prefix_init_zero, mos_ip6_prefix_init_zero, mos_ip6_prefix_init_zero, mos_ip6_prefix_init_zero, mos_ip6_prefix_init_zero, mos_ip6_prefix_init_zero, mos_ip6_prefix_init_zero, mos_ip6_prefix_init_zero, mos_ip6_prefix_init_zero}, "", 0}
 #define mos_iface_list_init_zero                 {0, {mos_interface_init_zero, mos_interface_init_zero, mos_interface_init_zero, mos_interface_init_zero, mos_interface_init_zero, mos_interface_init_zero, mos_interface_init_zero, mos_interface_init_zero, mos_interface_init_zero, mos_interface_init_zero, mos_interface_init_zero, mos_interface_init_zero, mos_interface_init_zero, mos_interface_init_zero, mos_interface_init_zero, mos_interface_init_zero}, 0}
 
@@ -80,6 +85,8 @@ extern "C" {
 #define mos_interface_addrs_tag                  6
 #define mos_interface_backend_tag                7
 #define mos_interface_backend_args_tag           8
+#define mos_interface_tun_src_tag                9
+#define mos_interface_tun_dst_tag                10
 #define mos_interface_add_addr_addrs_tag         1
 #define mos_interface_add_addr_name_tag          2
 #define mos_interface_add_addr_is_link_local_tag 3
@@ -95,7 +102,9 @@ X(a, STATIC,   SINGULAR, UINT32,   mtu,               4) \
 X(a, STATIC,   SINGULAR, FIXED_LENGTH_BYTES, mac,               5) \
 X(a, STATIC,   REPEATED, MESSAGE,  addrs,             6) \
 X(a, STATIC,   SINGULAR, STRING,   backend,           7) \
-X(a, STATIC,   SINGULAR, STRING,   backend_args,      8)
+X(a, STATIC,   SINGULAR, STRING,   backend_args,      8) \
+X(a, STATIC,   SINGULAR, BYTES,    tun_src,           9) \
+X(a, STATIC,   SINGULAR, BYTES,    tun_dst,          10)
 #define mos_interface_CALLBACK NULL
 #define mos_interface_DEFAULT NULL
 #define mos_interface_addrs_MSGTYPE mos_ip6_prefix
@@ -126,9 +135,9 @@ extern const pb_msgdesc_t mos_iface_list_msg;
 
 /* Maximum encoded size of messages (where known) */
 #define MOS_MOS_INTERFACE_PB_H_MAX_SIZE          mos_iface_list_size
-#define mos_iface_list_size                      9942
+#define mos_iface_list_size                      10518
 #define mos_interface_add_addr_size              451
-#define mos_interface_size                       618
+#define mos_interface_size                       654
 
 #ifdef __cplusplus
 } /* extern "C" */

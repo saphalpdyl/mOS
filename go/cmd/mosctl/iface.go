@@ -20,7 +20,7 @@ var ifaceTypes = map[string]mospb.InterfaceType{
 func ifaceCmd() *cobra.Command {
 	cmd := &cobra.Command{Use: "iface", Short: "Interfaces"}
 
-	var mac, backendArgs string
+	var mac, backendArgs, tunSrc, tunDst string
 	var mtu uint32
 	var addrs []string
 
@@ -67,6 +67,17 @@ func ifaceCmd() *cobra.Command {
 				iface.Addrs = append(iface.Addrs, prefix)
 			}
 
+			if tunSrc != "" {
+				if iface.TunSrc, err = parseIP6(tunSrc); err != nil {
+					return err
+				}
+			}
+			if tunDst != "" {
+				if iface.TunDst, err = parseIP6(tunDst); err != nil {
+					return err
+				}
+			}
+
 			return printIndex(mos().IfaceSet(iface))
 		},
 	}
@@ -74,6 +85,8 @@ func ifaceCmd() *cobra.Command {
 	set.Flags().StringVar(&mac, "mac", "", "MAC, empty keeps the device's")
 	set.Flags().StringArrayVar(&addrs, "addr", nil, "IPv6 address/prefix, repeat for more")
 	set.Flags().StringVar(&backendArgs, "backend-args", "", "backend arguments, e.g. dev=0")
+	set.Flags().StringVar(&tunSrc, "src", "", "tun only: outer source, one of mOS's addresses")
+	set.Flags().StringVar(&tunDst, "dst", "", "tun only: outer destination (the peer)")
 
 	cmd.AddCommand(ifaceListCmd(), ifaceGetCmd(), set, ifaceAddAddrCmd(),
 		delCmd("an interface", "<name>", (*mosclient.Client).IfaceDel))

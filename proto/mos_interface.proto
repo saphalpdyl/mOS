@@ -24,6 +24,9 @@ message interface {
   // PORT only
   string backend = 7;
   string backend_args = 8;
+  // TUN only: outer IPv6 endpoints. src must be one of mOS's addresses
+  bytes tun_src = 9;
+  bytes tun_dst = 10;
 }
 
 // Returns interface as a reply

@@ -230,7 +230,7 @@ extern const pb_msgdesc_t mos_reply_msg;
 
 /* Maximum encoded size of messages (where known) */
 #define MOS_MOS_PB_H_MAX_SIZE                    mos_request_size
-#define mos_reply_size                           9962
+#define mos_reply_size                           10538
 #define mos_request_size                         18699
 
 #ifdef __cplusplus

@@ -35,6 +35,8 @@
 #define MNET_IFACEADDR_RANGE_TOTAL_N 15
 #include "mos/mlib/core/log.h"
 
+#include "ip6/ip6_hdr.h"
+
 _Static_assert((MNET_IFACEADDR_RANGE_GLOBAL_N + MNET_IFACEADDR_RANGE_LL_N) ==
 		       MNET_IFACEADDR_RANGE_TOTAL_N,
 	       "These must match. interface addrs are on the stack");
@@ -146,6 +148,12 @@ struct __attribute__((aligned(MLIB_CACHE_LINE_SIZE))) mnet_interface {
 	uint32_t n_ip6_link_local_addrs;
 	uint32_t n_ip6_global_addrs;
 
+	/* IPSec specific things */
+	uint32_t outbound_SA_slot;
+	uint32_t inbound_SA_slots[4];
+
+	struct mnet_ip6_header precomputed_ip6_tun_hdr;
+
 	uint8_t type;
 	/* Only present for TYPE_PORT interfaces */
 	const struct mnet_interface_backend *backend;
@@ -199,7 +207,8 @@ static __mos_always_inline int mnet_interface_addrs_setup_from_config(struct mne
 
 		if (mnet_ip6_is_link_local(source[i]) &&
 		    iface->n_ip6_link_local_addrs < MNET_IFACEADDR_RANGE_LL_N) {
-			uint32_t slot = MNET_IFACEADDR_RANGE_LL_START + iface->n_ip6_link_local_addrs;
+			uint32_t slot =
+				MNET_IFACEADDR_RANGE_LL_START + iface->n_ip6_link_local_addrs;
 			memcpy(&iface->ip6_addrs[slot], source[i], sizeof(mnet_ip6_t));
 			iface->prefixes[slot] = prefixes ? prefixes[i] : 128;
 			iface->n_ip6_link_local_addrs++;
@@ -210,7 +219,8 @@ static __mos_always_inline int mnet_interface_addrs_setup_from_config(struct mne
 
 		/* unicast */
 		if (iface->n_ip6_global_addrs < MNET_IFACEADDR_RANGE_GLOBAL_N) {
-			uint32_t slot = MNET_IFACEADDR_RANGE_GLOBAL_START + iface->n_ip6_global_addrs;
+			uint32_t slot =
+				MNET_IFACEADDR_RANGE_GLOBAL_START + iface->n_ip6_global_addrs;
 			memcpy(&iface->ip6_addrs[slot], source[i], sizeof(mnet_ip6_t));
 			iface->prefixes[slot] = prefixes ? prefixes[i] : 128;
 			iface->n_ip6_global_addrs++;
