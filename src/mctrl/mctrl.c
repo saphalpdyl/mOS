@@ -416,8 +416,7 @@ int adj_set(struct mctrl_instance *mi, const mos_adj *a, int replace, uint32_t *
 		return -ENOSPC;
 
 	struct mnet_fib_adj_config_static c = {
-		.ether_type =
-			a->ether_type ? (uint16_t)a->ether_type : MNET_ETHER_TYPE_IP6,
+		.ether_type = a->ether_type ? (uint16_t)a->ether_type : MNET_ETHER_TYPE_IP6,
 		.tx_if = (uint32_t)ifindex,
 		.is_static_da = a->is_static_da,
 	};
@@ -560,6 +559,40 @@ int seg6_encap_set(struct mctrl_instance *mi, const mos_seg6_encap *e, int repla
 
 	if (is_new && (res = mctrl_name_set(mi, MNET_WM_SEG6_ENCAP_TABLE, slot, e->name)) < 0) {
 		mapi_seg6_encap_clear(modules, slot);
+		return res;
+	}
+
+	*out_slot = slot;
+	return 0;
+}
+
+/* -EEXIST for an existing name. The slot fixes the SPI (BASE + slot), so mOS picks both */
+int ipsec_sa_add(struct mctrl_instance *mi, const mos_ipsec_sa_add *a, uint32_t *out_slot)
+{
+	void **modules = mi->glts_store.modules;
+	struct mnet_ipsec_sad_k_table *k_table = modules[MNET_WM_IPSEC_SAD_K_TABLE];
+	MOS_ASSERT(k_table != NULL);
+
+	uint32_t slot;
+	int res = object_key(mi, MNET_WM_IPSEC_SAD_K_TABLE, a->name, 0, 0, &slot);
+	if (res < 0)
+		return res;
+	if (slot != 0)
+		return -EEXIST;
+	if ((slot = FREE_SLOT(k_table, MNET_IPSEC_SA_MAX_N)) == 0)
+		return -ENOSPC;
+
+	struct mnet_ipsec_sad_config_static c = {.spi = MNET_IPSEC_SA_SPI_BASE + slot};
+	memcpy(c.key, a->key, sizeof(c.key));
+	memcpy(c.salt, a->salt, sizeof(c.salt));
+
+	res = mapi_ipsec_sas_set(modules, slot, &c);
+	memset(c.key, 0, sizeof(c.key));
+	if (res < 0)
+		return res;
+
+	if ((res = mctrl_name_set(mi, MNET_WM_IPSEC_SAD_K_TABLE, slot, a->name)) < 0) {
+		mnet_ipsec_sad_k_table_clear(k_table, slot);
 		return res;
 	}
 
@@ -961,6 +994,8 @@ void list_ipsec_sas(struct mctrl_instance *mi, uint32_t cursor, mos_reply *rep)
 		mos_ipsec_sa *o = &out->ipsec_sas[out->ipsec_sas_count++];
 		o->index = slot;
 		o->spi = mos_ntohl(k->spi);
+		snprintf(o->name, sizeof(o->name), "%s",
+			 mctrl_slot_to_name(mi, MNET_WM_IPSEC_SAD_K_TABLE, slot));
 
 		struct mnet_ipsec_sad_c_entry *c = mnet_ipsec_sad_c_table_get(c_table, slot);
 		if (c) {

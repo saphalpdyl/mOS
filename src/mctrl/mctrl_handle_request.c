@@ -118,6 +118,9 @@ int mctrl_handle_request(struct mctrl_instance *instance, uint8_t *buf, uint32_t
 	case mos_request_ping_poll_tag:
 		res = ping_poll(instance, &req.op.ping_poll, &rep);
 		break;
+	case mos_request_ipsec_sa_add_tag:
+		res = ipsec_sa_add(instance, &req.op.ipsec_sa_add, set_index(&rep));
+		break;
 	default:
 		res = -EOPNOTSUPP;
 	}

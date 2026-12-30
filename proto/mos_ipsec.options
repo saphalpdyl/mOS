@@ -1,2 +1,6 @@
 # Objects per list page
 mos.ipsec_sa_list.ipsec_sas max_count:16
+mos.ipsec_sa.name max_size:32
+mos.ipsec_sa_add.name max_size:32
+mos.ipsec_sa_add.key max_size:16 fixed_length:true
+mos.ipsec_sa_add.salt max_size:4 fixed_length:true

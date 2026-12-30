@@ -11,6 +11,14 @@ message ipsec_sa {
   uint32 spi = 2;
   uint64 seq_number = 3;
   uint32 anti_replay_window = 4;
+  string name = 5;
+}
+
+// Install an inbound AES-128-GCM SA. mOS picks the slot; SPI = MNET_IPSEC_SA_SPI_BASE + index
+message ipsec_sa_add {
+  string name = 1;
+  bytes key = 2;
+  bytes salt = 3;
 }
 
 message ipsec_sa_list {

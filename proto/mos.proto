@@ -58,6 +58,7 @@ message request {
     // Value is ignored
     uint32 el_get_state = 43;
     interface_add_addr iface_add_addr = 44;
+    ipsec_sa_add ipsec_sa_add = 45;
   }
 }
 

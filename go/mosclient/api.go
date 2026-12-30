@@ -59,6 +59,14 @@ func (c *Client) IfaceDel(name string) error {
 	return c.ok(&mospb.Request{Op: &mospb.Request_IfaceDel{IfaceDel: name}})
 }
 
+// IpsecSAAdd installs an inbound SA; mOS picks the index, and the SPI is IpsecSPIBase + index
+func (c *Client) IpsecSAAdd(a *mospb.IpsecSaAdd) (uint32, error) {
+	return c.set(&mospb.Request{Op: &mospb.Request_IpsecSaAdd{IpsecSaAdd: a}})
+}
+
+// IpsecSPIBase is MNET_IPSEC_SA_SPI_BASE: SPIs 0-255 are reserved (RFC 4303 2.1)
+const IpsecSPIBase = 256
+
 func (c *Client) AdjSet(a *mospb.Adj) (uint32, error) {
 	return c.set(&mospb.Request{Op: &mospb.Request_AdjSet{AdjSet: a}})
 }

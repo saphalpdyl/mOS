@@ -17,7 +17,15 @@ typedef struct _mos_ipsec_sa {
     uint32_t spi;
     uint64_t seq_number;
     uint32_t anti_replay_window;
+    char name[32];
 } mos_ipsec_sa;
+
+/* Install an inbound AES-128-GCM SA. mOS picks the slot; SPI = MNET_IPSEC_SA_SPI_BASE + index */
+typedef struct _mos_ipsec_sa_add {
+    char name[32];
+    pb_byte_t key[16];
+    pb_byte_t salt[4];
+} mos_ipsec_sa_add;
 
 typedef struct _mos_ipsec_sa_list {
     pb_size_t ipsec_sas_count;
@@ -31,9 +39,11 @@ extern "C" {
 #endif
 
 /* Initializer values for message structs */
-#define mos_ipsec_sa_init_default                {0, 0, 0, 0}
+#define mos_ipsec_sa_init_default                {0, 0, 0, 0, ""}
+#define mos_ipsec_sa_add_init_default            {"", {0}, {0}}
 #define mos_ipsec_sa_list_init_default           {0, {mos_ipsec_sa_init_default, mos_ipsec_sa_init_default, mos_ipsec_sa_init_default, mos_ipsec_sa_init_default, mos_ipsec_sa_init_default, mos_ipsec_sa_init_default, mos_ipsec_sa_init_default, mos_ipsec_sa_init_default, mos_ipsec_sa_init_default, mos_ipsec_sa_init_default, mos_ipsec_sa_init_default, mos_ipsec_sa_init_default, mos_ipsec_sa_init_default, mos_ipsec_sa_init_default, mos_ipsec_sa_init_default, mos_ipsec_sa_init_default}, 0}
-#define mos_ipsec_sa_init_zero                   {0, 0, 0, 0}
+#define mos_ipsec_sa_init_zero                   {0, 0, 0, 0, ""}
+#define mos_ipsec_sa_add_init_zero               {"", {0}, {0}}
 #define mos_ipsec_sa_list_init_zero              {0, {mos_ipsec_sa_init_zero, mos_ipsec_sa_init_zero, mos_ipsec_sa_init_zero, mos_ipsec_sa_init_zero, mos_ipsec_sa_init_zero, mos_ipsec_sa_init_zero, mos_ipsec_sa_init_zero, mos_ipsec_sa_init_zero, mos_ipsec_sa_init_zero, mos_ipsec_sa_init_zero, mos_ipsec_sa_init_zero, mos_ipsec_sa_init_zero, mos_ipsec_sa_init_zero, mos_ipsec_sa_init_zero, mos_ipsec_sa_init_zero, mos_ipsec_sa_init_zero}, 0}
 
 /* Field tags (for use in manual encoding/decoding) */
@@ -41,6 +51,10 @@ extern "C" {
 #define mos_ipsec_sa_spi_tag                     2
 #define mos_ipsec_sa_seq_number_tag              3
 #define mos_ipsec_sa_anti_replay_window_tag      4
+#define mos_ipsec_sa_name_tag                    5
+#define mos_ipsec_sa_add_name_tag                1
+#define mos_ipsec_sa_add_key_tag                 2
+#define mos_ipsec_sa_add_salt_tag                3
 #define mos_ipsec_sa_list_ipsec_sas_tag          1
 #define mos_ipsec_sa_list_next_cursor_tag        2
 
@@ -49,9 +63,17 @@ extern "C" {
 X(a, STATIC,   SINGULAR, UINT32,   index,             1) \
 X(a, STATIC,   SINGULAR, UINT32,   spi,               2) \
 X(a, STATIC,   SINGULAR, UINT64,   seq_number,        3) \
-X(a, STATIC,   SINGULAR, UINT32,   anti_replay_window,   4)
+X(a, STATIC,   SINGULAR, UINT32,   anti_replay_window,   4) \
+X(a, STATIC,   SINGULAR, STRING,   name,              5)
 #define mos_ipsec_sa_CALLBACK NULL
 #define mos_ipsec_sa_DEFAULT NULL
+
+#define mos_ipsec_sa_add_FIELDLIST(X, a) \
+X(a, STATIC,   SINGULAR, STRING,   name,              1) \
+X(a, STATIC,   SINGULAR, FIXED_LENGTH_BYTES, key,               2) \
+X(a, STATIC,   SINGULAR, FIXED_LENGTH_BYTES, salt,              3)
+#define mos_ipsec_sa_add_CALLBACK NULL
+#define mos_ipsec_sa_add_DEFAULT NULL
 
 #define mos_ipsec_sa_list_FIELDLIST(X, a) \
 X(a, STATIC,   REPEATED, MESSAGE,  ipsec_sas,         1) \
@@ -61,16 +83,19 @@ X(a, STATIC,   SINGULAR, UINT32,   next_cursor,       2)
 #define mos_ipsec_sa_list_ipsec_sas_MSGTYPE mos_ipsec_sa
 
 extern const pb_msgdesc_t mos_ipsec_sa_msg;
+extern const pb_msgdesc_t mos_ipsec_sa_add_msg;
 extern const pb_msgdesc_t mos_ipsec_sa_list_msg;
 
 /* Defines for backwards compatibility with code written before nanopb-0.4.0 */
 #define mos_ipsec_sa_fields &mos_ipsec_sa_msg
+#define mos_ipsec_sa_add_fields &mos_ipsec_sa_add_msg
 #define mos_ipsec_sa_list_fields &mos_ipsec_sa_list_msg
 
 /* Maximum encoded size of messages (where known) */
 #define MOS_MOS_IPSEC_PB_H_MAX_SIZE              mos_ipsec_sa_list_size
-#define mos_ipsec_sa_list_size                   502
-#define mos_ipsec_sa_size                        29
+#define mos_ipsec_sa_add_size                    57
+#define mos_ipsec_sa_list_size                   1030
+#define mos_ipsec_sa_size                        62
 
 #ifdef __cplusplus
 } /* extern "C" */
