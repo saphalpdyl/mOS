@@ -18,6 +18,8 @@ RUNS=(
   "SRv6 H.Encaps (3 SIDs):srv6_encap:64 1200 1500"
   "SRv6 H.Encaps.Red (3 SIDs):srv6_encap_red:64 1200 1500"
   "SRv6 H.Encaps (6 SIDs, slow path):srv6_encap_6sid:64 1200 1500"
+  "ESP encrypt (AES-128-GCM, tunnel):esp_encrypt:64 1200 1500"
+  "ESP decrypt (AES-128-GCM, tunnel):esp_decrypt:64 1200 1500"
 )
 
 rows=()
@@ -41,5 +43,5 @@ echo "| Traffic | Frame (B) | Mpps | ns/pkt | Gbit/s | p50 (µs) | p99 (µs) | p
 echo "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|"
 printf '%s\n' "${rows[@]}"
 echo
-echo "Null backend, no NIC: Gbit/s is Mpps × frame size, not wire rate. Latency is per 256-packet frame (one \`run_once\`). Encap frame sizes are before encap."
+echo "Null backend, no NIC: Gbit/s is Mpps × frame size, not wire rate. Latency is per 256-packet frame (one \`run_once\`). Encap and ESP encrypt frame sizes are before encap; ESP decrypt sizes are the inner frame. ESP has no anti-replay yet, so the same packets decrypt forever."
 echo "Logs: \`$LOG_DIR/\`" >&2

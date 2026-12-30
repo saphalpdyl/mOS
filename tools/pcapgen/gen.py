@@ -396,6 +396,27 @@ def gen_bench():
                 packets.append(pkt)
             write(f"bench/srv6_{name}_{size}.pcap", packets)
 
+    # ESP (bench_fwd: 2001:db8:5::/48 into tun1, SPI 258 out; SPI 257 in, bound to tun1).
+    # Sizes are the plain frame: before encrypt, and the inner frame for decrypt.
+    for size in BENCH_FRAME_SIZES:
+        packets = []
+        for i in range(4):
+            pkt = ipv6_udp(bytes([i]) * (size - IPV6_UDP_HDRS))
+            pkt[IPv6].dst = "2001:db8:5::2"
+            assert len(pkt) == size
+            packets.append(pkt)
+        write(f"bench/esp_encrypt_{size}.pcap", packets)
+
+        packets = []
+        for i in range(4):
+            inner = bytes(ipv6_udp(bytes([i]) * (size - IPV6_UDP_HDRS))[IPv6])
+            pkt = Ether(src=SRC_MAC, dst=DST_MAC) / IPv6(src=SRC_IP, dst=MOS_IP, nh=50) / Raw(
+                esp_tunnel(inner, seq=i + 1, iv=(i + 1).to_bytes(8, "big"))
+            )
+            pkt.time = FIXED_TIME
+            packets.append(pkt)
+        write(f"bench/esp_decrypt_{size}.pcap", packets)
+
 
 # mOS's own global address on if0 (tests/test_pcap_common.h)
 MOS_IP = "2001:db8::ff"

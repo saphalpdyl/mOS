@@ -23,11 +23,15 @@
 #include <time.h>
 
 #include "mos/config.h"
+#include "mos/mapi/mapi.h"
 #include "mos/mctrl/lifecycle.h"
 #include "mos/mlib/core/buffer_pool.h"
 #include "mos/mlib/graph/worker.h"
+#include "mos/mnet/crypto/ipsec.h"
 #include "mos/mnet/endian.h"
 #include "mos/mnet/fib/lko.h"
+#include "mos/mnet/interface.h"
+#include "mos/mnet/mnet.h"
 #include "mos/mnet/srv6/seg6.h"
 
 #define BATCH	     1024	/* run_once calls between clock reads */
@@ -81,6 +85,42 @@ static void print_latency(uint32_t *cyc, uint32_t n, double ns_per_cycle, uint32
 		spikes += cyc[i] > (uint64_t)p50 * SPIKE_FACTOR;
 	printf("spikes (> %dx p50): %u (%.4f%%), worst %.1fx p50\n", SPIKE_FACTOR, spikes,
 	       100.0 * spikes / n, (double)cyc[n - 1] / p50);
+}
+
+/*
+ * ESP: tun1 (ifindex 1) is protected by SA 257 (slot 1, in) and SA 258 (slot 2, out), key/salt
+ * from draft-mcgrew-gcm-test-01 (same as tools/pcapgen ESP_KEY/ESP_SALT). Static config has no
+ * tunnel fields yet, so the outer header and bindings are written after init, as mctrl's
+ * iface set --src/--dst and protect would
+ */
+#define ESP_TUN	    1
+#define ESP_SA_IN  1
+#define ESP_SA_OUT 2
+
+static void esp_bind(void **modules)
+{
+	struct mnet_interface *tun = mnet_interface_table_get(modules[MNET_WM_IFACE_TABLE], ESP_TUN);
+	struct mnet_ipsec_sad_k_table *k_table = modules[MNET_WM_IPSEC_SAD_K_TABLE];
+	struct mnet_ipsec_sad_k_entry *in = mnet_ipsec_sad_k_table_get(k_table, ESP_SA_IN);
+	struct mnet_ipsec_sad_k_entry *out = mnet_ipsec_sad_k_table_get(k_table, ESP_SA_OUT);
+	if (!tun || !in || !out)
+		return;
+
+	/* 2001:db8::ff -> 2001:db8:b::1, which the /32 sends to null0 */
+	static const mnet_ip6_t src = {0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff};
+	static const mnet_ip6_t dst = {0x20, 0x01, 0x0d, 0xb8, 0, 0x0b, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01};
+	struct mnet_ip6_header *h = &tun->precomputed_ip6_tun_hdr;
+	memset(h, 0, sizeof(*h));
+	h->labels = mos_htonl(6u << 28);
+	h->next_hdr = MNET_IP_PROTO_ESP;
+	h->hop_limit = 64;
+	memcpy(h->sa, src, sizeof(src));
+	memcpy(h->da, dst, sizeof(dst));
+
+	tun->outbound_SA_slot = ESP_SA_OUT;
+	tun->inbound_SA_slots[0] = ESP_SA_IN;
+	in->tun_ifindex = out->tun_ifindex = ESP_TUN;
+	in->is_bound = out->is_bound = 1;
 }
 
 /* Route file tables; owned until exit */
@@ -205,7 +245,13 @@ int main(int argc, char **argv)
 		.mac = {0x02, 0x00, 0x00, 0x00, 0x00, 0x02},
 		.backend = "null",
 	};
-	config.n_interfaces = 1;
+	config.interfaces[1] = (struct mnet_interface_config){
+		.name = "tun1",
+		.type = MNET_INTERFACE_TYPE_TUN,
+		.ifindex = ESP_TUN,
+		.mtu = 1500,
+	};
+	config.n_interfaces = 2;
 
 	/*
 	 * SRv6 SIDs, all ending at null0 (pcap picks which one runs):
@@ -216,6 +262,9 @@ int main(int argc, char **argv)
 	 *   2001:db8:2::/48 H.Encaps 3 SIDs
 	 *   2001:db8:3::/48 H.Encaps.Red 3 SIDs
 	 *   2001:db8:4::/48 H.Encaps 6 SIDs (exceeds headroom: slow path)
+	 * ESP (see esp_bind):
+	 *   2001:db8::ff/128 LOCAL: ESP in, decrypted, inner 2001:db8::2 via the /32
+	 *   2001:db8:5::/48 -> tun1: encrypted, outer to 2001:db8:b::1 via the /32
 	 */
 	struct mnet_fib_lko_config_static lkos[] = {
 		{.index = 1, .next_type = MNET_FIB_LKO_ADJ},
@@ -225,6 +274,8 @@ int main(int argc, char **argv)
 		{.index = 1, .next_type = MNET_FIB_LKO_SR_POLICY},
 		{.index = 2, .next_type = MNET_FIB_LKO_SR_POLICY},
 		{.index = 3, .next_type = MNET_FIB_LKO_SR_POLICY},
+		{.index = 0, .next_type = MNET_FIB_LKO_LOCAL},
+		{.index = ESP_TUN, .next_type = MNET_FIB_LKO_TUN},
 	};
 	struct mnet_fib_seg6_config_static seg6[] = {
 		{.behavior = MNET_SEG6_LOCAL_END_X, .adj_index = 1},
@@ -275,13 +326,32 @@ int main(int argc, char **argv)
 		{.ip6 = {0x20, 0x01, 0x0d, 0xb8, 0x00, 0x02}, .prefix_length = 48, .lko_index = 5},
 		{.ip6 = {0x20, 0x01, 0x0d, 0xb8, 0x00, 0x03}, .prefix_length = 48, .lko_index = 6},
 		{.ip6 = {0x20, 0x01, 0x0d, 0xb8, 0x00, 0x04}, .prefix_length = 48, .lko_index = 7},
+		{.ip6 = {0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff},
+		 .prefix_length = 128,
+		 .lko_index = 8},
+		{.ip6 = {0x20, 0x01, 0x0d, 0xb8, 0x00, 0x05}, .prefix_length = 48, .lko_index = 9},
 	};
+	/* Static SAs are inbound-shaped (SPI = BASE + slot); esp_bind uses slot 2 to send */
+#define ESP_KEY                                                                         \
+	{0xfe, 0xff, 0xe9, 0x92, 0x86, 0x65, 0x73, 0x1c, 0x6d, 0x6a, 0x8f, 0x94, 0x67, 0x30, \
+	 0x83, 0x08}
+	static struct mnet_ipsec_sad_config_static sas[] = {
+		{.spi = MNET_IPSEC_SA_SPI_BASE + ESP_SA_IN,
+		 .key = ESP_KEY,
+		 .salt = {0xca, 0xfe, 0xba, 0xbe}},
+		{.spi = MNET_IPSEC_SA_SPI_BASE + ESP_SA_OUT,
+		 .key = ESP_KEY,
+		 .salt = {0xca, 0xfe, 0xba, 0xbe}},
+	};
+#undef ESP_KEY
 	config.static_lkos = lkos;
-	config.n_static_lkos = 7;
+	config.n_static_lkos = 9;
 	config.static_adjs = adjs;
 	config.n_static_adjs = 1;
 	config.static_routes = routes;
-	config.n_static_routes = 9;
+	config.n_static_routes = 11;
+	config.static_ipsec_sas = sas;
+	config.n_static_ipsec_sas = 2;
 	config.static_seg6_routes = seg6;
 	config.n_static_seg6_routes = 3;
 	config.static_seg6_encap_routes = encaps;
@@ -322,11 +392,14 @@ int main(int argc, char **argv)
 	    /* Interfaces exist before the worker, which only opens its own keys */
 	    mnet_interface_global_open_all(mctrl.glts_store.modules, config.interfaces,
 					   config.n_interfaces) != 0 ||
+	    /* Tables once, before the worker, like main.c */
+	    mapi_apply_static_config(mctrl.glts_store.modules, &config) != 0 ||
 	    mlib_worker_init(&worker, &pool, &config, &frame_pool, mctrl.glts_store.modules,
 			     &global_data, 0) != 0) {
 		fprintf(stderr, "init failed\n");
 		return 1;
 	}
+	esp_bind(mctrl.glts_store.modules);
 
 	/* Busy wait, not sleep: no scheduler needed in the unikernel */
 	if (delay > 0) {
