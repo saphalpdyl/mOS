@@ -32,6 +32,7 @@ const (
 	ObjectType_OBJECT_SEG6_LOCAL ObjectType = 5
 	ObjectType_OBJECT_SEG6_ENCAP ObjectType = 6
 	ObjectType_OBJECT_NEIGH      ObjectType = 7
+	ObjectType_OBJECT_IPSEC_SA   ObjectType = 8
 )
 
 // Enum value maps for ObjectType.
@@ -45,6 +46,7 @@ var (
 		5: "OBJECT_SEG6_LOCAL",
 		6: "OBJECT_SEG6_ENCAP",
 		7: "OBJECT_NEIGH",
+		8: "OBJECT_IPSEC_SA",
 	}
 	ObjectType_value = map[string]int32{
 		"OBJECT_UNSPEC":     0,
@@ -55,6 +57,7 @@ var (
 		"OBJECT_SEG6_LOCAL": 5,
 		"OBJECT_SEG6_ENCAP": 6,
 		"OBJECT_NEIGH":      7,
+		"OBJECT_IPSEC_SA":   8,
 	}
 )
 
@@ -352,7 +355,7 @@ const file_mos_common_proto_rawDesc = "" +
 	"set_result\x12\x14\n" +
 	"\x05index\x18\x01 \x01(\rR\x05index\"$\n" +
 	"\fbatch_result\x12\x14\n" +
-	"\x05count\x18\x01 \x01(\rR\x05count*\xa8\x01\n" +
+	"\x05count\x18\x01 \x01(\rR\x05count*\xbd\x01\n" +
 	"\vobject_type\x12\x11\n" +
 	"\rOBJECT_UNSPEC\x10\x00\x12\x14\n" +
 	"\x10OBJECT_INTERFACE\x10\x01\x12\x0e\n" +
@@ -363,7 +366,8 @@ const file_mos_common_proto_rawDesc = "" +
 	"\fOBJECT_ROUTE\x10\x04\x12\x15\n" +
 	"\x11OBJECT_SEG6_LOCAL\x10\x05\x12\x15\n" +
 	"\x11OBJECT_SEG6_ENCAP\x10\x06\x12\x10\n" +
-	"\fOBJECT_NEIGH\x10\aB$Z\"github.com/saphalpdyl/mos/go/mospbb\x06proto3"
+	"\fOBJECT_NEIGH\x10\a\x12\x13\n" +
+	"\x0fOBJECT_IPSEC_SA\x10\bB$Z\"github.com/saphalpdyl/mos/go/mospbb\x06proto3"
 
 var (
 	file_mos_common_proto_rawDescOnce sync.Once

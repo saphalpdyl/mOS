@@ -19,6 +19,7 @@
 #include "mos/mnet/control/ping.h"
 #include "mos/mnet/control/punt.h"
 #include "mos/mnet/control/punt_device.h"
+#include "mos/mnet/crypto/ipsec.h"
 #include "mos/mnet/endian.h"
 #include "mos/mnet/ethernet/ethernet.h"
 #include "mos/mnet/fib/adj.h"
@@ -940,6 +941,37 @@ void list_neighs(struct mctrl_instance *mi, uint32_t cursor, mos_reply *rep)
 	out->next_cursor = slot < MNET_NEIGH_CACHE_MAX_N ? slot : 0;
 }
 
+/* SPI and counters only; keys and salts stay in the dataplane */
+void list_ipsec_sas(struct mctrl_instance *mi, uint32_t cursor, mos_reply *rep)
+{
+	mos_ipsec_sa_list *out = &rep->result.ipsec_sas;
+	rep->which_result = mos_reply_ipsec_sas_tag;
+
+	struct mnet_ipsec_sad_k_table *k_table = mi->glts_store.modules[MNET_WM_IPSEC_SAD_K_TABLE];
+	struct mnet_ipsec_sad_c_table *c_table = mi->glts_store.modules[MNET_WM_IPSEC_SAD_C_TABLE];
+	MOS_ASSERT(k_table != NULL);
+	MOS_ASSERT(c_table != NULL);
+
+	uint32_t slot = cursor ? cursor : mnet_ipsec_sad_k_table_IDX_FIRST;
+	for (; slot < MNET_IPSEC_SA_MAX_N && out->ipsec_sas_count < LIST_PAGE; slot++) {
+		struct mnet_ipsec_sad_k_entry *k = mnet_ipsec_sad_k_table_get(k_table, slot);
+		if (!k)
+			continue;
+
+		mos_ipsec_sa *o = &out->ipsec_sas[out->ipsec_sas_count++];
+		o->index = slot;
+		o->spi = mos_ntohl(k->spi);
+
+		struct mnet_ipsec_sad_c_entry *c = mnet_ipsec_sad_c_table_get(c_table, slot);
+		if (c) {
+			o->seq_number = MOS_RCU_LOAD(c->seq_number);
+			o->anti_replay_window = MOS_RCU_LOAD(c->anti_replay_window);
+		}
+	}
+
+	out->next_cursor = slot < MNET_IPSEC_SA_MAX_N ? slot : 0;
+}
+
 int list(struct mctrl_instance *mi, const mos_list *l, mos_reply *rep)
 {
 	switch (l->type) {
@@ -963,6 +995,9 @@ int list(struct mctrl_instance *mi, const mos_list *l, mos_reply *rep)
 		return 0;
 	case mos_object_type_OBJECT_NEIGH:
 		list_neighs(mi, l->cursor, rep);
+		return 0;
+	case mos_object_type_OBJECT_IPSEC_SA:
+		list_ipsec_sas(mi, l->cursor, rep);
 		return 0;
 	default:
 		return -EINVAL;

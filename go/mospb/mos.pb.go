@@ -513,6 +513,7 @@ type Reply struct {
 	//	*Reply_PingPollReply
 	//	*Reply_Neighs
 	//	*Reply_El
+	//	*Reply_IpsecSas
 	Result        isReply_Result `protobuf_oneof:"result"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -686,6 +687,15 @@ func (x *Reply) GetEl() *ElState {
 	return nil
 }
 
+func (x *Reply) GetIpsecSas() *IpsecSaList {
+	if x != nil {
+		if x, ok := x.Result.(*Reply_IpsecSas); ok {
+			return x.IpsecSas
+		}
+	}
+	return nil
+}
+
 type isReply_Result interface {
 	isReply_Result()
 }
@@ -742,6 +752,10 @@ type Reply_El struct {
 	El *ElState `protobuf:"bytes,22,opt,name=el,proto3,oneof"`
 }
 
+type Reply_IpsecSas struct {
+	IpsecSas *IpsecSaList `protobuf:"bytes,23,opt,name=ipsec_sas,json=ipsecSas,proto3,oneof"`
+}
+
 func (*Reply_Set) isReply_Result() {}
 
 func (*Reply_Batch) isReply_Result() {}
@@ -768,11 +782,13 @@ func (*Reply_Neighs) isReply_Result() {}
 
 func (*Reply_El) isReply_Result() {}
 
+func (*Reply_IpsecSas) isReply_Result() {}
+
 var File_mos_proto protoreflect.FileDescriptor
 
 const file_mos_proto_rawDesc = "" +
 	"\n" +
-	"\tmos.proto\x12\x03mos\x1a\x10mos_common.proto\x1a\rmos_fib.proto\x1a\x13mos_interface.proto\x1a\x13mos_lifecycle.proto\x1a\x0fmos_neigh.proto\x1a\x0emos_ping.proto\"\xae\t\n" +
+	"\tmos.proto\x12\x03mos\x1a\x10mos_common.proto\x1a\rmos_fib.proto\x1a\x13mos_interface.proto\x1a\x0fmos_ipsec.proto\x1a\x13mos_lifecycle.proto\x1a\x0fmos_neigh.proto\x1a\x0emos_ping.proto\"\xae\t\n" +
 	"\arequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\rR\x02id\x12-\n" +
 	"\tiface_set\x18\n" +
@@ -809,7 +825,7 @@ const file_mos_proto_rawDesc = "" +
 	"\fel_get_state\x18+ \x01(\rH\x00R\n" +
 	"elGetState\x12?\n" +
 	"\x0eiface_add_addr\x18, \x01(\v2\x17.mos.interface_add_addrH\x00R\fifaceAddAddrB\x04\n" +
-	"\x02op\"\x98\x05\n" +
+	"\x02op\"\xcb\x05\n" +
 	"\x05reply\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\rR\x02id\x12\x10\n" +
 	"\x03err\x18\x02 \x01(\x05R\x03err\x12#\n" +
@@ -829,7 +845,8 @@ const file_mos_proto_rawDesc = "" +
 	"pingResult\x12>\n" +
 	"\x0fping_poll_reply\x18\x14 \x01(\v2\x14.mos.ping_poll_replyH\x00R\rpingPollReply\x12)\n" +
 	"\x06neighs\x18\x15 \x01(\v2\x0f.mos.neigh_listH\x00R\x06neighs\x12\x1f\n" +
-	"\x02el\x18\x16 \x01(\v2\r.mos.el_stateH\x00R\x02elB\b\n" +
+	"\x02el\x18\x16 \x01(\v2\r.mos.el_stateH\x00R\x02el\x121\n" +
+	"\tipsec_sas\x18\x17 \x01(\v2\x12.mos.ipsec_sa_listH\x00R\bipsecSasB\b\n" +
 	"\x06resultB$Z\"github.com/saphalpdyl/mos/go/mospbb\x06proto3"
 
 var (
@@ -873,6 +890,7 @@ var file_mos_proto_goTypes = []any{
 	(*PingPollReply)(nil),           // 24: mos.ping_poll_reply
 	(*NeighList)(nil),               // 25: mos.neigh_list
 	(*ElState)(nil),                 // 26: mos.el_state
+	(*IpsecSaList)(nil),             // 27: mos.ipsec_sa_list
 }
 var file_mos_proto_depIdxs = []int32{
 	2,  // 0: mos.request.iface_set:type_name -> mos.interface
@@ -909,11 +927,12 @@ var file_mos_proto_depIdxs = []int32{
 	24, // 31: mos.reply.ping_poll_reply:type_name -> mos.ping_poll_reply
 	25, // 32: mos.reply.neighs:type_name -> mos.neigh_list
 	26, // 33: mos.reply.el:type_name -> mos.el_state
-	34, // [34:34] is the sub-list for method output_type
-	34, // [34:34] is the sub-list for method input_type
-	34, // [34:34] is the sub-list for extension type_name
-	34, // [34:34] is the sub-list for extension extendee
-	0,  // [0:34] is the sub-list for field type_name
+	27, // 34: mos.reply.ipsec_sas:type_name -> mos.ipsec_sa_list
+	35, // [35:35] is the sub-list for method output_type
+	35, // [35:35] is the sub-list for method input_type
+	35, // [35:35] is the sub-list for extension type_name
+	35, // [35:35] is the sub-list for extension extendee
+	0,  // [0:35] is the sub-list for field type_name
 }
 
 func init() { file_mos_proto_init() }
@@ -924,6 +943,7 @@ func file_mos_proto_init() {
 	file_mos_common_proto_init()
 	file_mos_fib_proto_init()
 	file_mos_interface_proto_init()
+	file_mos_ipsec_proto_init()
 	file_mos_lifecycle_proto_init()
 	file_mos_neigh_proto_init()
 	file_mos_ping_proto_init()
@@ -968,6 +988,7 @@ func file_mos_proto_init() {
 		(*Reply_PingPollReply)(nil),
 		(*Reply_Neighs)(nil),
 		(*Reply_El)(nil),
+		(*Reply_IpsecSas)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{

@@ -15,6 +15,7 @@ package mos;
 import "mos_common.proto";
 import "mos_fib.proto";
 import "mos_interface.proto";
+import "mos_ipsec.proto";
 import "mos_lifecycle.proto";
 import "mos_neigh.proto";
 import "mos_ping.proto";
@@ -80,5 +81,6 @@ message reply {
     ping_poll_reply ping_poll_reply = 20;
     neigh_list neighs = 21;
     el_state el = 22;
+    ipsec_sa_list ipsec_sas = 23;
   }
 }

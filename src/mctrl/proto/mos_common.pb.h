@@ -18,7 +18,8 @@ typedef enum _mos_object_type {
     mos_object_type_OBJECT_ROUTE = 4,
     mos_object_type_OBJECT_SEG6_LOCAL = 5,
     mos_object_type_OBJECT_SEG6_ENCAP = 6,
-    mos_object_type_OBJECT_NEIGH = 7
+    mos_object_type_OBJECT_NEIGH = 7,
+    mos_object_type_OBJECT_IPSEC_SA = 8
 } mos_object_type;
 
 /* Struct definitions */
@@ -56,8 +57,8 @@ extern "C" {
 
 /* Helper constants for enums */
 #define _mos_object_type_MIN mos_object_type_OBJECT_UNSPEC
-#define _mos_object_type_MAX mos_object_type_OBJECT_NEIGH
-#define _mos_object_type_ARRAYSIZE ((mos_object_type)(mos_object_type_OBJECT_NEIGH+1))
+#define _mos_object_type_MAX mos_object_type_OBJECT_IPSEC_SA
+#define _mos_object_type_ARRAYSIZE ((mos_object_type)(mos_object_type_OBJECT_IPSEC_SA+1))
 
 
 

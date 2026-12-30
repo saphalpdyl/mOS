@@ -1,0 +1,19 @@
+syntax = "proto3";
+
+option go_package = "github.com/saphalpdyl/mos/go/mospb";
+
+package mos;
+
+// An installed SA; read-only view. Keys and salts never leave mOS
+message ipsec_sa {
+  uint32 index = 1;
+  // Host order; BASE + index
+  uint32 spi = 2;
+  uint64 seq_number = 3;
+  uint32 anti_replay_window = 4;
+}
+
+message ipsec_sa_list {
+  repeated ipsec_sa ipsec_sas = 1;
+  uint32 next_cursor = 2;
+}

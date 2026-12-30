@@ -7,6 +7,7 @@
 #include "mos_common.pb.h"
 #include "mos_fib.pb.h"
 #include "mos_interface.pb.h"
+#include "mos_ipsec.pb.h"
 #include "mos_lifecycle.pb.h"
 #include "mos_neigh.pb.h"
 #include "mos_ping.pb.h"
@@ -71,6 +72,7 @@ typedef struct _mos_reply {
         mos_ping_poll_reply ping_poll_reply;
         mos_neigh_list neighs;
         mos_el_state el;
+        mos_ipsec_sa_list ipsec_sas;
     } result;
 } mos_reply;
 
@@ -127,6 +129,7 @@ extern "C" {
 #define mos_reply_ping_poll_reply_tag            20
 #define mos_reply_neighs_tag                     21
 #define mos_reply_el_tag                         22
+#define mos_reply_ipsec_sas_tag                  23
 
 /* Struct field encoding specification for nanopb */
 #define mos_request_FIELDLIST(X, a) \
@@ -195,7 +198,8 @@ X(a, STATIC,   ONEOF,    MESSAGE,  (result,dcores,result.dcores),  18) \
 X(a, STATIC,   ONEOF,    MESSAGE,  (result,ping_result,result.ping_result),  19) \
 X(a, STATIC,   ONEOF,    MESSAGE,  (result,ping_poll_reply,result.ping_poll_reply),  20) \
 X(a, STATIC,   ONEOF,    MESSAGE,  (result,neighs,result.neighs),  21) \
-X(a, STATIC,   ONEOF,    MESSAGE,  (result,el,result.el),  22)
+X(a, STATIC,   ONEOF,    MESSAGE,  (result,el,result.el),  22) \
+X(a, STATIC,   ONEOF,    MESSAGE,  (result,ipsec_sas,result.ipsec_sas),  23)
 #define mos_reply_CALLBACK NULL
 #define mos_reply_DEFAULT NULL
 #define mos_reply_result_set_MSGTYPE mos_set_result
@@ -211,6 +215,7 @@ X(a, STATIC,   ONEOF,    MESSAGE,  (result,el,result.el),  22)
 #define mos_reply_result_ping_poll_reply_MSGTYPE mos_ping_poll_reply
 #define mos_reply_result_neighs_MSGTYPE mos_neigh_list
 #define mos_reply_result_el_MSGTYPE mos_el_state
+#define mos_reply_result_ipsec_sas_MSGTYPE mos_ipsec_sa_list
 
 extern const pb_msgdesc_t mos_request_msg;
 extern const pb_msgdesc_t mos_reply_msg;
