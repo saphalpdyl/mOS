@@ -11,6 +11,7 @@
 #include "mos/mapi/mapi.h"
 #include "mos/mctrl/hashmap.h"
 #include "mos/mnet/control/ping.h"
+#include "mos/mnet/crypto/ipsec.h"
 #include "mos/mnet/fib/adj.h"
 #include "mos/mnet/fib/lko.h"
 #include "mos/mnet/fib/lpm.h"
@@ -184,7 +185,6 @@ int mctrl_lifecycle_routes_install_reserved(struct mctrl_instance *instance)
 		.ip6 = {0xff, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
 			0x00, 0x00, 0x00, 0x01},
 	};
-
 
 	if ((res = mapi_route_add_reserved(instance->glts_store.modules, &all_node_mcast)) != 0) {
 		return res;
@@ -378,4 +378,18 @@ MCTRL_REGISTER_GLT(mnet_neigh_cache_table) = {
 	.flags = 0x0,
 	.entry_size = sizeof(struct mnet_neigh_cache_table),
 	.n_entries_max = MNET_NEIGH_CACHE_MAX_N,
+};
+
+MCTRL_REGISTER_GLT(mnet_ipsec_sad_k_table) = {
+	.glt_number = MNET_WM_IPSEC_SAD_K_TABLE,
+	.flags = 0x0,
+	.entry_size = sizeof(struct mnet_ipsec_sad_k_table),
+	.n_entries_max = MNET_IPSEC_SA_MAX_N,
+};
+
+MCTRL_REGISTER_GLT(mnet_ipsec_sad_c_table) = {
+	.glt_number = MNET_WM_IPSEC_SAD_C_TABLE,
+	.flags = 0x0,
+	.entry_size = sizeof(struct mnet_ipsec_sad_c_table),
+	.n_entries_max = MNET_IPSEC_SA_MAX_N,
 };

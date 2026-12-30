@@ -63,6 +63,20 @@ struct mnet_fib_route_config_static {
 	uint32_t lko_index;
 };
 
+/* Hardcoded SA: draft-mcgrew-gcm-test-01, 2nd AES-128 case (spi 0000a5f8, 4-octet seq) */
+// static const uint32_t hc_spi = 0x0000a5f8;
+// static const uint8_t hc_key[16] = {0xfe, 0xff, 0xe9, 0x92, 0x86, 0x65, 0x73, 0x1c,
+//				   0x6d, 0x6a, 0x8f, 0x94, 0x67, 0x30, 0x83, 0x08};
+// static const uint8_t hc_salt[4] = {0xca, 0xfe, 0xba, 0xbe};
+
+struct mnet_ipsec_sad_config_static {
+	uint32_t index;
+	uint32_t spi;
+
+	uint8_t key[16];
+	uint8_t salt[4];
+};
+
 struct mos_config {
 	/* Node config */
 	struct mio_pcap_rx_config pcap_rx;
@@ -87,6 +101,9 @@ struct mos_config {
 
 	struct mnet_fib_seg6_encap_config_static *static_seg6_encap_routes;
 	uint32_t n_static_seg6_encap_routes;
+
+	struct mnet_ipsec_sad_config_static *static_ipsec_sas;
+	uint32_t n_static_ipsec_sas;
 };
 
 static __mos_always_inline int mos_config_init(struct mos_config *cfg)

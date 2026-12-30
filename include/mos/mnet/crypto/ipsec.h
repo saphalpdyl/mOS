@@ -9,6 +9,10 @@
 #include <intel-ipsec-mb.h>
 
 #include "mos/common.h"
+#include "mos/mlib/core/table.h"
+
+#define MNET_IPSEC_SA_MAX_N    1024
+#define MNET_IPSEC_SA_SPI_BASE 256 /* 0-255 is reserved by IANA and for local use */
 
 /*
  * We exclude Authentication Header (AH) protocol, and only keep Encapsulating Security Payload
@@ -61,5 +65,26 @@ struct __mos_packed mnet_esp_trailer {
 	uint8_t next_hdr;
 	uint8_t icv[];
 };
+
+/* @RFC 4301 Sec. 4.4.2.1 */
+struct __attribute__((aligned(MLIB_CACHE_LINE_SIZE))) mnet_ipsec_sad_k_entry {
+	uint32_t spi;
+
+	uint8_t salt[4];
+	struct gcm_key_data key_data;
+};
+
+MLIB_GLT_DECLARE(mnet_ipsec_sad_k_table, mnet_ipsec_sad_k_entry, MNET_IPSEC_SA_MAX_N,
+		 MLIB_GLT_TYPE_DBL_BUFFER);
+
+struct __attribute__((aligned(MLIB_CACHE_LINE_SIZE))) mnet_ipsec_sad_c_entry {
+	MOS_RCU(uint32_t) anti_replay_window;
+
+	MOS_RCU(uint64_t) seq_number;
+	uint8_t seq_counter_overflow;
+};
+
+MLIB_GLT_DECLARE(mnet_ipsec_sad_c_table, mnet_ipsec_sad_c_entry, MNET_IPSEC_SA_MAX_N,
+		 MLIB_GLT_TYPE_NO_SEMANTICS);
 
 #endif // MOS_IPSEC_H

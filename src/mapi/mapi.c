@@ -12,6 +12,7 @@
 #include "mos/common.h"
 #include "mos/mctrl/ccore.h"
 #include "mos/mlib/core/log.h"
+#include "mos/mnet/crypto/ipsec.h"
 #include "mos/mnet/endian.h"
 #include "mos/mnet/fib/adj.h"
 #include "mos/mnet/fib/hash.h"
@@ -661,6 +662,42 @@ int mapi_route_del(void **modules, const struct mnet_fib_route_config_static *c)
 	return 0;
 }
 
+/* SPI (host order) is BASE + slot: esp-decrypt decodes the slot straight from the packet */
+int mapi_ipsec_sas_set(void **modules, uint32_t slot, const struct mnet_ipsec_sad_config_static *c)
+{
+	struct mnet_ipsec_sad_k_table *k_table = modules[MNET_WM_IPSEC_SAD_K_TABLE];
+	struct mnet_ipsec_sad_c_table *c_table = modules[MNET_WM_IPSEC_SAD_C_TABLE];
+
+	MOS_ASSERT(k_table != NULL);
+	MOS_ASSERT(c_table != NULL);
+
+	if (c->spi != MNET_IPSEC_SA_SPI_BASE + slot)
+		return -EINVAL;
+
+	/* Short-lived manager; PRE output is plain data any same-arch manager can use */
+	IMB_MGR *mgr = alloc_mb_mgr(0);
+	if (!mgr)
+		return -ENOMEM;
+	init_mb_mgr_auto(mgr, NULL);
+
+	struct mnet_ipsec_sad_k_entry k = {0};
+	k.spi = mos_htonl(c->spi);
+	memcpy(k.salt, c->salt, sizeof(k.salt));
+	IMB_AES128_GCM_PRE(mgr, c->key, &k.key_data);
+
+	int err = imb_get_errno(mgr);
+	free_mb_mgr(mgr);
+	if (err != 0)
+		return -EINVAL;
+
+	/* Counters before the keys: K being visible is what makes the SA usable */
+	int res = mnet_ipsec_sad_c_table_set(c_table, slot, (struct mnet_ipsec_sad_c_entry){0});
+	if (res < 0)
+		return res;
+
+	return mnet_ipsec_sad_k_table_set(k_table, slot, k);
+}
+
 int mapi_apply_static_config(void **modules, struct mos_config *config)
 {
 
@@ -670,6 +707,8 @@ int mapi_apply_static_config(void **modules, struct mos_config *config)
 	MOS_ASSERT(modules[MNET_WM_IFACE_TABLE] != NULL);
 	MOS_ASSERT(modules[MNET_WM_SEG6_LOCAL_TABLE] != NULL);
 	MOS_ASSERT(modules[MNET_WM_SEG6_ENCAP_TABLE] != NULL);
+	MOS_ASSERT(modules[MNET_WM_IPSEC_SAD_C_TABLE] != NULL);
+	MOS_ASSERT(modules[MNET_WM_IPSEC_SAD_K_TABLE] != NULL);
 
 	/* Config entry i goes in slot _IDX_FIRST + i; targets before what points at them */
 	/* Interfaces are opened once, before any worker (mnet_interface_global_open_all) */
@@ -696,6 +735,14 @@ int mapi_apply_static_config(void **modules, struct mos_config *config)
 	}
 	for (uint32_t i = 0; i < config->n_static_routes; i++) {
 		if ((res = mapi_route_add(modules, &config->static_routes[i])) < 0)
+			return res;
+	}
+
+	for (uint32_t i = 0; i < config->n_static_ipsec_sas; i++) {
+		const struct mnet_ipsec_sad_config_static *sa = &config->static_ipsec_sas[i];
+		if (sa->spi <= MNET_IPSEC_SA_SPI_BASE)
+			return -EINVAL;
+		if ((res = mapi_ipsec_sas_set(modules, sa->spi - MNET_IPSEC_SA_SPI_BASE, sa)) < 0)
 			return res;
 	}
 
