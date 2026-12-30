@@ -10,6 +10,7 @@
 
 #include "mos/common.h"
 #include "mos/mlib/core/table.h"
+#include "mos/mnet/ip6/ip6_hdr.h"
 
 #define MNET_IPSEC_SA_MAX_N    1024
 #define MNET_IPSEC_SA_SPI_BASE 256 /* 0-255 is reserved by IANA and for local use */
@@ -69,9 +70,10 @@ struct __mos_packed mnet_esp_trailer {
 /* @RFC 4301 Sec. 4.4.2.1 */
 struct __attribute__((aligned(MLIB_CACHE_LINE_SIZE))) mnet_ipsec_sad_k_entry {
 	uint32_t spi;
+	uint32_t tun_ifindex; /* Bound ifindex */
 
+	uint8_t is_bound;
 	uint8_t salt[4];
-
 	__attribute__((aligned(64))) struct gcm_key_data key_data;
 };
 
@@ -82,7 +84,6 @@ MLIB_GLT_DECLARE(mnet_ipsec_sad_k_table, mnet_ipsec_sad_k_entry, MNET_IPSEC_SA_M
 
 struct __attribute__((aligned(MLIB_CACHE_LINE_SIZE))) mnet_ipsec_sad_c_entry {
 	MOS_RCU(uint32_t) anti_replay_window;
-
 	MOS_RCU(uint64_t) seq_number;
 	uint8_t seq_counter_overflow;
 };

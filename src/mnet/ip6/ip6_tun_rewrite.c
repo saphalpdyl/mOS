@@ -13,6 +13,7 @@
 #include "mos/mlib/graph/frame.h"
 #include "mos/mlib/graph/node.h"
 #include "mos/mlib/graph/worker.h"
+#include "mos/mnet/crypto/ipsec.h"
 #include "mos/mnet/fib/adj.h"
 #include "mos/mnet/interface.h"
 #include "mos/mnet/interface_tx.h"
@@ -25,11 +26,11 @@ enum {
 	NODE_NEXT_ESP_ENCRYPT,
 };
 
-struct tun_rewrite_node_data {
+struct ip6_tun_rewrite_node_data {
 	struct mnet_interface_table *interface_table;
 };
 
-static __mos_always_inline struct tun_rewrite_node_data *get_node_data(void *data)
+static __mos_always_inline struct ip6_tun_rewrite_node_data *get_node_data(void *data)
 {
 	return data;
 }
@@ -41,26 +42,35 @@ static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this
 	struct mlib_rte *rte = mlib_get_rte(this_node_rte_handle);
 
 	uint16_t nexts[MLIB_FRAME_MAX_SIZE];
-	MLIB_PROBE_BEGIN(MLIB_PROBE_IPREWRITE);
+	MLIB_PROBE_BEGIN(MLIB_PROBE_IPTUNREWRITE);
 	for (size_t i = 0; i < frame->count; i++) {
 		struct mlib_buffer *buf = mlib_pool_get_buffer(worker->pool, frame->bufs[i]);
 		struct mnet_scratch *scratch = mlib_buffer_get_scratch(buf);
-		/* TODO: Assumes IP6 packet */
 		struct mnet_ip6_header *ip6_hdr_ptr = mlib_buffer_get_data(buf);
 
 		if (__mos_likely(!(scratch->general_flag & MNET_GENERAL_FLAG_PKT_GENERATED_LOCAL)))
 			ip6_hdr_ptr->hop_limit--;
 
 		struct mnet_interface *iface = mnet_interface_table_get(
-			get_node_data(rte->data)->interface_table, adj->tx_if);
+			get_node_data(rte->data)->interface_table, scratch->tx_if);
 
 		if (__mos_unlikely(!iface)) {
 			MLIB_LOG_DEBUG("err: tx_if specified but no corresponding interface found");
 			nexts[i] = NODE_NEXT_DROP;
 			continue;
 		}
+
+		/* TODO: switch between multi-TUN types */
+		/* Get the outbound SA slot */
+		if (iface->outbound_SA_slot == mnet_ipsec_sad_k_table_IDX_INVALID) {
+			nexts[i] = NODE_NEXT_DROP;
+			continue;
+		}
+
+		scratch->sa_idx = iface->outbound_SA_slot;
+		nexts[i] = NODE_NEXT_ESP_ENCRYPT;
 	}
-	MLIB_PROBE_END(MLIB_PROBE_IPREWRITE, frame->count);
+	MLIB_PROBE_END(MLIB_PROBE_IPTUNREWRITE, frame->count);
 
 	return mlib_worker_node_send_to_nexts(worker, this_node_rte_handle, frame->bufs, nexts,
 					      frame->count);
@@ -68,7 +78,7 @@ static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this
 
 static int init(struct mlib_worker *worker, mlib_rte_handle_t this_node_rte_handle)
 {
-	struct tun_rewrite_node_data *data = malloc(sizeof(struct tun_rewrite_node_data));
+	struct ip6_tun_rewrite_node_data *data = malloc(sizeof(struct ip6_tun_rewrite_node_data));
 	if (!data) {
 		return -ENOMEM;
 	}
@@ -92,8 +102,8 @@ static int deinit(struct mlib_worker *worker, mlib_rte_handle_t this_node_rte_ha
 	return 0;
 }
 
-MLIB_NODE_REGISTER(ip6_rewrite) = {
-	.name = "ip6-rewrite",
+MLIB_NODE_REGISTER(ip6_tun_rewrite) = {
+	.name = "ip6-tun-rewrite",
 	.init = init,
 	.deinit = deinit,
 	.process_frame = process_frame,

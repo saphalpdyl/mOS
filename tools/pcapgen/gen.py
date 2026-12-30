@@ -453,6 +453,19 @@ def gen_esp_decrypt():
     write("control/esp_decrypt.pcap", [rewritten(out)])
 
 
+# tests/net/test_esp_encrypt.c routes this /48 into tun0
+ESP_ENCRYPT_DST = "2001:db8:c::5"
+
+
+def gen_esp_encrypt():
+    """One plain IPv6 packet into the tunnel; the test decrypts what comes out"""
+    pkt = Ether(src=SRC_MAC, dst=DST_MAC) / IPv6(src=SRC_IP, dst=ESP_ENCRYPT_DST) / UDP(
+        sport=1234, dport=5678
+    ) / Raw(ESP_INNER_DATA)
+    pkt.time = FIXED_TIME
+    write("esp_encrypt.pcap", [pkt])
+
+
 def pad_to(pkt, size, fill):
     """Grow the Raw payload of a freshly built packet so the frame is exactly size bytes."""
     pkt[Raw].load += bytes([fill]) * (size - len(pkt))
@@ -479,6 +492,7 @@ def main():
     gen_srv6_encap()
     gen_icmp6()
     gen_esp_decrypt()
+    gen_esp_encrypt()
     gen_bench()
 
 

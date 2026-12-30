@@ -70,11 +70,20 @@ struct __attribute__((packed)) mnet_scratch {
 		/* writer: seg6-local (End.X) */
 		/* reader: ip6-rewrite */
 		uint32_t adj_idx;
+
 		/* reader: seg6-local, seg6-decap, seg6-encap */
 		uint32_t seg6_idx;
+
+		/* writer: ip6-lookup */
+		/* reader: ip6-tun-rewrite*/
+		uint32_t tx_if; /* TUN LKO stores ifindex pointing to a tun interface */
+
+		/* writer: ip6-tun-rewrite */
+		/* reader: esp-encrypt */
+		uint32_t sa_idx;
 	};
 	/* writer: ip6-input; ip6-icmp-rewrite / -write after rebuilding a packet */
-	/* reader: ip6-local, ip6-icmp-*, seg6-local, seg6-decap */
+	/* reader: ip6-local, ip6-icmp-*, seg6-local, seg6-decap, esp-encrypt */
 	struct mnet_ip6_ext_hdr_scratch ip6_ext_hdrs;
 
 	/* Injected packets only, where ip6-input never ran */

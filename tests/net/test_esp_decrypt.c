@@ -7,10 +7,14 @@
  * esp-decrypt against one static SA (spi 257 = slot 1). Captures come from
  * tools/pcapgen/gen.py (gen_esp_decrypt): IPv6-in-ESP to 2001:db8::ff, then the same with a
  * flipped ICV, then with an in-range SPI that has no SA (258). Only the first one's inner
- * packet comes back out.
+ * packet comes back out. The SA protects tun0, so the inner arrives with rx_if = tun0.
  */
 
 #include <string.h>
+
+#include "mos/mnet/crypto/ipsec.h"
+#include "mos/mnet/interface.h"
+#include "mos/mnet/mnet.h"
 
 #include "test_common.h"
 #include "test_pcap_common.h"
@@ -38,8 +42,23 @@ TEST(test_esp_decrypt_tunnel)
 	};
 	config.static_ipsec_sas = sas;
 	config.n_static_ipsec_sas = 1;
+	config.interfaces[1] = (struct mnet_interface_config){
+		.name = "tun0", .type = MNET_INTERFACE_TYPE_TUN, .ifindex = 1, .mtu = 1500};
+	config.n_interfaces = 2;
 	START_WORKER();
 	CHECK(worker_res == 0);
+
+	/* What protect would write: SA 257 (slot 1) is tun0's inbound SA */
+	struct mnet_ipsec_sad_k_entry *k =
+		worker_res == 0
+			? mnet_ipsec_sad_k_table_get(mctrl->glts_store.modules[MNET_WM_IPSEC_SAD_K_TABLE], 1)
+			: NULL;
+	CHECK(k != NULL);
+	if (k) {
+		k->tun_ifindex = 1;
+		k->is_bound = 1;
+	}
+
 	mlib_worker_run_once(&worker);
 	CLEANUP_WORKER();
 

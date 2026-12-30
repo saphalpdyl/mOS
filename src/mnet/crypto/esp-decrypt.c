@@ -79,6 +79,14 @@ static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this
 			continue;
 		}
 
+		/* This SA protects no interface, so this packet is bogus */
+		if (!k_entry->is_bound) {
+			nexts[i] = NODE_NEXT_DROP;
+			continue;
+		}
+
+		buf->rx_if = k_entry->tun_ifindex;
+
 		/* Assumes AES-128-GCM always */
 		uint32_t cipher_len =
 			esp_total - sizeof(struct mnet_esp_header) - 8 /* IV */ - 16 /* ICV */;

@@ -26,6 +26,7 @@ enum {
 	NODE_NEXT_SEG6_ENCAP,
 	NODE_NEXT_IP6_LOCAL,
 	NODE_NEXT_ICMP_REWRITE,
+	NODE_NEXT_IP6_TUN_REWRITE,
 };
 
 static __mos_always_inline struct mnet_fib_lpm_hash_table *
@@ -43,6 +44,7 @@ static const uint32_t mnet_lko_to_next[] = {
 	[MNET_FIB_LKO_LOCALSID] = NODE_NEXT_SEG6_LOCAL,
 	[MNET_FIB_LKO_LOCALSID_DECAP] = NODE_NEXT_SEG6_LOCAL_DECAP,
 	[MNET_FIB_LKO_SR_POLICY] = NODE_NEXT_SEG6_ENCAP,
+	[MNET_FIB_LKO_TUN] = NODE_NEXT_IP6_TUN_REWRITE,
 };
 
 static __mos_always_inline void mnet_process_pkt_group(struct mlib_worker *worker,
@@ -168,5 +170,6 @@ MLIB_NODE_REGISTER(ip6_lookup) = {
 			[NODE_NEXT_SEG6_ENCAP] = "seg6-encap",
 			[NODE_NEXT_IP6_LOCAL] = "ip6-local",
 			[NODE_NEXT_ICMP_REWRITE] = "ip6-icmp-rewrite",
+			[NODE_NEXT_IP6_TUN_REWRITE] = "ip6-tun-rewrite",
 		},
 };
