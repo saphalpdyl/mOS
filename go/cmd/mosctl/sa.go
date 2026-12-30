@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/hex"
 	"fmt"
+	"strconv"
 
 	"github.com/spf13/cobra"
 
@@ -32,11 +33,12 @@ func saListCmd() *cobra.Command {
 }
 
 func saAddCmd() *cobra.Command {
-	var key, salt string
+	var key, salt, spi string
+	var out bool
 
 	add := &cobra.Command{
 		Use:   "add <name>",
-		Short: "Install an inbound AES-128-GCM SA; mOS picks the SPI and prints it",
+		Short: "Install an AES-128-GCM SA; inbound SPIs are picked by mOS, outbound ones by the peer",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			k, err := parseHexN(key, 16, "--key")
@@ -48,16 +50,32 @@ func saAddCmd() *cobra.Command {
 				return err
 			}
 
-			index, err := mos().IpsecSAAdd(&mospb.IpsecSaAdd{Name: args[0], Key: k, Salt: s})
+			req := &mospb.IpsecSaAdd{Name: args[0], Key: k, Salt: s, Outbound: out}
+			if out {
+				v, err := strconv.ParseUint(spi, 0, 32)
+				if err != nil || v < mosclient.IpsecSPIBase {
+					return fmt.Errorf("--spi must be the peer's SPI, %d or more", mosclient.IpsecSPIBase)
+				}
+				req.Spi = uint32(v)
+			} else if spi != "" {
+				return fmt.Errorf("--spi is only for --out; mOS picks inbound SPIs")
+			}
+
+			index, err := mos().IpsecSAAdd(req)
 			if err != nil {
 				return err
 			}
-			fmt.Printf("ok, index %d, spi 0x%08x\n", index, mosclient.IpsecSPIBase+index)
+			if !out {
+				req.Spi = mosclient.IpsecSPIBase + index
+			}
+			fmt.Printf("ok, index %d, spi 0x%08x\n", index, req.Spi)
 			return nil
 		},
 	}
 	add.Flags().StringVar(&key, "key", "", "AES-128 key, 32 hex digits (required)")
 	add.Flags().StringVar(&salt, "salt", "", "salt, 8 hex digits (required)")
+	add.Flags().BoolVar(&out, "out", false, "outbound SA (needs --spi)")
+	add.Flags().StringVar(&spi, "spi", "", "outbound only: the SPI the peer picked, e.g. 0x1000")
 	add.MarkFlagRequired("key")
 	add.MarkFlagRequired("salt")
 
@@ -75,10 +93,18 @@ func parseHexN(s string, n int, flag string) ([]byte, error) {
 
 func printSAs(sas []*mospb.IpsecSa) error {
 	out := newTable()
-	fmt.Fprintln(out, "INDEX\tNAME\tSPI\tSEQ\tREPLAY")
+	fmt.Fprintln(out, "INDEX\tNAME\tDIR\tSPI\tTUN\tSEQ\tREPLAY")
 	for _, sa := range sas {
-		fmt.Fprintf(out, "%d\t%s\t0x%08x\t%d\t%d\n", sa.Index, sa.Name, sa.Spi, sa.SeqNumber,
-			sa.AntiReplayWindow)
+		dir := "in"
+		if sa.Outbound {
+			dir = "out"
+		}
+		tun := sa.TunName
+		if tun == "" {
+			tun = "-"
+		}
+		fmt.Fprintf(out, "%d\t%s\t%s\t0x%08x\t%s\t%d\t%d\n", sa.Index, sa.Name, dir, sa.Spi, tun,
+			sa.SeqNumber, sa.AntiReplayWindow)
 	}
 	return out.Flush()
 }

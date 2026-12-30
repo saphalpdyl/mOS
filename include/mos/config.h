@@ -71,7 +71,9 @@ struct mnet_fib_route_config_static {
 
 struct mnet_ipsec_sad_config_static {
 	uint32_t index;
+	/* Inbound: MNET_IPSEC_SA_SPI_BASE + slot. Outbound: the peer's SPI */
 	uint32_t spi;
+	uint8_t is_outbound;
 
 	uint8_t key[16];
 	uint8_t salt[4];

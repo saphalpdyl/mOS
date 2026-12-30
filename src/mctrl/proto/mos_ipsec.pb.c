@@ -12,6 +12,9 @@ PB_BIND(mos_ipsec_sa, mos_ipsec_sa, AUTO)
 PB_BIND(mos_ipsec_sa_add, mos_ipsec_sa_add, AUTO)
 
 
+PB_BIND(mos_ipsec_tun_protect, mos_ipsec_tun_protect, AUTO)
+
+
 PB_BIND(mos_ipsec_sa_list, mos_ipsec_sa_list, 2)
 
 

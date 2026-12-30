@@ -671,7 +671,8 @@ int mapi_ipsec_sas_set(void **modules, uint32_t slot, const struct mnet_ipsec_sa
 	MOS_ASSERT(k_table != NULL);
 	MOS_ASSERT(c_table != NULL);
 
-	if (c->spi != MNET_IPSEC_SA_SPI_BASE + slot)
+	if (c->is_outbound ? c->spi < MNET_IPSEC_SA_SPI_BASE
+			   : c->spi != MNET_IPSEC_SA_SPI_BASE + slot)
 		return -EINVAL;
 
 	/* Short-lived manager; PRE output is plain data any same-arch manager can use */
@@ -740,7 +741,8 @@ int mapi_apply_static_config(void **modules, struct mos_config *config)
 
 	for (uint32_t i = 0; i < config->n_static_ipsec_sas; i++) {
 		const struct mnet_ipsec_sad_config_static *sa = &config->static_ipsec_sas[i];
-		if (sa->spi <= MNET_IPSEC_SA_SPI_BASE)
+		/* Slot comes from the SPI, so inbound only */
+		if (sa->is_outbound || sa->spi <= MNET_IPSEC_SA_SPI_BASE)
 			return -EINVAL;
 		if ((res = mapi_ipsec_sas_set(modules, sa->spi - MNET_IPSEC_SA_SPI_BASE, sa)) < 0)
 			return res;

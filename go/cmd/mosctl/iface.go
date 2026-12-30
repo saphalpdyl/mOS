@@ -88,7 +88,7 @@ func ifaceCmd() *cobra.Command {
 	set.Flags().StringVar(&tunSrc, "src", "", "tun only: outer source, one of mOS's addresses")
 	set.Flags().StringVar(&tunDst, "dst", "", "tun only: outer destination (the peer)")
 
-	cmd.AddCommand(ifaceListCmd(), ifaceGetCmd(), set, ifaceAddAddrCmd(),
+	cmd.AddCommand(ifaceListCmd(), ifaceGetCmd(), set, ifaceAddAddrCmd(), ifaceProtectCmd(),
 		delCmd("an interface", "<name>", (*mosclient.Client).IfaceDel))
 	return cmd
 }
@@ -216,4 +216,26 @@ func printIfaces(ifaces []*mospb.Interface) error {
 			formatName(i.BackendArgs))
 	}
 	return out.Flush()
+}
+
+func ifaceProtectCmd() *cobra.Command {
+	var saOut string
+	var saIn []string
+
+	protect := &cobra.Command{
+		Use:   "protect <tun>",
+		Short: "Set a tun's IPsec SAs (replaces the old set; none unprotects it)",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return printOK(mos().IpsecTunProtect(&mospb.IpsecTunProtect{
+				TunName: args[0],
+				SaOut:   saOut,
+				SaIn:    saIn,
+			}))
+		},
+	}
+	protect.Flags().StringVar(&saOut, "sa-out", "", "outbound SA name")
+	protect.Flags().StringSliceVar(&saIn, "sa-in", nil, "inbound SA names, up to 4 (e.g. old,new while rekeying)")
+
+	return protect
 }

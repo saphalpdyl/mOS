@@ -59,6 +59,7 @@ message request {
     uint32 el_get_state = 43;
     interface_add_addr iface_add_addr = 44;
     ipsec_sa_add ipsec_sa_add = 45;
+    ipsec_tun_protect ipsec_tun_protect = 46;
   }
 }
 

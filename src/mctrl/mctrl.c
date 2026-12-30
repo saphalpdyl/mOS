@@ -440,6 +440,11 @@ int iface_del(struct mctrl_instance *mi, const char *name)
 			return -EBUSY;
 	}
 
+	/* Unprotect first: its SAs would point at a reused ifindex */
+	const struct mctrl_tun_protect *prot = &mi->tun_protect[ifindex];
+	if (prot->sa_out || prot->n_in)
+		return -EBUSY;
+
 	return barrier_op_queue(mi, iface_del_op, (uint32_t)ifindex);
 }
 
@@ -631,7 +636,14 @@ int ipsec_sa_add(struct mctrl_instance *mi, const mos_ipsec_sa_add *a, uint32_t 
 	if ((slot = FREE_SLOT(k_table, MNET_IPSEC_SA_MAX_N)) == 0)
 		return -ENOSPC;
 
-	struct mnet_ipsec_sad_config_static c = {.spi = MNET_IPSEC_SA_SPI_BASE + slot};
+	/* Inbound SPIs are ours (BASE + slot); outbound ones are the peer's */
+	if (!a->outbound && a->spi != 0)
+		return -EINVAL;
+
+	struct mnet_ipsec_sad_config_static c = {
+		.spi = a->outbound ? a->spi : MNET_IPSEC_SA_SPI_BASE + slot,
+		.is_outbound = a->outbound,
+	};
 	memcpy(c.key, a->key, sizeof(c.key));
 	memcpy(c.salt, a->salt, sizeof(c.salt));
 
@@ -645,7 +657,140 @@ int ipsec_sa_add(struct mctrl_instance *mi, const mos_ipsec_sa_add *a, uint32_t 
 		return res;
 	}
 
+	mi->ipsec_sa_meta[slot] = (struct mctrl_ipsec_sa_meta){.outbound = a->outbound};
 	*out_slot = slot;
+	return 0;
+}
+
+_Static_assert(MCTRL_IPSEC_SA_MAX_N == MNET_IPSEC_SA_MAX_N, "ipsec_sa_meta covers every K slot");
+_Static_assert(sizeof(((struct mnet_interface *)0)->inbound_SA_slots) ==
+		       MCTRL_TUN_SA_IN_MAX * sizeof(uint32_t),
+	       "mctrl_tun_protect mirrors the interface's inbound slots");
+
+struct tun_protect_op_arg {
+	uint32_t ifindex;
+	struct mctrl_tun_protect old;
+	struct mctrl_tun_protect new;
+};
+
+_Static_assert(sizeof(struct tun_protect_op_arg) <= MCTRL_BARRIER_OP_ARGS_MAX_SIZE, "");
+
+/* dcores are parked: K entries are written in place (the copy _get returns) */
+static void sa_set_tun(struct mnet_ipsec_sad_k_table *k_table, uint32_t slot, uint32_t ifindex,
+		       uint8_t bound)
+{
+	struct mnet_ipsec_sad_k_entry *k = mnet_ipsec_sad_k_table_get(k_table, slot);
+	if (!k)
+		return;
+	k->tun_ifindex = ifindex;
+	k->is_bound = bound;
+}
+
+static void tun_protect_op(struct mctrl_instance *mi, void *a)
+{
+	struct tun_protect_op_arg *arg = a;
+	struct mnet_interface_table *table = mi->glts_store.modules[MNET_WM_IFACE_TABLE];
+	struct mnet_ipsec_sad_k_table *k_table = mi->glts_store.modules[MNET_WM_IPSEC_SAD_K_TABLE];
+	struct mnet_interface *iface = &table->ifaces[arg->ifindex];
+
+	/* Unbind the old set first, so an SA kept in the new set ends up bound */
+	if (arg->old.sa_out)
+		sa_set_tun(k_table, arg->old.sa_out, 0, 0);
+	for (uint32_t k = 0; k < arg->old.n_in; k++)
+		sa_set_tun(k_table, arg->old.sa_in[k], 0, 0);
+
+	iface->outbound_SA_slot = arg->new.sa_out;
+	if (arg->new.sa_out)
+		sa_set_tun(k_table, arg->new.sa_out, arg->ifindex, 1);
+
+	memset(iface->inbound_SA_slots, 0, sizeof(iface->inbound_SA_slots));
+	for (uint32_t k = 0; k < arg->new.n_in; k++) {
+		iface->inbound_SA_slots[k] = arg->new.sa_in[k];
+		sa_set_tun(k_table, arg->new.sa_in[k], arg->ifindex, 1);
+	}
+}
+
+/* An SA named here, in the right direction, not protecting another tun */
+static int protect_sa_slot(struct mctrl_instance *mi, const char *name, int outbound,
+			   uint32_t ifindex, uint32_t *slot)
+{
+	*slot = mctrl_name_to_slot(mi, MNET_WM_IPSEC_SAD_K_TABLE, name);
+	if (*slot == 0)
+		return -ENOENT;
+
+	const struct mctrl_ipsec_sa_meta *m = &mi->ipsec_sa_meta[*slot];
+	if (m->outbound != outbound)
+		return -EINVAL;
+	if (m->bound && m->tun != ifindex)
+		return -EBUSY;
+	return 0;
+}
+
+/* Replaces the tun's whole protection. Refs pin the SAs; the barrier op publishes the rest */
+int ipsec_tun_protect(struct mctrl_instance *mi, const mos_ipsec_tun_protect *p)
+{
+	void **modules = mi->glts_store.modules;
+	struct mnet_interface_table *table = modules[MNET_WM_IFACE_TABLE];
+	struct mnet_ipsec_sad_k_table *k_table = modules[MNET_WM_IPSEC_SAD_K_TABLE];
+	MOS_ASSERT(table != NULL);
+	MOS_ASSERT(k_table != NULL);
+
+	int ifindex = iface_by_name(modules, p->tun_name);
+	if (ifindex < 0)
+		return ifindex;
+	if (mnet_interface_table_get(table, (uint32_t)ifindex)->type != MNET_INTERFACE_TYPE_TUN)
+		return -EINVAL;
+
+	struct mctrl_tun_protect new = {0};
+	int res;
+	if (p->sa_out[0] &&
+	    (res = protect_sa_slot(mi, p->sa_out, 1, (uint32_t)ifindex, &new.sa_out)) < 0)
+		return res;
+
+	for (pb_size_t k = 0; k < p->sa_in_count; k++) {
+		if ((res = protect_sa_slot(mi, p->sa_in[k], 0, (uint32_t)ifindex,
+					   &new.sa_in[new.n_in])) < 0)
+			return res;
+		for (uint32_t j = 0; j < new.n_in; j++) {
+			if (new.sa_in[j] == new.sa_in[new.n_in])
+				return -EINVAL;
+		}
+		new.n_in++;
+	}
+
+	/* The push below must not fail once refs and meta changed */
+	if (mctrl_barrier_op_count(&mi->barrier_ops) == MCTRL_BARRIER_OP_MAX_N)
+		return -EBUSY;
+
+	struct tun_protect_op_arg arg = {.ifindex = (uint32_t)ifindex, .old = mi->tun_protect[ifindex],
+					 .new = new};
+
+	if (arg.old.sa_out) {
+		mnet_ipsec_sad_k_table_unref(k_table, arg.old.sa_out);
+		mi->ipsec_sa_meta[arg.old.sa_out].bound = 0;
+	}
+	for (uint32_t k = 0; k < arg.old.n_in; k++) {
+		mnet_ipsec_sad_k_table_unref(k_table, arg.old.sa_in[k]);
+		mi->ipsec_sa_meta[arg.old.sa_in[k]].bound = 0;
+	}
+
+	if (new.sa_out) {
+		mnet_ipsec_sad_k_table_ref(k_table, new.sa_out);
+		mi->ipsec_sa_meta[new.sa_out].bound = 1;
+		mi->ipsec_sa_meta[new.sa_out].tun = (uint32_t)ifindex;
+	}
+	for (uint32_t k = 0; k < new.n_in; k++) {
+		mnet_ipsec_sad_k_table_ref(k_table, new.sa_in[k]);
+		mi->ipsec_sa_meta[new.sa_in[k]].bound = 1;
+		mi->ipsec_sa_meta[new.sa_in[k]].tun = (uint32_t)ifindex;
+	}
+
+	mi->tun_protect[ifindex] = new;
+
+	struct mctrl_barrier_op_entry op = {.run = tun_protect_op};
+	memcpy(op.args, &arg, sizeof(arg));
+	mctrl_barrier_op_push(&mi->barrier_ops, op);
+	MOS_RCU_STORE_FENCED(mi->mctrl__atomic_global_dcores_barrier, 1);
 	return 0;
 }
 
@@ -1051,6 +1196,16 @@ void list_ipsec_sas(struct mctrl_instance *mi, uint32_t cursor, mos_reply *rep)
 		o->spi = mos_ntohl(k->spi);
 		snprintf(o->name, sizeof(o->name), "%s",
 			 mctrl_slot_to_name(mi, MNET_WM_IPSEC_SAD_K_TABLE, slot));
+
+		const struct mctrl_ipsec_sa_meta *m = &mi->ipsec_sa_meta[slot];
+		o->outbound = m->outbound;
+		if (m->bound) {
+			struct mnet_interface_table *ifaces =
+				mi->glts_store.modules[MNET_WM_IFACE_TABLE];
+			struct mnet_interface *tun = mnet_interface_table_get(ifaces, m->tun);
+			if (tun)
+				snprintf(o->tun_name, sizeof(o->tun_name), "%s", tun->name);
+		}
 
 		struct mnet_ipsec_sad_c_entry *c = mnet_ipsec_sad_c_table_get(c_table, slot);
 		if (c) {

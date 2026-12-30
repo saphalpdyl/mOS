@@ -22,12 +22,12 @@ enum {
 	NODE_NEXT_DROP,
 };
 
-struct ip6_rewrite_node_data {
+struct ip6_tun_rewrite_node_data {
 	struct mnet_interface_table *interface_table;
 	struct tx_edge_map edge_map;
 };
 
-static __mos_always_inline struct ip6_rewrite_node_data *get_node_data(void *data)
+static __mos_always_inline struct ip6_tun_rewrite_node_data *get_node_data(void *data)
 {
 	return data;
 }
@@ -78,7 +78,7 @@ static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this
 
 static int init(struct mlib_worker *worker, mlib_rte_handle_t this_node_rte_handle)
 {
-	struct ip6_rewrite_node_data *data = malloc(sizeof(struct ip6_rewrite_node_data));
+	struct ip6_tun_rewrite_node_data *data = malloc(sizeof(struct ip6_tun_rewrite_node_data));
 	if (!data) {
 		return -ENOMEM;
 	}

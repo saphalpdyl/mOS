@@ -30,8 +30,11 @@ type IpsecSa struct {
 	SeqNumber        uint64 `protobuf:"varint,3,opt,name=seq_number,json=seqNumber,proto3" json:"seq_number,omitempty"`
 	AntiReplayWindow uint32 `protobuf:"varint,4,opt,name=anti_replay_window,json=antiReplayWindow,proto3" json:"anti_replay_window,omitempty"`
 	Name             string `protobuf:"bytes,5,opt,name=name,proto3" json:"name,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	Outbound         bool   `protobuf:"varint,6,opt,name=outbound,proto3" json:"outbound,omitempty"`
+	// Empty unless a protect binds it
+	TunName       string `protobuf:"bytes,7,opt,name=tun_name,json=tunName,proto3" json:"tun_name,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *IpsecSa) Reset() {
@@ -99,12 +102,29 @@ func (x *IpsecSa) GetName() string {
 	return ""
 }
 
-// Install an inbound AES-128-GCM SA. mOS picks the slot; SPI = MNET_IPSEC_SA_SPI_BASE + index
+func (x *IpsecSa) GetOutbound() bool {
+	if x != nil {
+		return x.Outbound
+	}
+	return false
+}
+
+func (x *IpsecSa) GetTunName() string {
+	if x != nil {
+		return x.TunName
+	}
+	return ""
+}
+
+// Install an AES-128-GCM SA. mOS picks the slot.
+// Inbound: SPI = MNET_IPSEC_SA_SPI_BASE + index, spi must be 0. Outbound: spi is the peer's (>= 256)
 type IpsecSaAdd struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
 	Key           []byte                 `protobuf:"bytes,2,opt,name=key,proto3" json:"key,omitempty"`
 	Salt          []byte                 `protobuf:"bytes,3,opt,name=salt,proto3" json:"salt,omitempty"`
+	Outbound      bool                   `protobuf:"varint,4,opt,name=outbound,proto3" json:"outbound,omitempty"`
+	Spi           uint32                 `protobuf:"varint,5,opt,name=spi,proto3" json:"spi,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -160,6 +180,81 @@ func (x *IpsecSaAdd) GetSalt() []byte {
 	return nil
 }
 
+func (x *IpsecSaAdd) GetOutbound() bool {
+	if x != nil {
+		return x.Outbound
+	}
+	return false
+}
+
+func (x *IpsecSaAdd) GetSpi() uint32 {
+	if x != nil {
+		return x.Spi
+	}
+	return 0
+}
+
+// Sets a tun's whole protection; an empty sa_out and no sa_in unprotects it
+type IpsecTunProtect struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	TunName       string                 `protobuf:"bytes,1,opt,name=tun_name,json=tunName,proto3" json:"tun_name,omitempty"`
+	SaOut         string                 `protobuf:"bytes,2,opt,name=sa_out,json=saOut,proto3" json:"sa_out,omitempty"`
+	SaIn          []string               `protobuf:"bytes,3,rep,name=sa_in,json=saIn,proto3" json:"sa_in,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *IpsecTunProtect) Reset() {
+	*x = IpsecTunProtect{}
+	mi := &file_mos_ipsec_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *IpsecTunProtect) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*IpsecTunProtect) ProtoMessage() {}
+
+func (x *IpsecTunProtect) ProtoReflect() protoreflect.Message {
+	mi := &file_mos_ipsec_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use IpsecTunProtect.ProtoReflect.Descriptor instead.
+func (*IpsecTunProtect) Descriptor() ([]byte, []int) {
+	return file_mos_ipsec_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *IpsecTunProtect) GetTunName() string {
+	if x != nil {
+		return x.TunName
+	}
+	return ""
+}
+
+func (x *IpsecTunProtect) GetSaOut() string {
+	if x != nil {
+		return x.SaOut
+	}
+	return ""
+}
+
+func (x *IpsecTunProtect) GetSaIn() []string {
+	if x != nil {
+		return x.SaIn
+	}
+	return nil
+}
+
 type IpsecSaList struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	IpsecSas      []*IpsecSa             `protobuf:"bytes,1,rep,name=ipsec_sas,json=ipsecSas,proto3" json:"ipsec_sas,omitempty"`
@@ -170,7 +265,7 @@ type IpsecSaList struct {
 
 func (x *IpsecSaList) Reset() {
 	*x = IpsecSaList{}
-	mi := &file_mos_ipsec_proto_msgTypes[2]
+	mi := &file_mos_ipsec_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -182,7 +277,7 @@ func (x *IpsecSaList) String() string {
 func (*IpsecSaList) ProtoMessage() {}
 
 func (x *IpsecSaList) ProtoReflect() protoreflect.Message {
-	mi := &file_mos_ipsec_proto_msgTypes[2]
+	mi := &file_mos_ipsec_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -195,7 +290,7 @@ func (x *IpsecSaList) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IpsecSaList.ProtoReflect.Descriptor instead.
 func (*IpsecSaList) Descriptor() ([]byte, []int) {
-	return file_mos_ipsec_proto_rawDescGZIP(), []int{2}
+	return file_mos_ipsec_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *IpsecSaList) GetIpsecSas() []*IpsecSa {
@@ -216,18 +311,26 @@ var File_mos_ipsec_proto protoreflect.FileDescriptor
 
 const file_mos_ipsec_proto_rawDesc = "" +
 	"\n" +
-	"\x0fmos_ipsec.proto\x12\x03mos\"\x93\x01\n" +
+	"\x0fmos_ipsec.proto\x12\x03mos\"\xca\x01\n" +
 	"\bipsec_sa\x12\x14\n" +
 	"\x05index\x18\x01 \x01(\rR\x05index\x12\x10\n" +
 	"\x03spi\x18\x02 \x01(\rR\x03spi\x12\x1d\n" +
 	"\n" +
 	"seq_number\x18\x03 \x01(\x04R\tseqNumber\x12,\n" +
 	"\x12anti_replay_window\x18\x04 \x01(\rR\x10antiReplayWindow\x12\x12\n" +
-	"\x04name\x18\x05 \x01(\tR\x04name\"H\n" +
+	"\x04name\x18\x05 \x01(\tR\x04name\x12\x1a\n" +
+	"\boutbound\x18\x06 \x01(\bR\boutbound\x12\x19\n" +
+	"\btun_name\x18\a \x01(\tR\atunName\"v\n" +
 	"\fipsec_sa_add\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x10\n" +
 	"\x03key\x18\x02 \x01(\fR\x03key\x12\x12\n" +
-	"\x04salt\x18\x03 \x01(\fR\x04salt\"\\\n" +
+	"\x04salt\x18\x03 \x01(\fR\x04salt\x12\x1a\n" +
+	"\boutbound\x18\x04 \x01(\bR\boutbound\x12\x10\n" +
+	"\x03spi\x18\x05 \x01(\rR\x03spi\"Z\n" +
+	"\x11ipsec_tun_protect\x12\x19\n" +
+	"\btun_name\x18\x01 \x01(\tR\atunName\x12\x15\n" +
+	"\x06sa_out\x18\x02 \x01(\tR\x05saOut\x12\x13\n" +
+	"\x05sa_in\x18\x03 \x03(\tR\x04saIn\"\\\n" +
 	"\ripsec_sa_list\x12*\n" +
 	"\tipsec_sas\x18\x01 \x03(\v2\r.mos.ipsec_saR\bipsecSas\x12\x1f\n" +
 	"\vnext_cursor\x18\x02 \x01(\rR\n" +
@@ -245,11 +348,12 @@ func file_mos_ipsec_proto_rawDescGZIP() []byte {
 	return file_mos_ipsec_proto_rawDescData
 }
 
-var file_mos_ipsec_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
+var file_mos_ipsec_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
 var file_mos_ipsec_proto_goTypes = []any{
-	(*IpsecSa)(nil),     // 0: mos.ipsec_sa
-	(*IpsecSaAdd)(nil),  // 1: mos.ipsec_sa_add
-	(*IpsecSaList)(nil), // 2: mos.ipsec_sa_list
+	(*IpsecSa)(nil),         // 0: mos.ipsec_sa
+	(*IpsecSaAdd)(nil),      // 1: mos.ipsec_sa_add
+	(*IpsecTunProtect)(nil), // 2: mos.ipsec_tun_protect
+	(*IpsecSaList)(nil),     // 3: mos.ipsec_sa_list
 }
 var file_mos_ipsec_proto_depIdxs = []int32{
 	0, // 0: mos.ipsec_sa_list.ipsec_sas:type_name -> mos.ipsec_sa
@@ -271,7 +375,7 @@ func file_mos_ipsec_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_mos_ipsec_proto_rawDesc), len(file_mos_ipsec_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   3,
+			NumMessages:   4,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

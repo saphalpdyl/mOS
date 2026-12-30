@@ -27,6 +27,7 @@ int seg6_local_set(struct mctrl_instance *mi, const mos_seg6_local *s, int repla
 int seg6_encap_set(struct mctrl_instance *mi, const mos_seg6_encap *e, int replace,
 		   uint32_t *out_slot);
 int ipsec_sa_add(struct mctrl_instance *mi, const mos_ipsec_sa_add *a, uint32_t *out_slot);
+int ipsec_tun_protect(struct mctrl_instance *mi, const mos_ipsec_tun_protect *p);
 
 int route_from_msg(struct mctrl_instance *mi, const mos_route *r, int with_lko,
 		   struct mnet_fib_route_config_static *c);

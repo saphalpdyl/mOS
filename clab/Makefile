@@ -1,4 +1,4 @@
-.PHONY: clab
+.PHONY: clab kernel-build-and-run build-kernel mos-image-build stop-example run-example
 
 run-example: stop-example
 	sudo clab deploy -t example.clab.yml --reconfigure

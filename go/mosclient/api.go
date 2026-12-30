@@ -64,6 +64,11 @@ func (c *Client) IpsecSAAdd(a *mospb.IpsecSaAdd) (uint32, error) {
 	return c.set(&mospb.Request{Op: &mospb.Request_IpsecSaAdd{IpsecSaAdd: a}})
 }
 
+// IpsecTunProtect sets a tun's whole protection; no SAs unprotects it
+func (c *Client) IpsecTunProtect(p *mospb.IpsecTunProtect) error {
+	return c.ok(&mospb.Request{Op: &mospb.Request_IpsecTunProtect{IpsecTunProtect: p}})
+}
+
 // IpsecSPIBase is MNET_IPSEC_SA_SPI_BASE: SPIs 0-255 are reserved (RFC 4303 2.1)
 const IpsecSPIBase = 256
 

@@ -13,12 +13,29 @@
 #include "mos/mlib/core/buffer_pool.h"
 #include "mos/mlib/core/log.h"
 #include "mos/mlib/graph/worker.h"
+#include "mos/mnet/interface.h"
 
 #define MCTRL_MAX_WORKERS 16
 #define MCTRL_DCORE_N	  1
 #define MCTRL_DCORE_MAX	  16
 
 #define MCTRL_NAME_SIZE 32 /* max_size in proto/mos.options */
+
+#define MCTRL_TUN_SA_IN_MAX 4	   /* = mnet_interface.inbound_SA_slots */
+#define MCTRL_IPSEC_SA_MAX_N 1024 /* = MNET_IPSEC_SA_MAX_N; keeps ipsec-mb out of this header */
+
+/* ccore only: what protect decided, ahead of the barrier op that publishes it */
+struct mctrl_ipsec_sa_meta {
+	uint8_t outbound;
+	uint8_t bound;
+	uint32_t tun; /* ifindex; only when bound */
+};
+
+struct mctrl_tun_protect {
+	uint32_t sa_out; /* K slot, 0 = none */
+	uint32_t sa_in[MCTRL_TUN_SA_IN_MAX];
+	uint32_t n_in;
+};
 
 #define MCTRL_BARRIER_OP_MAX_N	       32
 #define MCTRL_BARRIER_OP_ARGS_MAX_SIZE 320
@@ -64,6 +81,9 @@ struct mctrl_instance {
 	struct mctrl_event_loop master_loop;
 
 	struct mctrl_barrier_op_fifo barrier_ops;
+
+	struct mctrl_ipsec_sa_meta ipsec_sa_meta[MCTRL_IPSEC_SA_MAX_N];
+	struct mctrl_tun_protect tun_protect[MNET_MAX_INTERFACES];
 
 	/*
 	 *

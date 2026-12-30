@@ -121,6 +121,9 @@ int mctrl_handle_request(struct mctrl_instance *instance, uint8_t *buf, uint32_t
 	case mos_request_ipsec_sa_add_tag:
 		res = ipsec_sa_add(instance, &req.op.ipsec_sa_add, set_index(&rep));
 		break;
+	case mos_request_ipsec_tun_protect_tag:
+		res = ipsec_tun_protect(instance, &req.op.ipsec_tun_protect);
+		break;
 	default:
 		res = -EOPNOTSUPP;
 	}
