@@ -4,6 +4,7 @@ from scapy.layers.inet6 import ICMPv6DestUnreach, ICMPv6EchoRequest, IPv6, IPv6E
 from scapy.layers.l2 import Ether, ARP
 from scapy.packet import Raw
 from scapy.utils import wrpcap
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 DATA_DIR = Path(__file__).resolve().parents[2] / "tests" / "data"
 
@@ -418,6 +419,39 @@ def gen_icmp6():
     write("icmp6_error_unrouted.pcap", [err])
 
 
+# Hardcoded SA in src/mnet/crypto/esp-decrypt.c (draft-mcgrew-gcm-test-01, 2nd AES-128 case)
+ESP_SPI = 0x0000A5F8
+ESP_KEY = bytes.fromhex("feffe9928665731c6d6a8f9467308308")
+ESP_SALT = bytes.fromhex("cafebabe")
+ESP_INNER_DATA = b"mos-esp-inner"  # 61-byte inner packet -> 1 byte of padding
+
+
+def esp_tunnel(inner, spi=ESP_SPI, seq=1, iv=bytes(7) + b"\x01"):
+    """RFC 4303/4106 tunnel mode: hdr(spi, seq) | IV | E(inner | pad | pad_len | 41) | ICV"""
+    pad_len = -(len(inner) + 2) % 4
+    plaintext = inner + bytes(range(1, pad_len + 1)) + bytes([pad_len, 41])
+    hdr = spi.to_bytes(4, "big") + seq.to_bytes(4, "big")
+    return hdr + iv + AESGCM(ESP_KEY).encrypt(ESP_SALT + iv, plaintext, hdr)
+
+
+def gen_esp_decrypt():
+    inner = IPv6(src=SRC_IP, dst=DST_IP) / UDP(sport=1234, dport=5678) / Raw(ESP_INNER_DATA)
+
+    def outer(esp):
+        pkt = Ether(src=SRC_MAC, dst=DST_MAC) / IPv6(src=SRC_IP, dst=MOS_IP, nh=50) / Raw(esp)
+        pkt.time = FIXED_TIME
+        return pkt
+
+    good = esp_tunnel(bytes(inner))
+    bad_icv = good[:-1] + bytes([good[-1] ^ 0x01])
+    wrong_spi = esp_tunnel(bytes(inner), spi=ESP_SPI + 1)
+    write("esp_decrypt.pcap", [outer(good), outer(bad_icv), outer(wrong_spi)])
+
+    # Only the good one comes out: decapped inner, routed back out if0
+    out = Ether(src=SRC_MAC, dst=DST_MAC) / IPv6(bytes(inner))
+    write("control/esp_decrypt.pcap", [rewritten(out)])
+
+
 def pad_to(pkt, size, fill):
     """Grow the Raw payload of a freshly built packet so the frame is exactly size bytes."""
     pkt[Raw].load += bytes([fill]) * (size - len(pkt))
@@ -443,6 +477,7 @@ def main():
     gen_srv6_transit()
     gen_srv6_encap()
     gen_icmp6()
+    gen_esp_decrypt()
     gen_bench()
 
 

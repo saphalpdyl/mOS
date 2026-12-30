@@ -87,6 +87,7 @@ add_library(mnet OBJECT
         src/mnet/control/ping.c
         src/mnet/ip6/ip6_neigh.c
         src/mnet/ip6/ip6_mcast_write.c
+        src/mnet/crypto/esp-decrypt.c
 )
 target_link_libraries(mnet PUBLIC mlib ipsec_mb)
 
@@ -177,6 +178,7 @@ add_executable(net_tests
         tests/net/test_event_loop.c
         tests/nodes/null_tx.c
         tests/net/test_ipsec.c
+        tests/net/test_esp_decrypt.c
 )
 target_link_libraries(net_tests PRIVATE mtest_common mtest_pcap_common mlib mnet mapi mio_host mctrl mproto)
 target_compile_definitions(net_tests PRIVATE MOS_TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/tests/data")
