@@ -19,9 +19,9 @@ clab-build: export EXTRA_CFLAGS=-DMOS_LOW_RES_IRQ_MODE $(CLAB_OPT)
 clab-build: BUILD_DIR=$(CURDIR)/.unikraft/clab-build
 clab-build: build
 
-moxy-build: export EXTRA_CFLAGS=-DMOXY_DRIVER
-moxy-build: BUILD_DIR=$(CURDIR)/.unikraft/moxy-build
-moxy-build: build
+moxy-82599-build: export EXTRA_CFLAGS=-DMOXY_82599_DRIVER
+moxy-82599-build: BUILD_DIR=$(CURDIR)/.unikraft/moxy-82599-build
+moxy-82599-build: build
 
 # musl download servers are unreliable causing flaky tests with no fault of ours
 MUSL_TGZ := musl-1.2.3.tar.gz
@@ -74,10 +74,10 @@ qemu:
 clab-qemu: export KERNEL_FILE=$(CURDIR)/../clab/build/mos-kernel_qemu-x86_64
 clab-qemu: qemu
 
-moxy-qemu: export KERNEL_FILE=$(CURDIR)/.unikraft/moxy-build/mos-kernel_qemu-x86_64
-moxy-qemu: qemu
+moxy-82599-qemu: export KERNEL_FILE=$(CURDIR)/.unikraft/moxy-82599-build/mos-kernel_qemu-x86_64
+moxy-82599-qemu: qemu
 
-ap: moxy-build moxy-qemu
+ap: moxy-82599-build moxy-82599-qemu
 
 enable-tap:
 	sudo ip tuntap add tap0 mode tap user $$USER && sudo ip link set tap0 up

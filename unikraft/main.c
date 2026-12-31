@@ -25,8 +25,8 @@
 #include "mos/mnet/ip6/icmp6.h"
 #include "mos/mnet/mnet.h"
 
-#include "moxy.h"
-#include "uk_moxy.h"
+#include "moxy_82599.h"
+#include "uk_moxy_82599.h"
 #include "uktest/scenarios.h"
 #include "unistd.h"
 
@@ -103,8 +103,8 @@ int main(void)
 	struct mnet_interface_config *iface_configs = NULL;
 	uint32_t n_iface_configs = 0;
 
-#ifdef MOXY_DRIVER
-	if (moxy_get_pci_device_count() <= 0) {
+#ifdef MOXY_82599_DRIVER
+	if (moxy_82599_get_pci_device_count() <= 0) {
 		MLIB_LOG_ERR("mctrl: driver could find the network card");
 		goto cleanup;
 	}
@@ -127,7 +127,7 @@ int main(void)
 			.type = MNET_INTERFACE_TYPE_PORT,
 			.mtu = 0,
 			.mac = {0x02, 0x0, 0x0, 0x0, 0x0, 0x02},
-			.backend = "moxy",
+			.backend = "moxy-82599",
 			.backend_args = "dev=0,n_rx_q=2,n_tx_q=2",
 			.name = "Ethernet/moxy0",
 			.ifindex = 0,
@@ -139,7 +139,7 @@ int main(void)
 			.type = MNET_INTERFACE_TYPE_PORT,
 			.mtu = 0,
 			.mac = {0x02, 0x0, 0x0, 0x0, 0x0, 0x03},
-			.backend = "moxy",
+			.backend = "moxy-82599",
 			.backend_args = "dev=1,n_rx_q=2,n_tx_q=2",
 			.name = "Ethernet/moxy1",
 			.ifindex = 1,
@@ -153,7 +153,7 @@ int main(void)
 	n_iface_configs = 2;
 
 	MLIB_LOG_INFO(
-		"mctrl: running moxy-build, will ignore all other non-moxy supported interfaces");
+		"mctrl: running moxy-82599-build, will ignore all other non-moxy-82599 interfaces");
 
 #else
 	iface_configs = mnet_net_get_detected_interfaces();
@@ -176,7 +176,7 @@ int main(void)
 	static struct mos_config fib_cfg;
 	mos_config_init(&fib_cfg);
 
-#ifdef MOXY_DRIVER
+#ifdef MOXY_82599_DRIVER
 	/* START MOCK */
 	if ((res = mos_uktest_config(&fib_cfg, "fib")) < 0) {
 		MLIB_LOG_ERR("mock: fib config failed: err=%d", res);
@@ -284,16 +284,16 @@ int main(void)
 	/* Initialize event loop modules */
 	mctrl_el_modules_init(&instance, &instance.master_loop);
 
-#ifdef MOXY_DRIVER
+#ifdef MOXY_82599_DRIVER
 	/* BENCH: card counters once a second, remove */
-	struct moxy_dev stat_dev;
-	moxy_get_pci_device(0, &stat_dev);
-	moxy_read(&stat_dev, MOXY_GPRC);
-	moxy_read(&stat_dev, MOXY_RXMPC);
-	moxy_read(&stat_dev, MOXY_QPRC(0));
-	moxy_read(&stat_dev, MOXY_QPRDC(0));
-	moxy_read(&stat_dev, MOXY_GPTC);
-	moxy_read(&stat_dev, MOXY_QPTC(0));
+	struct moxy_82599_dev stat_dev;
+	moxy_82599_get_pci_device(0, &stat_dev);
+	moxy_82599_read(&stat_dev, MOXY_82599_GPRC);
+	moxy_82599_read(&stat_dev, MOXY_82599_RXMPC);
+	moxy_82599_read(&stat_dev, MOXY_82599_QPRC(0));
+	moxy_82599_read(&stat_dev, MOXY_82599_QPRDC(0));
+	moxy_82599_read(&stat_dev, MOXY_82599_GPTC);
+	moxy_82599_read(&stat_dev, MOXY_82599_QPTC(0));
 	struct timespec last, now;
 	clock_gettime(CLOCK_MONOTONIC, &last);
 	/* Window timer: raw TSC over the host's rate (dmesg: tsc 4499.989 MHz);
@@ -352,20 +352,20 @@ int main(void)
 		mos_idle_halt();
 #endif
 
-#ifdef MOXY_DRIVER
+#ifdef MOXY_82599_DRIVER
 		clock_gettime(CLOCK_MONOTONIC, &now);
 
 		if (now.tv_sec != last.tv_sec) {
 			/* Read every counter first, then stamp the time: the print
 			is slow */
-			uint64_t rx = moxy_read(&stat_dev, MOXY_GPRC);
-			uint64_t rx_bytes = moxy_read(&stat_dev, MOXY_GORCL);
-			rx_bytes |= (uint64_t)(moxy_read(&stat_dev, MOXY_GORCH) & 0xF) << 32;
-			uint64_t q0 = moxy_read(&stat_dev, MOXY_QPRC(0));
-			uint64_t missed = moxy_read(&stat_dev, MOXY_RXMPC);
-			uint64_t q0drop = moxy_read(&stat_dev, MOXY_QPRDC(0));
-			uint64_t tx = moxy_read(&stat_dev, MOXY_GPTC);
-			uint64_t txq0 = moxy_read(&stat_dev, MOXY_QPTC(0));
+			uint64_t rx = moxy_82599_read(&stat_dev, MOXY_82599_GPRC);
+			uint64_t rx_bytes = moxy_82599_read(&stat_dev, MOXY_82599_GORCL);
+			rx_bytes |= (uint64_t)(moxy_82599_read(&stat_dev, MOXY_82599_GORCH) & 0xF) << 32;
+			uint64_t q0 = moxy_82599_read(&stat_dev, MOXY_82599_QPRC(0));
+			uint64_t missed = moxy_82599_read(&stat_dev, MOXY_82599_RXMPC);
+			uint64_t q0drop = moxy_82599_read(&stat_dev, MOXY_82599_QPRDC(0));
+			uint64_t tx = moxy_82599_read(&stat_dev, MOXY_82599_GPTC);
+			uint64_t txq0 = moxy_82599_read(&stat_dev, MOXY_82599_QPTC(0));
 			uint64_t drop = mos_bench_drop_pkts;
 			mos_bench_drop_pkts = 0;
 			clock_gettime(CLOCK_MONOTONIC, &now);

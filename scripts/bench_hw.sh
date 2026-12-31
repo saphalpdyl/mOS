@@ -29,7 +29,7 @@ REV=$(git -C "$ROOT" rev-parse --short HEAD)
 LOG=$(mktemp /tmp/mos-bench.XXXXXX.log)
 PIDFILE=/tmp/mos-bench-qemu.pid
 
-# Its own build dir, so your moxy-build is never touched. One per EXTRA_DEFS, because make
+# Its own build dir, so your moxy-82599-build is never touched. One per EXTRA_DEFS, because make
 # doesn't rebuild when only the flags change.
 BUILD_DIR=$UK/.unikraft/bench-build
 [[ -n $EXTRA_DEFS ]] && BUILD_DIR+=-$(tr -c 'A-Za-z0-9' '_' <<<"$EXTRA_DEFS")
@@ -45,9 +45,10 @@ stop_qemu() {
 	rm -f "$PIDFILE"
 }
 
-# Same as `make moxy-build`, called directly because older commits don't have that target
+# Same as `make moxy-82599-build`, called directly because older commits don't have that target.
+# Both flags: older commits use MOXY_DRIVER
 build() {
-	EXTRA_CFLAGS="-DMOXY_DRIVER $EXTRA_DEFS" make -s -C "$UK/.unikraft/unikraft" \
+	EXTRA_CFLAGS="-DMOXY_DRIVER -DMOXY_82599_DRIVER $EXTRA_DEFS" make -s -C "$UK/.unikraft/unikraft" \
 		A="$UK" \
 		L="$UK/.unikraft/libs/musl:$UK/.unikraft/libs/lwip" \
 		O="$BUILD_DIR" \
@@ -57,7 +58,7 @@ build() {
 	make -s -C "$ROOT/go" mosctl >/dev/null || give_up "mosctl build failed"
 }
 
-# Same arguments as `make moxy-qemu`, but serial goes to $LOG
+# Same arguments as `make moxy-82599-qemu`, but serial goes to $LOG
 boot() {
 	rm -f "$PIDFILE"
 	taskset -c "$QEMU_CPUS" qemu-system-x86_64 \

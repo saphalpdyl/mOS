@@ -5,14 +5,14 @@
 
 /* Temporary debug aid: compare against `ethtool -d` from Linux */
 
-#include "moxy.h"
+#include "moxy_82599.h"
 
-struct moxy_dump_reg {
+struct moxy_82599_dump_reg {
 	const char *name;
 	uint32_t offset;
 };
 
-static const struct moxy_dump_reg dump_regs[] = {
+static const struct moxy_82599_dump_reg dump_regs[] = {
 	{"CTRL", 0x00000},	{"STATUS", 0x00008},	{"CTRL_EXT", 0x00018},
 	{"LINKS", 0x042A4},	{"AUTOC", 0x042A0},	{"AUTOC2", 0x042A8},
 	{"HLREG0", 0x04240},	{"MAXFRS", 0x04268},	{"MFLCN", 0x04294},
@@ -23,12 +23,12 @@ static const struct moxy_dump_reg dump_regs[] = {
 	{"RDT0", 0x01018},
 };
 
-void moxy_dump(struct moxy_dev *dev)
+void moxy_82599_dump(struct moxy_82599_dev *dev)
 {
 	size_t n = sizeof(dump_regs) / sizeof(dump_regs[0]);
 
 	for (size_t i = 0; i < n; i++) {
-		moxy_log("%-10s 0x%05x = 0x%08x", dump_regs[i].name, dump_regs[i].offset,
-			 moxy_read(dev, dump_regs[i].offset));
+		moxy_82599_log("%-10s 0x%05x = 0x%08x", dump_regs[i].name, dump_regs[i].offset,
+			 moxy_82599_read(dev, dump_regs[i].offset));
 	}
 }

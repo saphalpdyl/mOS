@@ -9,6 +9,11 @@
 
 static void hex2bin(const char *hex, uint8_t *out, size_t n)
 {
+	if (memcmp(hex, "", n) == 0) {
+		memset(out, 0, n);
+		return;
+	}
+
 	for (size_t i = 0; i < n; i++)
 		sscanf(hex + 2 * i, "%2hhx", &out[i]);
 }
