@@ -31,13 +31,6 @@ static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this
 
 		MOS_ASSERT(scratch->ip6_ext_hdrs.upper_proto != 0);
 
-		if ((scratch->l3_flag & MNET_L3_TYPE_UNICAST)) {
-			if (scratch->l3_flag & MNET_L3_TYPE_LINK_LOCAL) {
-				nexts[i] = NODE_NEXT_DROP;
-				continue;
-			}
-		}
-
 		switch (scratch->ip6_ext_hdrs.upper_proto) {
 		case MNET_IP_PROTO_TCP:
 		case MNET_IP_PROTO_UDP:
