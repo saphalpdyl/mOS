@@ -36,12 +36,17 @@ static __mos_always_inline struct ip6_icmp_write_node_data *get_node_data(void *
 static __mos_always_inline void
 prepend_pseduo_ip6_hdr(struct mlib_buffer *buf, struct mnet_interface *iface, uint32_t *icmp_len)
 {
+
 	/* Adding the pseudo header */
 	mlib_buffer_prepend_bytes(buf, sizeof(struct mnet_ip6_header));
 	struct mnet_ip6_header *ip_hdr = mlib_buffer_get_data(buf);
 	ip_hdr->hop_limit = 64;
 	ip_hdr->labels = mos_htonl(6 << 28);
 	ip_hdr->next_hdr = MNET_IP_PROTO_ICMP6;
+
+	if (buf->data_len > 1280)
+		buf->data_len = 1280;
+
 	*icmp_len = (uint16_t)(buf->data_len - sizeof(struct mnet_ip6_header));
 	ip_hdr->payload_len = mos_htons(*icmp_len);
 
@@ -156,13 +161,14 @@ static uint32_t process_frame(struct mlib_worker *worker, mlib_rte_handle_t this
 			break;
 		case MNET_ICMP6_TYPE_PKT_TOO_BIG:
 			MOS_ASSERT(scratch->icmp.mtu != 0);
-			
+
 			mlib_buffer_prepend_bytes(buf, 8);
 
 			rewrite_hdr = mlib_buffer_get_data(buf);
 			rewrite_hdr->type = MNET_ICMP6_TYPE_PKT_TOO_BIG;
 			rewrite_hdr->code = 0;
-			((struct mnet_icmp6_pkt_too_big_header*)rewrite_hdr)->mtu = mos_htonl(scratch->icmp.mtu);
+			((struct mnet_icmp6_pkt_too_big_header *)rewrite_hdr)->mtu =
+				mos_htonl(scratch->icmp.mtu);
 
 			prepend_pseduo_ip6_hdr(buf, iface, &icmp_len);
 			break;
