@@ -67,9 +67,9 @@ qemu:
 	  -device vfio-pci,host=$(X520_PCI),rombar=0 \
 	  -device vfio-pci,host=0000:01:00.0,rombar=0,addr=0x7 \
 	  -netdev tap,id=n3,ifname=tap0,script=no,downscript=no,vhost=on \
-	  -device virtio-net-pci,netdev=n3,addr=0x5 \
+	  -device virtio-net-pci,disable-legacy=on,netdev=n3,addr=0x5 \
 	  -netdev tap,id=n4,ifname=tap1,script=no,downscript=no,vhost=on \
-	  -device virtio-net-pci,netdev=n4,addr=0x6
+	  -device virtio-net-pci,disable-legacy=on,netdev=n4,addr=0x6
 
 clab-qemu: export KERNEL_FILE=$(CURDIR)/../clab/build/mos-kernel_qemu-x86_64
 clab-qemu: qemu

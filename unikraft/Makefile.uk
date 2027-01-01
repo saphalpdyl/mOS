@@ -6,6 +6,8 @@ MOS_ROOT := $(APPMOS_BASE)/..
 CINCLUDES-y += -I$(MOS_ROOT)/include
 CINCLUDES-y += -I$(MOS_ROOT)/tests
 CINCLUDES-y += -I$(MOS_ROOT)/drivers/net/moxy-82599/include
+CINCLUDES-y += -I$(MOS_ROOT)/drivers/net/moxy-common
+CINCLUDES-y += -I$(MOS_ROOT)/drivers/net/moxy-virtio/include
 
 # fib hash uses CRC32 instructions
 APPMOS_CFLAGS-y += -msse4.2
@@ -59,6 +61,8 @@ APPMOS_SRCS-y += $(MOS_ROOT)/tests/uktest/scenarios.c
 # Drivers
 APPMOS_SRCS-y += $(wildcard $(MOS_ROOT)/drivers/net/moxy-82599/*.c)
 APPMOS_SRCS-y += $(wildcard $(MOS_ROOT)/drivers/net/moxy-82599/unikraft/*.c)
+APPMOS_SRCS-y += $(wildcard ${MOS_ROOT}/drivers/net/moxy-virtio/*.c)
+APPMOS_SRCS-y += $(wildcard ${MOS_ROOT}/drivers/net/moxy-virtio/unikraft/*.c)
 
 # Routes for the "fib" stress scenario, embedded when present (tools/uktest/stress.sh)
 UKTEST_FIB_ROUTES := $(MOS_ROOT)/tests/data/bench/fib/routes.txt

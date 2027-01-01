@@ -108,14 +108,20 @@ add_library(mio_host OBJECT
 target_link_libraries(mio_host PUBLIC mlib)
 
 #[[moxy-82599]]
-file(GLOB MOXY_82599_SOURCES CONFIGURE_DEPENDS
-        "${CMAKE_CURRENT_SOURCE_DIR}/drivers/net/moxy-82599/*.c"
+file(GLOB MOXY_82599_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/drivers/net/moxy-82599/*.c"
 )
 add_library(moxy_82599 OBJECT
         ${MOXY_82599_SOURCES}
 )
 target_include_directories(moxy_82599 PUBLIC drivers/net/moxy-82599/include/)
 target_link_libraries(moxy_82599 PRIVATE mlib)
+
+#[[moxy-virtio]]
+file(GLOB MOXY_VIRTIO_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/drivers/net/moxy-virtio/*.c")
+add_library(moxy_virtio OBJECT ${MOXY_VIRTIO_SOURCES})
+target_include_directories(moxy_virtio PUBLIC drivers/net/moxy-virtio/include/)
+target_link_libraries(moxy_virtio PRIVATE mlib)
+
 
 #[[mctrl executable]]
 add_library(mctrl OBJECT
@@ -213,13 +219,20 @@ if (EXISTS ${UK_IDE_FLAGS})
             unikraft/*.c
             src/mio/unikraft/*.c
             src/mctrl/unikraft/*.c
+
             src/mio/moxy-82599/*.c
+
             drivers/net/moxy-82599/*.c
             drivers/net/moxy-82599/unikraft/*.c
+
+            drivers/net/moxy-virtio/*.c
+            drivers/net/moxy-virtio/unikraft/*.c
     )
 
     add_library(unikraft_ide OBJECT EXCLUDE_FROM_ALL ${UK_IDE_SOURCES})
-    target_include_directories(unikraft_ide PRIVATE ${UK_IDE_INCLUDES} drivers/net/moxy-82599/include)
+    target_include_directories(unikraft_ide PRIVATE ${UK_IDE_INCLUDES} drivers/net/moxy-82599/include drivers/net/moxy-virtio/include
+            drivers/net/moxy-common
+    )
     target_compile_definitions(unikraft_ide PRIVATE ${UK_IDE_DEFINES})
     target_compile_options(unikraft_ide PRIVATE ${UK_IDE_OPTIONS})
 endif ()

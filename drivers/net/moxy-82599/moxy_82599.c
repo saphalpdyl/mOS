@@ -37,8 +37,9 @@ int moxy_82599_init(struct moxy_82599_dev *dev)
 	/* CTRL Section 8.2.3.1.1 */
 	/* Set CTRL RST and LRST bit to 1b */
 	moxy_82599_write_flags(dev, MOXY_82599_CTRL, MOXY_82599_CTRL_RST | MOXY_82599_CTRL_LRST,
-			 MOXY_82599_CTRL_RST | MOXY_82599_CTRL_LRST);
-	if ((res = moxy_82599_read_flags_wait(dev, MOXY_82599_CTRL, MOXY_82599_CTRL_RST | MOXY_82599_CTRL_LRST, 0)) < 0) {
+			       MOXY_82599_CTRL_RST | MOXY_82599_CTRL_LRST);
+	if ((res = moxy_82599_read_flags_wait(dev, MOXY_82599_CTRL,
+					      MOXY_82599_CTRL_RST | MOXY_82599_CTRL_LRST, 0)) < 0) {
 		return res;
 	}
 
@@ -49,33 +50,39 @@ int moxy_82599_init(struct moxy_82599_dev *dev)
 	moxy_82599_write(dev, MOXY_82599_EIMC, MOXY_82599_EIMC_INTRMASK_ALL);
 
 	/* Wait for EPPROM to be read */
-	if ((res = moxy_82599_read_flags_wait(dev, MOXY_82599_EEC, MOXY_82599_EEC_AUTO_RD, MOXY_82599_EEC_AUTO_RD)) < 0) {
+	if ((res = moxy_82599_read_flags_wait(dev, MOXY_82599_EEC, MOXY_82599_EEC_AUTO_RD,
+					      MOXY_82599_EEC_AUTO_RD)) < 0) {
 		return res;
 	}
 
 	if ((res = moxy_82599_read_flags_wait(dev, MOXY_82599_RDRXCTL, MOXY_82599_RDRXCTL_DMAIDONE,
-					MOXY_82599_RDRXCTL_DMAIDONE)) < 0) {
+					      MOXY_82599_RDRXCTL_DMAIDONE)) < 0) {
 		return res;
 	}
 
-	moxy_82599_write_flags(dev, MOXY_82599_AUTOC, MOXY_82599_AUTOC_LMS | MOXY_82599_AUTOC_10G_PMA_PMD_PARALLEL,
-			 MOXY_82599_AUTOC_LM_GBE_NOK_SFI_10 | MOXY_82599_AUTOC_10G_PMA_PMD_PARALLEL_XAUI);
+	moxy_82599_write_flags(
+		dev, MOXY_82599_AUTOC, MOXY_82599_AUTOC_LMS | MOXY_82599_AUTOC_10G_PMA_PMD_PARALLEL,
+		MOXY_82599_AUTOC_LM_GBE_NOK_SFI_10 | MOXY_82599_AUTOC_10G_PMA_PMD_PARALLEL_XAUI);
 
 	moxy_82599_write_flags(dev, MOXY_82599_AUTOC2, MOXY_82599_AUTOC2_10G_PMA_PMD_SERIAL,
-			 MOXY_82599_AUTOC2_10G_PMA_PMD_SERIAL_SFI);
+			       MOXY_82599_AUTOC2_10G_PMA_PMD_SERIAL_SFI);
 
-	moxy_82599_write_flags(dev, MOXY_82599_AUTOC, MOXY_82599_AUTOC_RESTART_AN, MOXY_82599_AUTOC_RESTART_AN);
-	if ((res = moxy_82599_read_flags_wait(dev, MOXY_82599_AUTOC, MOXY_82599_AUTOC_RESTART_AN, 0)) < 0) {
+	moxy_82599_write_flags(dev, MOXY_82599_AUTOC, MOXY_82599_AUTOC_RESTART_AN,
+			       MOXY_82599_AUTOC_RESTART_AN);
+	if ((res = moxy_82599_read_flags_wait(dev, MOXY_82599_AUTOC, MOXY_82599_AUTOC_RESTART_AN,
+					      0)) < 0) {
 		return res;
 	}
 
-	if ((res = moxy_82599_read_flags_wait_ex(dev, MOXY_82599_LINKS, MOXY_82599_LINKS_LINK_UP, MOXY_82599_LINKS_LINK_UP,
-					   MOXY_82599_REG_DEFAULT_SLEEP_US, 80)) < 0) {
+	if ((res = moxy_82599_read_flags_wait_ex(dev, MOXY_82599_LINKS, MOXY_82599_LINKS_LINK_UP,
+						 MOXY_82599_LINKS_LINK_UP,
+						 MOXY_82599_REG_DEFAULT_SLEEP_US, 80)) < 0) {
 
 		moxy_82599_log("moxy-82599: link is down even after waiting ... problem!\n");
 	}
 
-	uint32_t link_speed = moxy_82599_read_flags(dev, MOXY_82599_LINKS, MOXY_82599_LINKS_LINK_SPEED);
+	uint32_t link_speed =
+		moxy_82599_read_flags(dev, MOXY_82599_LINKS, MOXY_82599_LINKS_LINK_SPEED);
 	moxy_82599_log("moxy-82599: LINKS=0x%08x\n", link_speed);
 
 	if ((res = moxy_82599_init_rx(dev)) < 0) {
@@ -91,14 +98,16 @@ int moxy_82599_init(struct moxy_82599_dev *dev)
 	return 0;
 }
 
-int moxy_82599_read_flags_wait(struct moxy_82599_dev *dev, uint32_t reg, uint32_t flags, uint32_t eq__)
+int moxy_82599_read_flags_wait(struct moxy_82599_dev *dev, uint32_t reg, uint32_t flags,
+			       uint32_t eq__)
 {
 	return moxy_82599_read_flags_wait_ex(dev, reg, flags, eq__, MOXY_82599_REG_DEFAULT_SLEEP_US,
-				       MOXY_82599_REG_MAX_WAIT_N);
+					     MOXY_82599_REG_MAX_WAIT_N);
 }
 
-int moxy_82599_read_flags_wait_ex(struct moxy_82599_dev *dev, uint32_t reg, uint32_t flags, uint32_t eq__,
-			    uint32_t override_sleep_us__, uint32_t override_counter_max__)
+int moxy_82599_read_flags_wait_ex(struct moxy_82599_dev *dev, uint32_t reg, uint32_t flags,
+				  uint32_t eq__, uint32_t override_sleep_us__,
+				  uint32_t override_counter_max__)
 {
 	uint32_t counter = 0;
 	while (counter < override_counter_max__) {
@@ -113,7 +122,8 @@ int moxy_82599_read_flags_wait_ex(struct moxy_82599_dev *dev, uint32_t reg, uint
 	return -ETIMEDOUT;
 }
 
-int moxy_82599_tx_send(struct moxy_82599_dev *dev, uint32_t qid, struct moxy_82599_tx_pkt *to_send, uint32_t n)
+int moxy_82599_tx_send(struct moxy_82599_dev *dev, uint32_t qid, struct moxy_82599_tx_pkt *to_send,
+		       uint32_t n)
 {
 	if (qid > 0) {
 		return -ERANGE; /* Temporary guard; one tx queue is enough for one interface for
@@ -145,7 +155,8 @@ int moxy_82599_tx_send(struct moxy_82599_dev *dev, uint32_t qid, struct moxy_825
 		i = (i + 32) % q->n_desc;
 	}
 	for (uint32_t k = 0; k < n_ready; k++) {
-		struct moxy_82599_tx_pkt *tx_pkt = &q->tx_pkts[(q->tx_next_last_dd + k) % q->n_desc];
+		struct moxy_82599_tx_pkt *tx_pkt =
+			&q->tx_pkts[(q->tx_next_last_dd + k) % q->n_desc];
 		idx_bufs[k] = tx_pkt->cookie;
 	}
 
@@ -177,14 +188,14 @@ int moxy_82599_tx_send(struct moxy_82599_dev *dev, uint32_t qid, struct moxy_825
 	while (n_sent < n && n_sent < free_slots) {
 		volatile union descriptor_tx *tx = q->desc_tx_q + i;
 
-		tx->read.dcmd = (tx->read.dcmd) | MOXY_82599_DESC_TX_DCMD_DEXT | MOXY_82599_DESC_TX_DCMD_EOP |
-				MOXY_82599_DESC_TX_DCMD_IFCS;
+		tx->read.dcmd = (tx->read.dcmd) | MOXY_82599_DESC_TX_DCMD_DEXT |
+				MOXY_82599_DESC_TX_DCMD_EOP | MOXY_82599_DESC_TX_DCMD_IFCS;
 
 		if ((i & 31) == 31) { /* Group end */
 			tx->read.dcmd |= MOXY_82599_DESC_TX_DCMD_RS;
 		}
 
-		tx->read.buffer_addr = moxy_82599_to_physmem(to_send[n_sent].data);
+		tx->read.buffer_addr = moxy_to_physmem(to_send[n_sent].data);
 
 		/* Need to figure out the difference here*/
 		tx->read.dta_len = to_send[n_sent].len;
@@ -208,7 +219,8 @@ int moxy_82599_tx_send(struct moxy_82599_dev *dev, uint32_t qid, struct moxy_825
 	return (int)n_sent;
 }
 
-int moxy_82599_rx_fetch(struct moxy_82599_dev *dev, uint32_t qid, struct moxy_82599_rx_pkt *got, uint32_t max)
+int moxy_82599_rx_fetch(struct moxy_82599_dev *dev, uint32_t qid, struct moxy_82599_rx_pkt *got,
+			uint32_t max)
 {
 	if (qid >= MOXY_82599_MAX_QUEUES_N) {
 		return -ERANGE;
@@ -254,7 +266,7 @@ int moxy_82599_rx_fetch(struct moxy_82599_dev *dev, uint32_t qid, struct moxy_82
 		q->rx_pkts[i] = new_bufs[k];
 		q->rx_pkts[i].len = 0;
 
-		rx->read.packet_buf_addr = moxy_82599_to_physmem(new_bufs[k].data);
+		rx->read.packet_buf_addr = moxy_to_physmem(new_bufs[k].data);
 		rx->read.header_buf_addr = 0;
 
 		i = (i + 1) % q->n_desc;
@@ -267,11 +279,13 @@ int moxy_82599_rx_fetch(struct moxy_82599_dev *dev, uint32_t qid, struct moxy_82
 	return n_allocated;
 }
 
-int moxy_82599_setup_rx_queue(struct moxy_82599_dev *dev, int qid, uint32_t n_desc, struct moxy_82599_rxq_conf *conf)
+int moxy_82599_setup_rx_queue(struct moxy_82599_dev *dev, int qid, uint32_t n_desc,
+			      struct moxy_82599_rxq_conf *conf)
 {
 	if (dev->rx_qs[qid].is_used != 0) {
-		moxy_82599_log("moxy-82599: dev %d queue_id=%d already in use; being configured again.",
-			 dev->device_id, qid);
+		moxy_82599_log(
+			"moxy-82599: dev %d queue_id=%d already in use; being configured again.",
+			dev->device_id, qid);
 		return -EALREADY;
 	}
 
@@ -280,7 +294,8 @@ int moxy_82599_setup_rx_queue(struct moxy_82599_dev *dev, int qid, uint32_t n_de
 	union descriptor_rx *desc_rx_q = aligned_alloc(128, sizeof(union descriptor_rx) * n_desc);
 	__builtin_memset(desc_rx_q, 0, 16 * n_desc);
 
-	struct moxy_82599_rx_pkt *rx_pkts = aligned_alloc(128, sizeof(struct moxy_82599_rx_pkt) * n_desc);
+	struct moxy_82599_rx_pkt *rx_pkts =
+		aligned_alloc(128, sizeof(struct moxy_82599_rx_pkt) * n_desc);
 
 	dev->rx_qs[qid].is_used = 1;
 	dev->rx_qs[qid].n_desc = n_desc;
@@ -291,18 +306,19 @@ int moxy_82599_setup_rx_queue(struct moxy_82599_dev *dev, int qid, uint32_t n_de
 	dev->rx_qs[qid].alloc_refill_rx = conf->alloc_refill_rx;
 	dev->rx_qs[qid].alloc_refill_rx_argp = conf->alloc_refill_rx_argp;
 
-	uint64_t desc_rx_q_phy = moxy_82599_to_physmem(desc_rx_q);
+	uint64_t desc_rx_q_phy = moxy_to_physmem(desc_rx_q);
 
 	for (uint32_t i = 0; i < n_desc; i++) {
 		struct moxy_82599_rx_pkt b;
 		if (conf->alloc_refill_rx(conf->alloc_refill_rx_argp, 1, &b) != 1) {
-			moxy_82599_log("moxy-82599: could not get rx buffer %u for queue %d", i, qid);
+			moxy_82599_log("moxy-82599: could not get rx buffer %u for queue %d", i,
+				       qid);
 			return -ENOMEM;
 		}
 
 		rx_pkts[i] = b;
 		rx_pkts[i].len = 0;
-		desc_rx_q[i].read.packet_buf_addr = moxy_82599_to_physmem(b.data);
+		desc_rx_q[i].read.packet_buf_addr = moxy_to_physmem(b.data);
 		desc_rx_q[i].read.header_buf_addr = 0;
 	}
 
@@ -311,12 +327,15 @@ int moxy_82599_setup_rx_queue(struct moxy_82599_dev *dev, int qid, uint32_t n_de
 	moxy_82599_write(dev, MOXY_82599_RDLEN(qid), (n_desc * 16) & 0xFFFFF);
 
 	moxy_82599_write_flags(dev, MOXY_82599_SRRCTL(qid), MOXY_82599_SRRCTL_BSIZEPACKET, 2);
-	moxy_82599_write_flags(dev, MOXY_82599_SRRCTL(qid), MOXY_82599_SRRCTL_DESCTYPE, MOXY_82599_SRRCTL_DESCTYPE_ADV);
-	moxy_82599_write_flags(dev, MOXY_82599_SRRCTL(qid), MOXY_82599_SRRCTL_DROP_EN, MOXY_82599_SRRCTL_DROP_EN);
+	moxy_82599_write_flags(dev, MOXY_82599_SRRCTL(qid), MOXY_82599_SRRCTL_DESCTYPE,
+			       MOXY_82599_SRRCTL_DESCTYPE_ADV);
+	moxy_82599_write_flags(dev, MOXY_82599_SRRCTL(qid), MOXY_82599_SRRCTL_DROP_EN,
+			       MOXY_82599_SRRCTL_DROP_EN);
 
-	moxy_82599_write_flags(dev, MOXY_82599_RXDCTL(qid), MOXY_82599_RXDCTL_ENABLE, MOXY_82599_RXDCTL_ENABLE);
-	if (moxy_82599_read_flags_wait(dev, MOXY_82599_RXDCTL(qid), MOXY_82599_RXDCTL_ENABLE, MOXY_82599_RXDCTL_ENABLE) <
-	    0) {
+	moxy_82599_write_flags(dev, MOXY_82599_RXDCTL(qid), MOXY_82599_RXDCTL_ENABLE,
+			       MOXY_82599_RXDCTL_ENABLE);
+	if (moxy_82599_read_flags_wait(dev, MOXY_82599_RXDCTL(qid), MOXY_82599_RXDCTL_ENABLE,
+				       MOXY_82599_RXDCTL_ENABLE) < 0) {
 		// MLIB_LOG_INFO("moxy-82599: rxdctl failed to read queue enabled bit");
 		moxy_82599_log("moxy-82599: rxdctl failed to read queue enabled bit");
 		return -1;
@@ -324,27 +343,32 @@ int moxy_82599_setup_rx_queue(struct moxy_82599_dev *dev, int qid, uint32_t n_de
 
 	moxy_82599_write_flags(dev, MOXY_82599_RDT(qid), MOXY_82599_RDT_MASK, n_desc - 1);
 	if (moxy_82599_read_flags_wait_ex(dev, MOXY_82599_SECRXSTAT, MOXY_82599_SECRXSTAT_SECRX_RDY,
-				    MOXY_82599_SECRXSTAT_SECRX_RDY, MOXY_82599_REG_DEFAULT_SLEEP_US, 80) < 0) {
+					  MOXY_82599_SECRXSTAT_SECRX_RDY,
+					  MOXY_82599_REG_DEFAULT_SLEEP_US, 80) < 0) {
 		// MLIB_LOG_INFO("moxy-82599: rxdctl failed to read queue enabled bit");
 		moxy_82599_log("moxy-82599: secrxstat could not get ready in time");
 		return -1;
 	}
 	moxy_82599_write_flags(dev, MOXY_82599_DCA_RXCTRL(qid), MOXY_82599_DCA_RXCTRL_BIT_12,
-			 ~MOXY_82599_DCA_RXCTRL_BIT_12);
+			       ~MOXY_82599_DCA_RXCTRL_BIT_12);
 
 	return 0;
 }
 
 int moxy_82599_init_rx(struct moxy_82599_dev *dev)
 {
-	moxy_82599_write_flags(dev, MOXY_82599_RXCTRL, MOXY_82599_RXCTRL_RXEN, ~MOXY_82599_RXCTRL_RXEN);
+	moxy_82599_write_flags(dev, MOXY_82599_RXCTRL, MOXY_82599_RXCTRL_RXEN,
+			       ~MOXY_82599_RXCTRL_RXEN);
 
 	/* Some stuff linux's ixgbe driver did */
-	moxy_82599_write_flags(dev, MOXY_82599_RDRXCTL, MOXY_82599_RDRXCTL_RSCFRSTSIZE, ~MOXY_82599_RDRXCTL_RSCFRSTSIZE);
-	moxy_82599_write_flags(dev, MOXY_82599_RDRXCTL, MOXY_82599_RDRXCTL_CRC_STRIP, MOXY_82599_RDRXCTL_CRC_STRIP);
+	moxy_82599_write_flags(dev, MOXY_82599_RDRXCTL, MOXY_82599_RDRXCTL_RSCFRSTSIZE,
+			       ~MOXY_82599_RDRXCTL_RSCFRSTSIZE);
+	moxy_82599_write_flags(dev, MOXY_82599_RDRXCTL, MOXY_82599_RDRXCTL_CRC_STRIP,
+			       MOXY_82599_RDRXCTL_CRC_STRIP);
 
 	/* Halt the recieve data path */
-	moxy_82599_write_flags(dev, MOXY_82599_SECRXCTRL, MOXY_82599_SECRXCTRL_RX_DIS, MOXY_82599_SECRXCTRL_RX_DIS);
+	moxy_82599_write_flags(dev, MOXY_82599_SECRXCTRL, MOXY_82599_SECRXCTRL_RX_DIS,
+			       MOXY_82599_SECRXCTRL_RX_DIS);
 
 	return 0;
 }
@@ -352,23 +376,29 @@ int moxy_82599_init_rx(struct moxy_82599_dev *dev)
 int moxy_82599_start_rx(struct moxy_82599_dev *dev)
 {
 	/* Setting FCtrl to allow promiscious mode and broadcast accept */
-	moxy_82599_write_flags(dev, MOXY_82599_FCTRL, MOXY_82599_FCTRL_BAM | MOXY_82599_FCTRL_MPE | MOXY_82599_FCTRL_UPE,
-			 MOXY_82599_FCTRL_BAM | MOXY_82599_FCTRL_MPE | MOXY_82599_FCTRL_UPE);
+	moxy_82599_write_flags(dev, MOXY_82599_FCTRL,
+			       MOXY_82599_FCTRL_BAM | MOXY_82599_FCTRL_MPE | MOXY_82599_FCTRL_UPE,
+			       MOXY_82599_FCTRL_BAM | MOXY_82599_FCTRL_MPE | MOXY_82599_FCTRL_UPE);
 
-	moxy_82599_write_flags(dev, MOXY_82599_RXCTRL, MOXY_82599_RXCTRL_RXEN, MOXY_82599_RXCTRL_RXEN);
+	moxy_82599_write_flags(dev, MOXY_82599_RXCTRL, MOXY_82599_RXCTRL_RXEN,
+			       MOXY_82599_RXCTRL_RXEN);
 
 	/* Clear the SECRX_DIS flag */
-	moxy_82599_write_flags(dev, MOXY_82599_SECRXCTRL, MOXY_82599_SECRXCTRL_RX_DIS, ~MOXY_82599_SECRXCTRL_RX_DIS);
-	moxy_82599_write_flags(dev, MOXY_82599_CTRL_EXT, MOXY_82599_CTRL_EXT_NS_DI, MOXY_82599_CTRL_EXT_NS_DI);
+	moxy_82599_write_flags(dev, MOXY_82599_SECRXCTRL, MOXY_82599_SECRXCTRL_RX_DIS,
+			       ~MOXY_82599_SECRXCTRL_RX_DIS);
+	moxy_82599_write_flags(dev, MOXY_82599_CTRL_EXT, MOXY_82599_CTRL_EXT_NS_DI,
+			       MOXY_82599_CTRL_EXT_NS_DI);
 
 	return 0;
 }
 
-int moxy_82599_setup_tx_queue(struct moxy_82599_dev *dev, int qid, uint32_t n_desc, struct moxy_82599_txq_conf *conf)
+int moxy_82599_setup_tx_queue(struct moxy_82599_dev *dev, int qid, uint32_t n_desc,
+			      struct moxy_82599_txq_conf *conf)
 {
 	if (dev->tx_qs[qid].is_used != 0) {
-		moxy_82599_log("moxy-82599: dev %d queue_id=%d already in use; being configured again.",
-			 dev->device_id, qid);
+		moxy_82599_log(
+			"moxy-82599: dev %d queue_id=%d already in use; being configured again.",
+			dev->device_id, qid);
 	}
 
 	union descriptor_tx *desc_tx_q = aligned_alloc(128, sizeof(*desc_tx_q) * n_desc);
@@ -397,10 +427,11 @@ int moxy_82599_setup_tx_queue(struct moxy_82599_dev *dev, int qid, uint32_t n_de
 		desc_tx_q[i].read.dcmd = (desc_tx_q[i].read.dcmd) | MOXY_82599_DESC_TX_DCMD_DEXT;
 	}
 
-	uint64_t desc_tx_q_phy = moxy_82599_to_physmem(desc_tx_q);
+	uint64_t desc_tx_q_phy = moxy_to_physmem(desc_tx_q);
 	moxy_82599_write(dev, MOXY_82599_TDBAL(qid), desc_tx_q_phy & ~0x7F);
 	moxy_82599_write(dev, MOXY_82599_TDBAH(qid), desc_tx_q_phy >> 32);
-	moxy_82599_write(dev, MOXY_82599_TDLEN(qid), (n_desc * sizeof(union descriptor_tx)) & 0xFFFFF);
+	moxy_82599_write(dev, MOXY_82599_TDLEN(qid),
+			 (n_desc * sizeof(union descriptor_tx)) & 0xFFFFF);
 
 	/* An optimization would probably be using Head Write backs (TDWBAL/TDWBAH) instead of
 	 * descriptor write backs */
@@ -410,9 +441,10 @@ int moxy_82599_setup_tx_queue(struct moxy_82599_dev *dev, int qid, uint32_t n_de
 
 	moxy_82599_write_flags(dev, MOXY_82599_TXDCTL(qid), MOXY_82599_TXDCTL_PTHRESH, 0x24);
 	moxy_82599_write_flags(dev, MOXY_82599_TXDCTL(qid), MOXY_82599_TXDCTL_HTHRESH, 0x4 << 8);
-	moxy_82599_write_flags(dev, MOXY_82599_TXDCTL(qid), MOXY_82599_TXDCTL_ENABLE, MOXY_82599_TXDCTL_ENABLE);
-	if (moxy_82599_read_flags_wait(dev, MOXY_82599_TXDCTL(qid), MOXY_82599_TXDCTL_ENABLE, MOXY_82599_TXDCTL_ENABLE) <
-	    0) {
+	moxy_82599_write_flags(dev, MOXY_82599_TXDCTL(qid), MOXY_82599_TXDCTL_ENABLE,
+			       MOXY_82599_TXDCTL_ENABLE);
+	if (moxy_82599_read_flags_wait(dev, MOXY_82599_TXDCTL(qid), MOXY_82599_TXDCTL_ENABLE,
+				       MOXY_82599_TXDCTL_ENABLE) < 0) {
 		moxy_82599_log("moxy-82599: txdctl failed to read queue enabled bit");
 		return -1;
 	}
@@ -422,14 +454,18 @@ int moxy_82599_setup_tx_queue(struct moxy_82599_dev *dev, int qid, uint32_t n_de
 
 int moxy_82599_init_tx(struct moxy_82599_dev *dev)
 {
-	moxy_82599_write_flags(dev, MOXY_82599_HLREG0, MOXY_82599_HLREG0_RXCRCSTRP, MOXY_82599_HLREG0_RXCRCSTRP);
+	moxy_82599_write_flags(dev, MOXY_82599_HLREG0, MOXY_82599_HLREG0_RXCRCSTRP,
+			       MOXY_82599_HLREG0_RXCRCSTRP);
 
-	moxy_82599_write_flags(dev, MOXY_82599_RTTDCS, MOXY_82599_RTTDCS_ARBDIS, MOXY_82599_RTTDCS_ARBDIS);
+	moxy_82599_write_flags(dev, MOXY_82599_RTTDCS, MOXY_82599_RTTDCS_ARBDIS,
+			       MOXY_82599_RTTDCS_ARBDIS);
 
 	moxy_82599_write(dev, MOXY_82599_DTXMXSZRQ, MOXY_82599_DTXMXSZRQ_MASK);
-	moxy_82599_write_flags(dev, MOXY_82599_DMATXCTL, MOXY_82599_DMATXCTL_TE, MOXY_82599_DMATXCTL_TE);
+	moxy_82599_write_flags(dev, MOXY_82599_DMATXCTL, MOXY_82599_DMATXCTL_TE,
+			       MOXY_82599_DMATXCTL_TE);
 
-	moxy_82599_write_flags(dev, MOXY_82599_RTTDCS, MOXY_82599_RTTDCS_ARBDIS, ~MOXY_82599_RTTDCS_ARBDIS);
+	moxy_82599_write_flags(dev, MOXY_82599_RTTDCS, MOXY_82599_RTTDCS_ARBDIS,
+			       ~MOXY_82599_RTTDCS_ARBDIS);
 
 	return 0;
 }

@@ -14,6 +14,10 @@
 #include "mos/mnet/endian.h"
 
 #include "moxy_82599.h"
+#include "moxy_pci.h"
+
+#define MOXY_82599_MAX_DEVS_N	8
+#define MOXY_82599_MAX_QUEUES_N 32
 
 static struct moxy_82599_dev devs[MOXY_82599_MAX_DEVS_N] = {0};
 static size_t n_devs = 0;
@@ -30,25 +34,9 @@ void moxy_82599_log(const char *fmt, ...)
 	uk_pr_err("moxy-82599: %s\n", buf);
 }
 
-static uint32_t pci_read32(struct pci_device *dev, uint8_t offset)
+uint64_t moxy_to_physmem(void *p)
 {
-	uint32_t where = PCI_ENABLE_BIT | ((uint32_t)dev->addr.bus << PCI_BUS_SHIFT) |
-			 ((uint32_t)dev->addr.devid << PCI_DEVICE_SHIFT) |
-			 ((uint32_t)dev->addr.function << PCI_FUNCTION_SHIFT) | (offset & 0xfc);
-
-	uk_arch_x86_64_outl(PCI_CONFIG_ADDR, where);
-	return uk_arch_x86_64_inl(PCI_CONFIG_DATA);
-}
-
-static void pci_write32(struct pci_device *dev, uint8_t offset, uint32_t value)
-{
-
-	uint32_t where = PCI_ENABLE_BIT | ((uint32_t)dev->addr.bus << PCI_BUS_SHIFT) |
-			 ((uint32_t)dev->addr.devid << PCI_DEVICE_SHIFT) |
-			 ((uint32_t)dev->addr.function << PCI_FUNCTION_SHIFT) | (offset & 0xfc);
-
-	uk_arch_x86_64_outl(PCI_CONFIG_ADDR, where);
-	uk_arch_x86_64_outl(PCI_CONFIG_DATA, value);
+	return uk_paging_virt_to_phys((__vaddr_t)p);
 }
 
 static int moxy_82599_add_dev(struct pci_device *dev)
@@ -60,24 +48,20 @@ static int moxy_82599_add_dev(struct pci_device *dev)
 	}
 
 	/* Datasheet Section 9.3 > Table 9-1 */
-	uint32_t class_code = (pci_read32(dev, 0x8) & 0xFFFFFF00) >> 8;
-	if (class_code != MOXY_82599_PCI_CLASS_NIC) {
+	uint32_t class_code = moxy_pci_read_class(dev);
+	if (class_code != MOXY_PCI_CLASS_NIC) {
 		uk_pr_err("moxy-82599: dev %zu has class_code 0x%x. device is not a NIC.\n", n_devs,
 			  class_code);
 		return 0;
 	}
 
-	/* Stacon = STAtus CONtrol*/
-	uint32_t stacon_id = pci_read32(dev, 0x4);
-	uint16_t control_reg = (uint16_t)((stacon_id & MOXY_82599_MASK_32_LO));
+	/* PCI Bus Master Enable */
+	uint16_t control_reg = moxy_pci_enable_bus_master(dev);
 
 	uk_pr_err("moxy-82599: got control_reg=0x%x\n\n", control_reg);
-	/* PCI Bus Master Enable */
-	pci_write32(dev, 0x4, stacon_id | 0x4);
 
-	uint32_t devven_id = pci_read32(dev, 0x0);
-	uint16_t dev_id = (uint16_t)((devven_id & MOXY_82599_MASK_32_HI) >> 16);
-	uint16_t ven_id = (uint16_t)(devven_id & MOXY_82599_MASK_32_LO);
+	uint16_t dev_id, ven_id;
+	moxy_pci_read_ids(dev, &dev_id, &ven_id);
 
 	uk_pr_err("moxy-82599: got dev_id 0x%x and ven_id 0x%x\n", dev_id, ven_id);
 
@@ -120,13 +104,8 @@ int moxy_82599_get_pci_device(size_t device_idx, struct moxy_82599_dev *out_dev)
 	return 0;
 }
 
-uint64_t moxy_82599_to_physmem(void *p)
-{
-	return uk_paging_virt_to_phys((__vaddr_t)p);
-}
-
 static const struct pci_device_id moxy_82599_ids[] = {{PCI_DEVICE_ID(0x8086, 0x10fb)},
-						{PCI_ANY_DEVICE_ID}};
+						      {PCI_ANY_DEVICE_ID}};
 
 static struct pci_driver moxy_82599_driver = {
 	.device_ids = moxy_82599_ids,

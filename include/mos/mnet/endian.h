@@ -8,6 +8,8 @@
 
 /*
  * I just didn't want dependency with <arpa/inet.h>
+ * UPDATE: I later added the dep but I used mos_* everywhere by then.
+ *
  */
 
 #include <stdint.h>
