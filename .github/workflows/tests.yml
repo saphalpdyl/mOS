@@ -24,8 +24,23 @@ jobs:
         with:
           cmake-version: '4.4.x'
 
-      - name: Install Protoc
-        run: sudo apt-get update && sudo apt-get install -y protobuf-compiler
+      - name: Install Protoc & NASM
+        run: sudo apt-get update && sudo apt-get install -y protobuf-compiler nasm
+
+      - name: IPSec-mb commit
+        id: ipsecmb
+        run: echo "sha=$(git rev-parse HEAD:third_party/ipsec-mb)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache IPSec-mb
+        id: ipsecmb-cache
+        uses: actions/cache@v4
+        with:
+          path: build/ipsec-mb
+          key: ipsec-mb-${{runner.os}}-${{matrix.cc}}-${{ steps.ipsecmb.outputs.sha}}-${{ hashFiles('cmake/ipsec-mb-flags.cmake') }}
+
+      - name: Build IPSec-mb
+        if: steps.ipsecmb-cache.outputs.cache-hit != 'true'
+        run: make build-ipsec-mb
 
       - name: Configure
         run: cmake -B build -DCMAKE_BUILD_TYPE=Debug

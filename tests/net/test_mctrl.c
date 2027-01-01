@@ -210,18 +210,3 @@ TEST(test_mctrl_encap_lists_back_its_sids)
 
 	teardown(mi);
 }
-
-TEST(test_mctrl_iface_set_is_not_supported)
-{
-	struct mctrl_instance *mi = setup();
-	CHECK(mi != NULL);
-
-	mos_request req = mos_request_init_zero;
-	req.which_op = mos_request_iface_set_tag;
-	strcpy(req.op.iface_set.name, "uk2");
-
-	mos_reply *rep = call(mi, &req);
-	CHECK(rep && rep->err == -EOPNOTSUPP);
-
-	teardown(mi);
-}

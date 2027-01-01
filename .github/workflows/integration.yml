@@ -30,7 +30,7 @@ jobs:
         run: |
           echo "deb [trusted=yes] https://deb.pkg.kraftkit.sh /" | sudo tee /etc/apt/sources.list.d/unikraft.list
           sudo apt-get update
-          sudo apt-get install -y kraftkit build-essential flex bison libncurses-dev
+          sudo apt-get install -y kraftkit build-essential flex bison libncurses-dev nasm
           bash -c "$(curl -sL https://get.containerlab.dev)"
           python3 -m venv .venv
           .venv/bin/pip install -r tests/integration/requirements.txt
@@ -43,6 +43,21 @@ jobs:
             unikraft/.unikraft/unikraft
             unikraft/.unikraft/libs
           key: kraft-${{ runner.os }}-${{ hashFiles('unikraft/Kraftfile') }}
+
+      - name: IPSec-mb commit
+        id: ipsecmb
+        run: echo "sha=$(git rev-parse HEAD:third_party/ipsec-mb)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache IPSec-mb
+        id: ipsecmb-cache
+        uses: actions/cache@v4
+        with:
+          path: build/ipsec-mb
+          key: ipsec-mb-${{runner.os}}-${{ steps.ipsecmb.outputs.sha}}-${{ hashFiles('cmake/ipsec-mb-flags.cmake') }}
+
+      - name: Build IPSec-mb
+        if: steps.ipsecmb-cache.outputs.cache-hit != 'true'
+        run: make build-ipsec-mb
 
       - name: Build
         env:

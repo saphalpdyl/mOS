@@ -9,8 +9,7 @@
 
 static void hex2bin(const char *hex, uint8_t *out, size_t n)
 {
-	if (memcmp(hex, "", n) == 0) {
-		memset(out, 0, n);
+	if (hex[0] == '\0') {
 		return;
 	}
 
